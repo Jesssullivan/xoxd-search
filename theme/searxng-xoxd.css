@@ -812,7 +812,8 @@ form.xoxd-busy #send_search::after {
 .xoxd-pilot form {
 	margin: 0;
 }
-.xoxd-pilot button {
+/* The id outranks SearXNG's #results button[type=submit] fill. */
+#xoxd-pilot button[type='submit'] {
 	min-width: 44px;
 	min-height: 44px;
 	padding: 0 0.75rem;
@@ -820,6 +821,7 @@ form.xoxd-busy #send_search::after {
 	background: none;
 	color: inherit;
 	font: inherit;
+	border-radius: 0;
 	text-decoration: underline;
 	cursor: pointer;
 }
