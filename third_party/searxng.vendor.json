@@ -53,6 +53,8 @@
     "searx/templates/simple/base.html",
     "searx/templates/simple/default_search.html",
     "searx/templates/simple/elements/engines_msg.html",
+    "searx/templates/simple/elements/xoxd_pilot.html",
+    "searx/templates/simple/feedback.html",
     "searx/templates/simple/head_extra.html",
     "searx/templates/simple/index.html",
     "searx/templates/simple/info.html",

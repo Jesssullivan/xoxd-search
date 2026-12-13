@@ -93,6 +93,12 @@
     <ul class="xoxd-footer-row">
       <li><a href="https://xoxd.ai">xoxd.ai</a></li>
       <li><a href="https://greatfallstoolbus.org">Great Falls Tool Bus</a></li>
+      {#- The live translation rooms, only when XOXD_TRANSLATOR_URL names
+          them (xoxd_search/pilot.py). Empty by default: Jess, December 10
+          2026, "Add it when it is live". -#}
+      {% if xoxd_links and xoxd_links.translator %}
+      <li><a href="{{ xoxd_links.translator }}"{% if xoxd_links.english %} lang="en"{% endif %}>{{ xoxd_links.translator_label }}</a></li>
+      {% endif %}
       <li><a href="{{ url_for('info', pagename='about') }}">{{ _('About') }}</a></li>
     </ul>
   </footer>

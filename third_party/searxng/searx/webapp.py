@@ -120,6 +120,7 @@ from xoxd_search.suggest import opensearch_reply as xoxd_opensearch_reply
 from xoxd_search import default_engine as xoxd_default_engine
 from xoxd_search import addons as xoxd_addons
 from xoxd_search import site_meta as xoxd_site_meta
+from xoxd_search import pilot as xoxd_pilot
 from searx import favicons
 
 from searx.valkeydb import initialize as valkey_initialize
@@ -463,6 +464,13 @@ def render(template_name: str, **kwargs):
             sxng_request.preferences.key_value_settings['locale'].choices,
             'locale' in sxng_request.preferences.cfg.lock,
         )
+    # The pilot banner on the home page and the result page, until the
+    # visitor closes it, and the translator and feedback links
+    # (xoxd_search/pilot.py, TIN-8889).
+    kwargs['xoxd_links'] = xoxd_pilot.links(locale)
+    if template_name == 'index.html' or kwargs['endpoint'] == 'results':
+        back = sxng_request.full_path if sxng_request.method == 'GET' else '/'
+        kwargs['xoxd_pilot'] = xoxd_pilot.banner(locale, sxng_request.cookies, back.rstrip('?'))
     kwargs['get_pretty_url'] = get_pretty_url
     # The description and share tags of every page (xoxd_search/site_meta.py,
     # TIN-9053). base_url has no query string, and a result page shares the
@@ -990,6 +998,34 @@ def default_search():
             sxng_request.preferences.get_value('locale'), url_for('index', _external=True)
         ),
     )
+
+
+@app.route('/feedback', methods=['GET'])
+def xoxd_feedback():
+    """The pilot feedback form (xoxd_search/pilot.py, TIN-8889). The browser
+    posts it to the xoxd.ai form handler; this route only renders it."""
+    return render(
+        'feedback.html',
+        xoxd_feedback=xoxd_pilot.feedback(
+            sxng_request.preferences.get_value('locale'), sxng_request.args.get('tool', 'search')
+        ),
+    )
+
+
+@app.route('/pilot/close', methods=['POST'])
+def xoxd_pilot_close():
+    """Close the pilot banner with scripts off: set the cookie and go back to
+    the page, a path on this site or the home page."""
+    response = flask.redirect(xoxd_pilot.safe_next(sxng_request.form.get('next', '/')), code=303)
+    response.set_cookie(
+        xoxd_pilot.COOKIE,
+        xoxd_pilot.COOKIE_VALUE,
+        max_age=xoxd_pilot.COOKIE_MAX_AGE,
+        path='/',
+        samesite='Lax',
+        secure=sxng_request.scheme == 'https',
+    )
+    return response
 
 
 @app.route('/addons/firefox/<name>', methods=['GET'])

@@ -99,6 +99,8 @@ pkg_files(
     srcs = [
         "//theme:xoxd-busy.js",
         "//theme:xoxd-default-search.js",
+        "//theme:xoxd-feedback.js",
+        "//theme:xoxd-pilot.js",
         "//theme:xoxd-savelink.js",
         "//theme:xoxd-stage.css",
         "//theme:xoxd-stage.js",
@@ -106,6 +108,17 @@ pkg_files(
         "//theme:xoxd_css",
     ],
     prefix = APP + "/searx/static/themes/simple/xoxd",
+)
+
+# xoxd.ai's verification widget for the feedback form (TIN-8889), byte for
+# byte, beside its MIT licence.
+pkg_files(
+    name = "theme_altcha",
+    srcs = [
+        "//theme:altcha/LICENSE",
+        "//theme:altcha/altcha.js",
+    ],
+    prefix = APP + "/searx/static/themes/simple/xoxd/altcha",
 )
 
 pkg_files(
@@ -142,6 +155,7 @@ pkg_files(
 pkg_tar(
     name = "theme_layer",
     srcs = [
+        ":theme_altcha",
         ":theme_fonts",
         ":theme_search_icons",
         ":theme_share_card",

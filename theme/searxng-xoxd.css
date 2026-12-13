@@ -779,3 +779,125 @@ form.xoxd-busy #send_search::after {
 		min-height: 44px;
 	}
 }
+
+/* --- the pilot banner (elements/xoxd_pilot.html) -------------------------
+ * One slim row in the page flow from the first paint, so nothing moves when
+ * the page loads. Square, a 1px edge, the page's own ground and ink. */
+.xoxd-pilot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	box-sizing: border-box;
+	max-width: 45rem;
+	margin: 0 0 1rem;
+	padding: 0.25rem;
+	padding-inline-start: 0.75rem;
+	border: 1px solid var(--color-primary-500);
+	border-radius: var(--radius-base);
+	background: var(--color-base-background);
+	color: var(--color-base-font);
+	font-size: 0.875rem;
+	line-height: 1.4;
+	text-shadow: none;
+}
+.xoxd-pilot p {
+	flex: 1 1 16rem;
+	margin: 0;
+}
+.xoxd-pilot a {
+	color: var(--color-url-font);
+	font-weight: 700;
+}
+.xoxd-pilot form {
+	margin: 0;
+}
+/* The id outranks SearXNG's #results button[type=submit] fill. */
+#xoxd-pilot button[type='submit'] {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 0.75rem;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	border-radius: 0;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.index_endpoint .xoxd-pilot {
+	margin: 1.25rem auto 0;
+}
+
+/* --- the feedback form (feedback.html): xoxd.ai src/app.css .services-intake */
+.xoxd-feedback {
+	max-width: 48rem;
+}
+.services-intake {
+	position: relative;
+	display: grid;
+	gap: 0.5rem;
+}
+.services-intake label {
+	margin-top: 0.5rem;
+	font-weight: 700;
+}
+.services-intake input:not([type='checkbox']):not([type='radio']),
+.services-intake select,
+.services-intake textarea {
+	box-sizing: border-box;
+	width: 100%;
+	border: 1px solid var(--color-primary-500);
+	border-radius: var(--radius-base);
+	padding: 0.75rem;
+	background: var(--color-base-background);
+	color: inherit;
+	font: inherit;
+}
+.services-intake :is(input, select, textarea)[aria-invalid='true'] {
+	border-color: var(--color-error-500);
+}
+.services-intake .button:disabled {
+	cursor: wait;
+	opacity: 0.65;
+}
+.services-intake .form-help,
+.services-intake .field-error,
+.xoxd-feedback .form-help {
+	margin: 0;
+	font-size: 0.86rem;
+}
+.services-intake .field-error {
+	color: var(--color-error-500);
+}
+.xoxd-feedback .form-notice {
+	border-inline-start: 0.4rem solid var(--color-primary-500);
+	border-radius: var(--radius-container);
+	padding: 1rem;
+	background: var(--color-answer-background);
+}
+.xoxd-feedback .form-notice--error {
+	border-inline-start-color: var(--color-error-500);
+}
+.xoxd-feedback [hidden] {
+	display: none;
+}
+.services-intake .honeypot {
+	position: absolute;
+	inset-inline-start: -10000px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+.services-intake altcha-widget {
+	display: flex;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0.75rem;
+	border: 1px solid var(--color-search-border);
+	border-radius: var(--radius-base);
+	background: var(--color-answer-background);
+}
+.xoxd-feedback-about {
+	margin: 0.5rem 0 0;
+}

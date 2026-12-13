@@ -19,6 +19,10 @@
 {% if active_pagename == 'about' %}
 {#- The guide to making this the browser's search engine (TIN-9053). -#}
 <p class="xoxd-engine-about"><a href="{{ url_for('default_search') }}"{% if xoxd_engine_links.english %} lang="en"{% endif %}>{{ xoxd_engine_links.about }}</a></p>
+{#- The pilot feedback form (xoxd_search/pilot.py, TIN-8889). -#}
+{% if xoxd_links %}
+<p class="xoxd-feedback-about"><a href="{{ url_for('xoxd_feedback') }}"{% if xoxd_links.english %} lang="en"{% endif %}>{{ xoxd_links.feedback }}</a></p>
+{% endif %}
 <p class="xoxd-searxng-credit">
   {{ _('Powered by') }} <a href="https://github.com/searxng/searxng">SearXNG</a> {{ searxng_version }}<br>
   <a href="{{ searxng_git_url }}">{{ _('Source code') }}</a>

@@ -1,0 +1,51 @@
+{% extends 'simple/page_with_header.html' %}
+{#- xoxd-search overlay (TIN-8889): the feedback form, the xoxd.ai services
+    intake form with three fields (xoxd_search/pilot.py). The browser posts
+    one JSON body to the xoxd.ai form handler, as xoxd.ai does.
+    theme/xoxd-feedback.js validates each field from the bounds file and
+    sends it. theme/altcha/altcha.js is xoxd.ai's verification widget, byte
+    for byte. Every word is pilot.STRINGS in the page's language. -#}
+{% set f = xoxd_feedback %}
+{% set w = f.w %}
+{% set b = f.bounds %}
+{% block title %}{{ w.feedback_title }} - {% endblock %}
+{% block linkto_donate %}{% endblock %}
+{% block content %}
+<div class="xoxd-feedback"{% if f.english %} lang="en" dir="ltr"{% endif %}>
+  <h1>{{ w.feedback_title }}</h1>
+  <p>{{ w.feedback_intro }}</p>
+  <div class="form-notice xoxd-feedback__sent" id="fb-sent" role="status" tabindex="-1" hidden>
+    <h2>{{ w.feedback_sent_title }}</h2>
+    <p>{{ w.feedback_sent_body }}</p>
+  </div>
+  <form class="services-intake" id="fb-form" method="post" action="{{ f.endpoint }}" novalidate>
+    <div class="form-notice form-notice--error" id="fb-error" role="alert" tabindex="-1" hidden>
+      <p id="fb-error-text"></p>
+      <button class="button xoxd-feedback__retry" type="button" id="fb-retry">{{ w.feedback_retry }}</button>
+    </div>
+    <label for="fb-tool">{{ w.feedback_app_label }}</label>
+    <select id="fb-tool" name="tool" required>
+      <option value="" disabled{% if not f.chosen %} selected{% endif %}>{{ w.feedback_app_choose }}</option>
+{% for c in f.choices %}
+      <option value="{{ c.value }}"{% if c.value == f.chosen %} selected{% endif %}>{{ c.label }}</option>
+{% endfor %}
+    </select>
+    <p class="field-error" id="fb-tool-error" hidden></p>
+    <label for="fb-message">{{ w.feedback_message_label }}</label>
+    <textarea id="fb-message" name="message" rows="5" minlength="{{ b.build.min_length }}" maxlength="{{ f.message_max }}" placeholder="{{ w.feedback_message_placeholder }}" required></textarea>
+    <p class="field-error" id="fb-message-error" hidden></p>
+    <label for="fb-email">{{ w.feedback_email_label }}</label>
+    <input id="fb-email" name="email" type="email" dir="ltr" autocomplete="email" maxlength="{{ b.email.max_length }}" placeholder="{{ w.feedback_email_placeholder }}" aria-describedby="fb-email-help" required>
+    <p class="field-error" id="fb-email-error" hidden></p>
+    <p class="form-help" id="fb-email-help">{{ w.feedback_email_help }}</p>
+    <div class="honeypot" aria-hidden="true">
+      <label for="fb-website">{{ b.website.label }}</label>
+      <input id="fb-website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    <altcha-widget id="fb-check" challengeurl="{{ f.challenge }}" name="altcha" auto="onload" label="{{ w.feedback_check_label }}" strings="{{ f.verify }}"></altcha-widget>
+    <p><button class="button xoxd-feedback__send" type="submit" id="fb-send">{{ w.feedback_send }}</button></p>
+    <p class="form-help">{{ w.feedback_privacy.split(w.feedback_privacy_link)[0] }}<a href="{{ f.privacy }}">{{ w.feedback_privacy_link }}</a>{{ w.feedback_privacy.split(w.feedback_privacy_link)[1:]|join(w.feedback_privacy_link) }}</p>
+  </form>
+</div>
+<script type="application/json" id="xoxd-feedback-data">{{ f.data|tojson }}</script>
+{% endblock %}

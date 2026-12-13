@@ -1,0 +1,9 @@
+{#- xoxd-search overlay (TIN-8889): the pilot banner on the home page and the
+    result page (xoxd_search/pilot.py). It is in the markup from the first
+    paint, so nothing moves when the page loads. The close button posts to
+    /pilot/close, which sets the cookie and sends the visitor back with
+    scripts off. theme/xoxd-pilot.js sets the cookie and removes the banner
+    with no reload. -#}
+{% if xoxd_pilot %}
+<div class="xoxd-pilot" id="xoxd-pilot" lang="{{ xoxd_pilot.lang if not xoxd_pilot.english else 'en' }}" dir="{{ xoxd_pilot.dir if not xoxd_pilot.english else 'ltr' }}"><p>{{ xoxd_pilot.text }} <a href="{{ url_for('xoxd_feedback') }}">{{ xoxd_pilot.link }}</a></p><form method="post" action="{{ url_for('xoxd_pilot_close') }}"><input type="hidden" name="next" value="{{ xoxd_pilot.next }}"><button type="submit" aria-label="{{ xoxd_pilot.dismiss_aria }}">{{ xoxd_pilot.dismiss }}</button></form></div>
+{% endif %}

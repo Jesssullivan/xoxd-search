@@ -104,6 +104,9 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_FIREFOX_ADDON_URL` | Where "Add to Firefox" on `/default-search` points. Empty by default. Self-hosted, Jess's ruling: `https://search.xoxd.ai/addons/firefox/great-falls-metasearch-<version>.xpi`, which shows the button only while the image has that signed file. An addons.mozilla.org page also counts. Any other value shows nothing |
 | `XOXD_ADDON_DIR` | Where the signed Firefox files are. Unset: `/usr/local/searxng/xoxd_addons`, which the image fills from `extensions/signed/` |
 | `XOXD_CHROME_EXTENSION_URL` | The extension's chromewebstore.google.com page, for "Add to Chrome". The same rules |
+| `XOXD_TRANSLATOR_URL` | The live translation rooms' public https address. Empty by default: no page links the translator and the feedback form offers search alone. See "Pilot banner and feedback form" |
+| `XOXD_FEEDBACK_ORIGIN` | Where the feedback form posts, default `https://forms.xoxd.ai`. A local test points it at a fake |
+| `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
 The image sets `GRANIAN_WORKERS=2`, `GRANIAN_BLOCKING_THREADS=16` and
 `GRANIAN_BACKPRESSURE=16` (`image/BUILD.bazel`, `//tests:image_test`). A
@@ -271,8 +274,8 @@ row", "Follow the device" and the four extras.
   seal"). `xoxd_search/marks.py` holds their files, links, alt text and
   credits. The About page credits each one. Neither file came with a licence
   or brand terms, so each credit says the organization's permission is not
-  yet confirmed. There is no translator link: Jess, December 10 2026, "Add
-  it when it is live".
+  yet confirmed. The translator link waits for `XOXD_TRANSLATOR_URL`: Jess,
+  December 10 2026, "Add it when it is live".
   The webapp builds the stage on every render of `index.html`: the home
   page, `/search` with no query and the search error page, which upstream
   renders from the `search` endpoint. `head_extra.html` links
@@ -350,6 +353,47 @@ row", "Follow the device" and the four extras.
 - Each result title and snippet carries `dir="auto"`. `code.html` does not.
 - No template carries the `challenge-platform` script seen on the live page.
   It probably comes from the Cloudflare edge. Not verified.
+
+## Pilot banner and feedback form
+
+Jess, December 13 2026, TIN-8889: a banner looking for pilot testers and
+feedback, and a feedback form identical to the xoxd.ai form. The words are
+`xoxd_search/pilot.py` `STRINGS`, the drafted copy as given, in en, so, fr,
+pt, ar and es. `tests/fixtures/pilot-copy.json` holds the copy as delivered
+and `//tests:pilot_test` compares them. Every non-English line is a machine
+draft.
+
+- The banner is `elements/xoxd_pilot.html`, under the box on the home page
+  and at the top of the result column. It is in the markup from the first
+  paint, so nothing moves. Its markup, rules and script stay under 2
+  kilobytes. Close posts to `/pilot/close`, which sets the cookie
+  `xoxd_pilot=closed` for a year and sends the visitor back.
+  `theme/xoxd-pilot.js` sets the same cookie and removes the banner with no
+  reload. With the cookie set, no page renders the banner.
+- `/feedback` is the form. Its link is the banner's and the About page's.
+  The fields are the tool, the message and the email. The browser posts the
+  xoxd.ai body to `XOXD_FEEDBACK_ORIGIN` plus `/api/waitlist`:
+  `organization` is the fixed `search.xoxd.ai`, `build` is the tool's English
+  label, a colon and the message, `scale` is 1, `code_access` false, the
+  honeypot `website` and `intent` from `XOXD_FEEDBACK_INTENT`.
+- `xoxd_search/waitlist-bounds.json` is a byte copy of xoxd.ai
+  `src/lib/waitlist-bounds.json` (contract 1.2.0), pinned by `BOUNDS_SHA256`.
+  `theme/xoxd-feedback.js` reads every limit, the email pattern and every
+  word from the page. It validates as xoxd.ai does: one sentence per field,
+  `aria-invalid`, `aria-describedby`, focus on the first bad field, a filled
+  honeypot told "sent" with nothing sent, a 15 second timeout and three
+  failure lines (unreachable, timeout, refused).
+- `theme/altcha/` is xoxd.ai's verification widget and its MIT licence,
+  byte for byte. It loads on `/feedback` only.
+- The form's rules are xoxd.ai `src/app.css` `.services-intake`, mapped onto
+  the SearXNG colour variables so both modes follow the device.
+
+Not live until the handler changes. The forms.xoxd.ai handler
+(glorious-build-infra) allows the origins `https://glorious.build` and
+`https://xoxd.ai` only. A preflight from `https://search.xoxd.ai` answered 403
+on December 13 2026, so a live submit shows the "could not reach" line until
+that repository adds the origin. A `feedback` lane needs bounds 1.3.0 there,
+then this copy, then `XOXD_FEEDBACK_INTENT=feedback`.
 
 ## Default search engine
 

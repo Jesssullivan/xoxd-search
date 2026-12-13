@@ -4,9 +4,13 @@
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "altcha/LICENSE",
+    "altcha/altcha.js",
     "searxng-xoxd.css",
     "xoxd-busy.js",
     "xoxd-default-search.js",
+    "xoxd-feedback.js",
+    "xoxd-pilot.js",
     "xoxd-savelink.js",
     "xoxd-stage.css",
     "xoxd-stage.js",

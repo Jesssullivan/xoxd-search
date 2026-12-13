@@ -1,0 +1,61 @@
+{
+  "contract_version": "1.2.0",
+  "endpoint": "/api/waitlist",
+  "challenge_endpoint": "/api/challenge",
+  "method": "POST",
+  "content_type": "application/json",
+  "body_max_bytes": 65536,
+  "fields": {
+    "organization": {
+      "kind": "string",
+      "required": true,
+      "min_length": 2,
+      "max_length": 200,
+      "label": "Organization"
+    },
+    "build": {
+      "kind": "string",
+      "required": true,
+      "min_length": 10,
+      "max_length": 2000,
+      "label": "What you build"
+    },
+    "scale": {
+      "kind": "integer",
+      "required": true,
+      "minimum": 1,
+      "maximum": 500,
+      "label": "Scale (people)"
+    },
+    "email": {
+      "kind": "email",
+      "required": true,
+      "max_length": 254,
+      "label": "Email"
+    },
+    "code_access": {
+      "kind": "boolean",
+      "required": false,
+      "default": false,
+      "label": "Wants source access"
+    },
+    "intent": {
+      "kind": "enum",
+      "required": false,
+      "default": "waitlist",
+      "values": [
+        "waitlist",
+        "investor",
+        "cto-brief",
+        "services"
+      ],
+      "label": "Intent"
+    },
+    "website": {
+      "kind": "honeypot",
+      "required": false,
+      "must_be_empty": true,
+      "label": "Leave empty"
+    }
+  }
+}

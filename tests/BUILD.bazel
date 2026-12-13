@@ -203,6 +203,25 @@ pytest_test(
 )
 
 pytest_test(
+    name = "pilot_test",
+    size = "small",
+    src = "test_pilot.py",
+    data = [
+        "fixtures/pilot-copy.json",
+        "//theme:altcha/LICENSE",
+        "//theme:altcha/altcha.js",
+        "//theme:searxng-xoxd.css",
+        "//theme:xoxd-feedback.js",
+        "//theme:xoxd-pilot.js",
+        "//third_party:searxng_searx",
+    ],
+    deps = [
+        "//xoxd_search",
+        requirement("jinja2"),
+    ],
+)
+
+pytest_test(
     name = "default_engine_test",
     size = "small",
     src = "test_default_engine.py",
@@ -286,6 +305,7 @@ test_suite(
         ":settings_test",
         ":site_identity_test",
         ":smoke_test",
+        ":pilot_test",
         ":stage_test",
         ":suggest_test",
         ":theme_test",
