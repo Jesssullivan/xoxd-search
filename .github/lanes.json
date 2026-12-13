@@ -8,6 +8,7 @@
         "//tests:brand_test",
         "//tests:cache_test",
         "//tests:image_test",
+        "//tests:pilot_test",
         "//tests:settings_test",
         "//tests:stage_test",
         "//tests:suggest_test",

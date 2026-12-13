@@ -61,6 +61,7 @@
     {%- endif -%}
 
     <div id="urls" role="main" tabindex="-1">
+    {% include 'simple/elements/xoxd_pilot.html' %}
     {%- if unresponsive_engines %}
     <p id="xoxd-engines-notice" class="xoxd-engines-notice">
       {{- xoxd_engines_notice -}}
