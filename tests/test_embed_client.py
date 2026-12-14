@@ -333,7 +333,8 @@ def test_the_plugin_hands_valkey_to_the_cache():
 def test_counters_log_one_line_per_interval():
     now = [0.0]
     lines = []
-    c = counters.Counters(60.0, clock=lambda: now[0], sink=lines.append)
+    timers = []
+    c = counters.Counters(60.0, clock=lambda: now[0], sink=lines.append, schedule=lambda s, fn: timers.append(s))
     c.add(counters.EXACT_HIT)
     c.add(counters.MISS)
     c.add(counters.SKIP_INFLIGHT)
@@ -341,10 +342,11 @@ def test_counters_log_one_line_per_interval():
     now[0] = 61.0
     c.add(counters.SEMANTIC_HIT)
     assert len(lines) == 1
+    assert timers == [60.0]
     assert "exact_hit=1 semantic_hit=1 miss=1 skip_late=0 skip_inflight=1" in lines[0]
     assert lines[0].endswith("hit_rate=0.667")
     assert c.snapshot()[counters.EXACT_HIT] == 0
-    off = counters.Counters(0.0, clock=lambda: now[0], sink=lines.append)
+    off = counters.Counters(0.0, clock=lambda: now[0], sink=lines.append, schedule=lambda s, fn: timers.append(s))
     now[0] = 10_000.0
     off.add(counters.MISS)
     assert len(lines) == 1
@@ -381,7 +383,7 @@ def test_new_settings_read_the_env_with_their_defaults():
         1,
         30.0,
         900,
-        300.0,
+        60.0,
     )
     cfg = Config.from_env(
         {

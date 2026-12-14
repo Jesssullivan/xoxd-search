@@ -10,6 +10,7 @@ import os
 import threading
 import typing as t
 
+from . import counters as ctr
 from .cache import ResultCache
 from .clients import ClientCounter, RateLimiter
 from .config import Config
@@ -17,6 +18,25 @@ from .embed import EmbedClient
 from .suggest import Suggester
 
 log = logging.getLogger("xoxd_search.runtime")
+# The one line each process logs when it reads its config. Set to INFO, because
+# SearXNG sets the root logger to WARNING when ``debug`` is off.
+startup_log = logging.getLogger("xoxd_search.startup")
+startup_log.setLevel(logging.INFO)
+
+
+def startup_line(cfg: Config) -> str:
+    """The embed model, its vector space and the settings that decide whether
+    a semantic hit can happen. Names and numbers only."""
+    if not cfg.embedding_enabled:
+        return "embed off: XOXD_EMBED_URL not set; semantic lookups are off, exact hits still answer"
+    every = f"{max(cfg.counter_interval, ctr.MIN_INTERVAL):g}s" if cfg.counter_interval > 0 else "off"
+    return (
+        f"embed model {cfg.embed_model} stores and reads vectors of space {cfg.embed_space}: "
+        f"embed_request_budget={cfg.embed_request_budget:.3f}s embed_timeout={cfg.embed_timeout:.3f}s "
+        f"embed_max_inflight={cfg.embed_max_inflight} semantic_threshold={cfg.semantic_threshold:g} "
+        f"embed_vector_ttl={cfg.embed_vector_ttl}s counter_interval={every}"
+    )
+
 
 # Re-entrant so that a builder which reaches another builder under the lock
 # cannot deadlock the process. Builders still read config() before they take
@@ -29,8 +49,7 @@ def config() -> Config:
     with _LOCK:
         if "config" not in _STATE:
             cfg = Config.from_env()
-            if cfg.embedding_enabled and cfg.embed_space != cfg.embed_model:
-                log.info("embed model %s stores and reads vectors of space %s", cfg.embed_model, cfg.embed_space)
+            startup_log.info("%s", startup_line(cfg))
             _STATE["config"] = cfg
         return _STATE["config"]
 
