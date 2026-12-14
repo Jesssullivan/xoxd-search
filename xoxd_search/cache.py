@@ -495,7 +495,13 @@ class ResultCache:
     def _embed_and_keep(self, query: str) -> tuple[list[float] | None, str | None]:
         """Ask the gateway, and keep a vector it returns in Valkey."""
         assert self.embedder is not None
+        started = time.monotonic()
         vec, reason = self.embedder.embed_result(query)
+        if vec is not None or reason == embed_mod.SKIP_FAILED:
+            # The call asked the gateway, or waited on a call that did. The
+            # in-flight cap, the pause and a refusal (a 429 or its window)
+            # are not timed.
+            self.counters.embed_time(time.monotonic() - started)
         vectors = self.vectors
         if vec is not None and vectors is not None:
             vectors.put(query, vec)
@@ -695,7 +701,7 @@ class ResultCache:
         if row is not None:
             self.counters.add(ctr.SEMANTIC_HIT)
             return Lookup(_decode(row[1]), "semantic", vec, float(row[3]), embed_tried=True)
-        self._missed(None)
+        self._missed(ctr.SEMANTIC_MISS)
         return Lookup(None, "miss", vec, embed_tried=True)
 
     def _missed(self, skipped: str | None) -> None:

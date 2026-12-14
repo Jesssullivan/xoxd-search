@@ -41,6 +41,16 @@ pytest_test(
 )
 
 pytest_test(
+    name = "counters_test",
+    size = "small",
+    src = "test_counters.py",
+    deps = [
+        ":fakes",
+        "//xoxd_search",
+    ],
+)
+
+pytest_test(
     name = "timing_test",
     size = "small",
     src = "test_timing.py",
@@ -295,6 +305,7 @@ test_suite(
         ":addons_test",
         ":brand_test",
         ":cache_test",
+        ":counters_test",
         ":default_engine_test",
         ":embed_client_test",
         ":engines_test",

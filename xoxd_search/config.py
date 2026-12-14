@@ -141,8 +141,9 @@ class Config:
     # the query text, so a repeat on either pod needs no embed call. 0: off.
     embed_vector_ttl: int = 900
 
-    # Seconds between the cache counter lines in the log. 0: no line.
-    counter_interval: float = 300.0
+    # Seconds between the cache counter lines in the log, at least 60
+    # (counters.MIN_INTERVAL). A window with no event logs no line. 0: no line.
+    counter_interval: float = 60.0
 
     # Store the results after the response, off the request thread.
     cache_store_async: bool = False

@@ -98,7 +98,7 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_EMBED_MAX_INFLIGHT` | Embed calls one process holds in flight, default 1, the caller row's cap. See "Embed client under the caps" |
 | `XOXD_EMBED_RETRY_AFTER_MAX` | The longest `Retry-After` honoured on a 429 or 503, default 30 seconds |
 | `XOXD_EMBED_VECTOR_TTL` | Seconds Valkey keeps a query vector, default 900. 0: off |
-| `XOXD_COUNTER_INTERVAL` | Seconds between cache counter lines in the log, default 300. 0: no line |
+| `XOXD_COUNTER_INTERVAL` | Seconds between cache counter lines in the log, default 60 and never under 60. A window in which nothing was counted logs no line. 0: no line. See "Cache log lines" |
 | `XOXD_ENGINE_TIMING_LOG` | `true`, the default: one `engine timings:` line per search that asked engines, with each answering engine's seconds, slowest first, and each engine that did not answer with its error. No query, address or result. `false`: no line. See `xoxd_search/timing.py` |
 | `XOXD_REFRESH_AHEAD_SHARE` | The last share of a general row's hour in which an exact hit also starts one background search that stores the row anew, default 0.25. 0: off |
 | `XOXD_FIREFOX_ADDON_URL` | Where "Add to Firefox" on `/default-search` points. Empty by default. Self-hosted, Jess's ruling: `https://search.xoxd.ai/addons/firefox/great-falls-metasearch-<version>.xpi`, which shows the button only while the image has that signed file. An addons.mozilla.org page also counts. Any other value shows nothing |
@@ -182,7 +182,7 @@ shared by searches and the typeahead.
 - `xoxd_search/counters.py` counts exact hits, semantic hits, misses, the
   reason a miss had no semantic lookup, dropped stores, Valkey vector hits
   and searches that skip the cache for a per-visitor plugin. Each process logs one `cache counters` line per
-  `XOXD_COUNTER_INTERVAL`, counts only.
+  `XOXD_COUNTER_INTERVAL`, counts and milliseconds only. See "Cache log lines".
 
 `xoxd_search/brand.py` holds Jess's wording from TIN-8889 `edc04c4a`: the name
 "Great Falls Metasearch" with the credit "courtesy of xoxd.ai", no motto, the
@@ -565,6 +565,81 @@ query, so its sums and conversions would be wrong. Plugin and answerer
 answers are never stored. Plugins answer again on every hit, and `self_info`
 answers with the visitor's address. A query whose first word names an
 answerer (`random`, `avg` and the rest) reads no row.
+
+## Cache log lines
+
+SearXNG sets the root logger to WARNING when `debug` is off
+(`searx/__init__.py`, `LOG_LEVEL_PROD`). An INFO line from a logger left at
+its default so never reached the pod log: not the counters line and not the
+startup line (TIN-8889, December 14 2026). The loggers `xoxd_search.counters`
+and `xoxd_search.startup` are set to INFO, as `xoxd_search.timing` is. The
+root handler has no level, so their INFO lines reach the log. Every other
+`xoxd_search` INFO line, such as `embedding failed`, is still dropped.
+
+- Each process logs one startup line when it first reads its config:
+  `embed model <id> stores and reads vectors of space <tag>:` with
+  `embed_request_budget`, `embed_timeout`, `embed_max_inflight`,
+  `semantic_threshold`, `embed_vector_ttl` and `counter_interval`. Without
+  `XOXD_EMBED_URL` it reads `embed off: ...`. Two Granian workers log it twice
+  per pod.
+- The first counted event of a window sets a daemon timer for the window's
+  end. The timer logs `cache counters over <n>s:` with each counter, then
+  `embed_calls`, `embed_ms_p50`, `embed_ms_max` and `hit_rate`. A window with
+  no event logs nothing. A process logs at most one line per interval.
+- The embed times cover each search embed that asked the gateway or waited
+  on a call that did, late ones and failed ones included. `skip_inflight`,
+  `skip_refused` (a 429 or its window) and the failure pause are not timed.
+  Typeahead embeds are not timed.
+- `semantic_miss` counts the misses whose semantic lookup ran and found no
+  row under `semantic_threshold`. Every other miss carries one `skip_` reason
+  or had no embedder.
+- No line carries a query, a vector or an address. `//tests:counters_test`
+  holds the shape and the rate.
+
+## Semantic hits and the request budget
+
+Read from `xoxd_search/cache.py` (`lookup`, `_embed_within_budget`, `store`)
+and `xoxd_search/embed.py` at d3514429.
+
+- A search first reads its exact key. Only on an exact miss does it ask for
+  its own vector: from Valkey when the same whitespace-normalised text was
+  embedded in the last `XOXD_EMBED_VECTOR_TTL`, else from the gateway on a
+  background thread. The search waits `XOXD_EMBED_REQUEST_BUDGET` for it.
+- The semantic lookup needs the new query's own vector inside the budget. A
+  vector past it counts `skip_late`, and the search runs its engines. No
+  lookup runs when the vector lands later. There is no late lookup.
+- A late vector is still kept. The call goes on under `XOXD_EMBED_TIMEOUT`
+  (0.8 seconds) from its own start. `store` writes the row, and the vector
+  joins the row when the call ends (`_attach_vector`). It goes to Valkey too.
+  The next near variant can so find that row, but only if its own vector
+  comes back inside the budget.
+- With a 250 millisecond budget a semantic hit so needs all of these. An
+  earlier near variant is stored with its vector, in the same space,
+  categories, language, page, safesearch, time range and engines, and has
+  not expired. An in-flight slot is free: one per process, shared with the
+  typeahead's bge-m3 neighbours while `XOXD_SUGGEST_EMBED_URL` is unset. No
+  `Retry-After` window is open. The new vector is back inside 250
+  milliseconds. The cosine distance is under 0.08.
+- An embedder whose lone query p50 is 188 milliseconds in the pod, before
+  the switch hop, leaves about 60 milliseconds for the hop, the queue on the
+  one slot and any TLS handshake. Each of the four embed threads keeps its
+  own keep-alive connection, so a call on a cold thread pays a handshake. I
+  suspect half of the embeds or more come back late. Not measured: the
+  counters line now gives `skip_late` and the embed p50 and max per window.
+- A Valkey vector helps only the same text. The exact key lowercases the
+  text and the Valkey key does not, so it mostly serves the same text under
+  other filters, or after its row expired.
+
+Options to raise the semantic hit rate. None is in this change:
+
+| Option | What it takes | Cost |
+|---|---|---|
+| Raise `XOXD_EMBED_REQUEST_BUDGET`, for example to 0.4, or 0 for the whole 0.8 second timeout | An env change in blahaj | Every search that misses its exact key waits up to the budget before its engines start. Most searches are such misses |
+| Late lookup: run the semantic lookup when a late vector lands while the engines still run, and answer from the row | Code in `pg_cache` and the search flow | The engines are already asked, so it saves page time only, never engine calls. It touches the search thread. Medium risk |
+| Typeahead prefetch: keep the typeahead's bge-m3 vector of the typed text in the Valkey vector cache | Code in `suggest.py`. Valkey on and `XOXD_EMBED_VECTOR_TTL` above 0 | Helps only when the submitted text equals the last embedded prefix. More calls against the 120 a minute and the one slot. Vectors of typed prefixes kept 15 minutes |
+| One embed thread per process (`EMBED_WORKERS` 1, as `embed_max_inflight` is 1) | Code in `cache.py` | Keeps one warm TLS connection. A caller sharing an in-flight call then waits on the pool queue |
+| More embed slots: a higher caller row cap or one Granian worker | A gateway or blahaj change | Jess ruled "Keep caps, fix the client" (TIN-9053). One worker halves the request threads |
+| Raise `SEARXNG_PG_SEMANTIC_THRESHOLD` | An env change | Looser variants answer with another query's results. `semantic_miss` shows whether the threshold is the limit at all |
 
 ## Embed id flip
 
