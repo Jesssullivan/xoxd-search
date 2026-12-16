@@ -560,7 +560,13 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
   accepts it. Userinfo, a port, a trailing dot, another scheme and any other
   host are refused.
 - Bounds: 50 pages, 1 MiB a page, 512 KiB for the sitemap, 3 redirects, 10
-  seconds a request and 120 seconds a crawl.
+  seconds a request and 120 seconds a crawl. The request deadline covers the
+  DNS lookup, the connect, the TLS handshake and the whole reply. A watchdog
+  holds the socket itself and shuts it at the deadline, so a reply that drips
+  one byte at a time is cut. A lookup that outlives its request ends on a
+  daemon thread, bounded by the resolver's own timeout.
+- A path or query outside ASCII, such as `/café/`, is sent percent encoded
+  as UTF-8. An escape already in the URL is kept.
 - The index lives in the memory of each Granian worker. Each one crawls at
   start on a daemon thread and again about every 24 hours, plus up to 10
   minutes at random. Two replicas of two workers make four crawls a day of
@@ -570,7 +576,9 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
   Until it ends the engine answers with no results.
 - A refresh that cannot read the sitemap, or reads no page, keeps the last
   good index and tries again after 15 minutes. A page that fails keeps its
-  last good copy. A page that left the sitemap leaves the index.
+  last good copy. A body shorter than its `Content-Length`, or cut by the
+  deadline, is a failure. Any error on one page fails that page alone. A
+  page that left the sitemap leaves the index.
 - The crawler uses `http.client`, not SearXNG's network. It ignores
   `outgoing.proxies` and goes direct even under `tor_egress_all`.
 - A description or a title suffix that most pages share is left out of
@@ -580,7 +588,9 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
   (`SITE_ENGINES`). It counts `site_search`. The index is in memory, so a
   row saves no time, and a row would serve a page after the club changed it.
 - `//tests:gftb_test` holds the host rule, the bounds, the last good copy and
-  the ranking with a fake site. No test opens a socket.
+  the ranking with a fake site. Its last tests run the real `https_get`
+  against a plain HTTP server on 127.0.0.1: a dripping reply, a short or cut
+  body, a slow DNS lookup and a path outside ASCII.
 
 ### Instant answers and the cache
 

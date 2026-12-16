@@ -16,13 +16,19 @@ pages that https://greatfallstoolbus.org/sitemap.xml lists.
   ``MAX_PAGES`` pages, ``MAX_PAGE_BYTES`` a page, ``MAX_REDIRECTS``
   redirects a page, ``REQUEST_TIMEOUT`` seconds a request and
   ``CRAWL_DEADLINE`` seconds in all. A redirect off the host is refused.
+- One deadline covers each request: the DNS lookup, the connect, the TLS
+  handshake and the whole reply. A watchdog shuts the socket when it passes,
+  whatever the server sends. A request never outlives the crawl's deadline.
+- A path or query outside ASCII is sent percent encoded as UTF-8.
 - The index lives in the memory of each process. Every Granian worker of
   every pod crawls on its own: two pods of two workers make four crawls a
   day. A refresh runs on a daemon thread, about once a day. A search reads
   the last good index and never waits on a crawl. Before the first crawl of
   a process ends, the engine answers with no results.
 - A refresh that cannot read the sitemap, or reads no page, keeps the last
-  good index. A page that fails keeps its last good copy.
+  good index. A page that fails keeps its last good copy. A body shorter
+  than its ``Content-Length`` or cut by the deadline is a failure. Any error
+  on one page fails that page alone.
 - The crawler uses ``http.client``, not SearXNG's network. It ignores the
   ``outgoing.proxies`` of settings.yml and the ``HTTP_PROXY`` variables, so
   it goes direct even when a deploy sends every engine through Tor.
@@ -44,7 +50,7 @@ import threading
 import time
 import typing as t
 import xml.etree.ElementTree as ET
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 log = logging.getLogger("xoxd_search.gftb")
 log.setLevel(logging.INFO)
@@ -78,6 +84,10 @@ SNIPPET_CHARS = 240
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _HOST_CHARS = re.compile(r"[a-z0-9.-]+")
 _CONTROL = re.compile(r"[\x00-\x20\x7f\\]")
+# Characters :func:`canonical` keeps as they are. Every other one is percent
+# encoded, so a request path is always ASCII.
+_PATH_SAFE = "/%:@!$&'()*+,;=-._~"
+_QUERY_SAFE = _PATH_SAFE + "?"
 _WORD = re.compile(r"\w+")
 _SPACE = re.compile(r"\s+")
 
@@ -127,7 +137,14 @@ def canonical(url: str) -> str:
     path = parts.path or "/"
     if not path.startswith("/"):
         raise Refused("malformed")
-    return ORIGIN + path + ("?" + parts.query if parts.query else "")
+    try:
+        # A character outside ASCII is sent as its UTF-8 bytes, percent
+        # encoded. An escape already in the URL is kept as it is.
+        path = quote(path, safe=_PATH_SAFE)
+        query = quote(parts.query, safe=_QUERY_SAFE)
+    except UnicodeError as exc:
+        raise Refused("malformed") from exc
+    return ORIGIN + path + ("?" + query if query else "")
 
 
 def refusal(url: str) -> str | None:
@@ -153,26 +170,150 @@ Fetch = t.Callable[[str, float, int], Response]
 """Takes a path on ``HOST``, a timeout in seconds and a byte limit."""
 
 
+# The address every request dials and whether it speaks TLS. Nothing in the
+# service changes it. Tests point it at a local plain HTTP server.
+_TARGET: tuple[str, int, bool] = (HOST, 443, True)
+
+
+class _Watchdog:
+    """Shuts the request's socket down when its deadline passes.
+
+    It holds the socket itself, not ``conn.sock``: ``getresponse`` sets that
+    to None for a reply with no length or with ``Connection: close``, while
+    the reply still reads from the socket. The shutdown wakes any blocked
+    read at once, so a reply that sends one byte at a time cannot hold the
+    request open. ``stop`` runs before the socket closes, under the lock, so
+    a late shutdown never lands on a reused descriptor."""
+
+    def __init__(self, seconds: float):
+        self._lock = threading.Lock()
+        self._socks: list[socket.socket] = []
+        self._stopped = False
+        self.fired = False
+        self._timer = threading.Timer(max(seconds, 0.0), self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def watch(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._socks.append(sock)
+            if self.fired:
+                self._shut(sock)
+
+    def unwatch(self, sock: socket.socket) -> None:
+        """Call before closing a socket the request no longer uses."""
+        with self._lock:
+            if sock in self._socks:
+                self._socks.remove(sock)
+
+    def _fire(self) -> None:
+        with self._lock:
+            if self._stopped:
+                return
+            self.fired = True
+            for sock in self._socks:
+                self._shut(sock)
+
+    @staticmethod
+    def _shut(sock: socket.socket) -> None:
+        try:
+            # The base method shuts the descriptor down. SSLSocket.shutdown
+            # would also unset the TLS object under the reading thread.
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def stop(self) -> bool:
+        with self._lock:
+            self._stopped = True
+            fired = self.fired
+        self._timer.cancel()
+        return fired
+
+
+def _resolve(host: str, port: int, deadline: float) -> list[tuple]:
+    """getaddrinfo under the deadline. getaddrinfo takes no timeout, so it
+    runs on a daemon thread and the request waits only what is left. A
+    lookup that outlives the request ends on its own thread, bounded by the
+    resolver's own timeout."""
+    box: dict[str, t.Any] = {}
+
+    def run() -> None:
+        try:
+            box["ok"] = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        except BaseException as exc:  # handed to the caller below
+            box["err"] = exc
+
+    th = threading.Thread(target=run, name="xoxd-gftb-dns", daemon=True)
+    th.start()
+    th.join(max(deadline - time.monotonic(), 0.0))
+    if th.is_alive():
+        raise TimeoutError("deadline passed during DNS")
+    if "err" in box:
+        raise box["err"]
+    return box["ok"]
+
+
+def _left(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("deadline")
+    return left
+
+
+def _open(deadline: float, watchdog: _Watchdog) -> socket.socket:
+    """A connected socket to ``_TARGET``, after the TLS handshake when it
+    speaks TLS. The lookup, the connect and the handshake all run under the
+    deadline, and every socket is watched before it first waits."""
+    host, port, tls = _TARGET
+    err: OSError | None = None
+    sock: socket.socket | None = None
+    for family, kind, proto, _, addr in _resolve(host, port, deadline):
+        candidate = socket.socket(family, kind, proto)
+        watchdog.watch(candidate)
+        try:
+            candidate.settimeout(_left(deadline))
+            candidate.connect(addr)
+        except OSError as exc:
+            err = exc
+            watchdog.unwatch(candidate)
+            candidate.close()
+            continue
+        sock = candidate
+        break
+    if sock is None:
+        raise err or OSError("no address")
+    if not tls:
+        return sock
+    wrapped = ssl.create_default_context().wrap_socket(sock, server_hostname=HOST, do_handshake_on_connect=False)
+    watchdog.watch(wrapped)
+    wrapped.settimeout(_left(deadline))
+    wrapped.do_handshake()
+    return wrapped
+
+
 def https_get(path: str, timeout: float, max_bytes: int) -> Response:
-    """GET ``path`` from ``HOST`` on port 443. A watchdog shuts the socket
-    when ``timeout`` passes, so a slow server cannot hold the call open. A
-    body over ``max_bytes`` raises :class:`FetchError`."""
+    """GET ``path`` from ``HOST`` on port 443.
+
+    One deadline, ``timeout`` seconds from the call, covers the DNS lookup,
+    the connect, the TLS handshake, the request and the whole reply. A
+    watchdog shuts the socket when it passes, whatever the server sends.
+
+    A 200 body must arrive whole: a body over ``max_bytes``, a body shorter
+    than its ``Content-Length`` and a body the watchdog cut each raise
+    :class:`FetchError`, so a cut page never replaces its last good copy."""
     if not path.startswith("/"):
         raise FetchError("path")
-    conn = http.client.HTTPSConnection(HOST, 443, timeout=timeout, context=ssl.create_default_context())
-
-    def kill() -> None:
-        sock = conn.sock
-        if sock is not None:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-    watchdog = threading.Timer(timeout, kill)
-    watchdog.daemon = True
-    watchdog.start()
+    deadline = time.monotonic() + timeout
+    watchdog = _Watchdog(timeout)
+    conn: http.client.HTTPConnection | None = None
+    sock: socket.socket | None = None
     try:
+        sock = _open(deadline, watchdog)
+        sock.settimeout(_left(deadline))
+        conn = http.client.HTTPConnection(HOST, 443)
+        # http.client does not dial a connection that already has a socket.
+        conn.sock = sock
         conn.request(
             "GET",
             path,
@@ -187,18 +328,41 @@ def https_get(path: str, timeout: float, max_bytes: int) -> Response:
         headers = {k.lower(): v for k, v in resp.getheaders()}
         body = b""
         if resp.status == 200:
-            length = headers.get("content-length", "")
-            if length.isdigit() and int(length) > max_bytes:
+            length = headers.get("content-length", "").strip()
+            if length and not length.isdigit():
+                raise FetchError("bad length")
+            if length and int(length) > max_bytes:
                 raise FetchError("too large")
-            body = resp.read(max_bytes + 1)
-            if len(body) > max_bytes:
-                raise FetchError("too large")
+            parts: list[bytes] = []
+            got = 0
+            while True:
+                part = resp.read(min(64 * 1024, max_bytes + 1 - got))
+                if not part:
+                    break
+                parts.append(part)
+                got += len(part)
+                if got > max_bytes:
+                    raise FetchError("too large")
+            body = b"".join(parts)
+            if watchdog.fired:
+                # A shutdown reads as the end of a close-delimited body.
+                raise FetchError("deadline")
+            if length and got != int(length):
+                raise FetchError("short body")
+        if watchdog.fired:
+            raise FetchError("deadline")
         return Response(resp.status, headers, body)
-    except (OSError, http.client.HTTPException) as exc:
-        raise FetchError(exc.__class__.__name__) from exc
+    except FetchError:
+        raise
+    except (OSError, http.client.HTTPException, UnicodeError, ValueError) as exc:
+        late = watchdog.fired or isinstance(exc, TimeoutError)
+        raise FetchError("deadline" if late else exc.__class__.__name__) from exc
     finally:
-        watchdog.cancel()
-        conn.close()
+        watchdog.stop()
+        if conn is not None:
+            conn.close()
+        if sock is not None:
+            sock.close()
 
 
 def get(url: str, fetch: Fetch, deadline: float, max_bytes: int, clock=time.monotonic) -> Response:
@@ -428,12 +592,17 @@ def crawl(
             # A redirect off the host. The old copy goes too: the page moved.
             refused += 1
             log.warning("gftb page refused: %s", exc.reason)
-        except FetchError as exc:
+        except Exception as exc:  # pylint: disable=broad-except
+            # One page that fails, in any way, keeps its last good copy and
+            # never stops the others.
             failed += 1
             if url in old:
                 pages.append(old[url])
                 kept += 1
-            log.warning("gftb page not fetched: %s", exc)
+            log.warning(
+                "gftb page not fetched: %s",
+                exc if isinstance(exc, FetchError) else exc.__class__.__name__,
+            )
     if not pages:
         raise FetchError("no page")
     if previous is not None and fresh == 0:

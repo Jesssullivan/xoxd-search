@@ -2,7 +2,9 @@
 """The gftb engine: site search over greatfallstoolbus.org (TIN-8889).
 
 Jess chose "Site search via search.xoxd.ai" (Linear TIN-3814, ``2c94aef3``).
-No test here opens a socket: every fetch goes through a fake site.
+Most tests fetch through a fake site. The tests at the end run the real
+``https_get`` against a plain HTTP server on 127.0.0.1, so no request leaves
+the host.
 """
 
 from __future__ import annotations
@@ -492,20 +494,308 @@ def test_the_crawler_dials_only_the_fixed_host(monkeypatch):
     # https_get takes a path; the host is the module constant.
     seen = []
 
-    class Conn:
-        def __init__(self, host, port, timeout=None, context=None):
-            seen.append((host, port))
-            self.sock = None
+    def resolve(host, port, deadline):
+        seen.append((host, port))
+        raise OSError("no network in tests")
 
-        def request(self, *args, **kwargs):
-            raise OSError("no network in tests")
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(gftb.http.client, "HTTPSConnection", Conn)
+    monkeypatch.setattr(gftb, "_resolve", resolve)
+    assert gftb._TARGET == (gftb.HOST, 443, True)
     with pytest.raises(gftb.FetchError):
         gftb.https_get("/sitemap.xml", 1.0, 10)
     with pytest.raises(gftb.FetchError):
         gftb.https_get("https://members.greatfallstoolbus.org/", 1.0, 10)
     assert seen == [(gftb.HOST, 443)]
+
+
+# --- the real https_get against a local server -------------------------------
+#
+# These tests run the real https_get. ``_TARGET`` points it at a plain HTTP
+# server on 127.0.0.1, so no request leaves the host.
+
+
+class LocalServer:
+    """Accepts connections on 127.0.0.1 and hands each to ``handler(conn,
+    path)``. A handler that drips stops when the client goes away or the test
+    ends."""
+
+    def __init__(self, handler):
+        import socket
+
+        self.handler = handler
+        self.done = threading.Event()
+        self.paths: list[str] = []
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(16)
+        self.sock.settimeout(0.1)
+        self.port = self.sock.getsockname()[1]
+        self.thread = threading.Thread(target=self._accept, daemon=True)
+        self.thread.start()
+
+    def _accept(self):
+        while not self.done.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                continue
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    def _serve(self, conn):
+        try:
+            conn.settimeout(5)
+            head = b""
+            while b"\r\n\r\n" not in head:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    return
+                head += chunk
+            path = head.split(b" ", 2)[1].decode("ascii")
+            self.paths.append(path)
+            self.handler(self, conn, path)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def drip(self, conn, data, every=0.05, limit=10.0):
+        """Sends ``data`` one byte at a time, then one byte of filler per
+        ``every`` seconds until ``limit``, the client leaves or the test ends."""
+        end = time.monotonic() + limit
+        data = iter(data)
+        while time.monotonic() < end and not self.done.wait(every):
+            conn.sendall(bytes([next(data, ord("x"))]))
+
+    def close(self):
+        self.done.set()
+        self.sock.close()
+
+
+@pytest.fixture
+def serve(monkeypatch):
+    servers = []
+
+    def start(handler):
+        server = LocalServer(handler)
+        servers.append(server)
+        monkeypatch.setattr(gftb, "_TARGET", ("127.0.0.1", server.port, False))
+        return server
+
+    yield start
+    for server in servers:
+        server.close()
+
+
+def reply(status, headers, body=b""):
+    head = "HTTP/1.1 %s X\r\n" % status + "".join(f"{k}: {v}\r\n" for k, v in headers.items()) + "\r\n"
+    return head.encode("latin-1") + body
+
+
+def test_a_whole_reply_is_read(serve):
+    body = page("Ok", "d", "<p>whole</p>")
+    serve(lambda s, c, p: c.sendall(reply(200, {"Content-Length": len(body), **HTML}, body)))
+    resp = gftb.https_get("/", 2.0, 1 << 20)
+    assert resp.status == 200 and resp.body == body
+
+
+def test_a_whole_close_delimited_and_a_chunked_reply_are_read(serve):
+    def handler(s, c, path):
+        if path == "/chunked":
+            c.sendall(reply(200, {"Transfer-Encoding": "chunked", **HTML}, b"3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n"))
+        else:
+            c.sendall(reply(200, {"Connection": "close", **HTML}, b"abcde"))
+
+    serve(handler)
+    assert gftb.https_get("/close", 2.0, 100).body == b"abcde"
+    assert gftb.https_get("/chunked", 2.0, 100).body == b"abcde"
+
+
+def _timed(fn):
+    started = time.monotonic()
+    with pytest.raises(gftb.FetchError) as err:
+        fn()
+    return time.monotonic() - started, str(err.value)
+
+
+# Finding 1: one deadline per request, whatever the reply does.
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        # No length: getresponse drops conn.sock, and the old watchdog missed it.
+        {"Content-Type": "text/html"},
+        {"Content-Type": "text/html", "Connection": "close"},
+        {"Content-Type": "text/html", "Transfer-Encoding": "chunked"},
+    ],
+)
+def test_a_dripping_body_is_cut_at_the_request_deadline(serve, head):
+    serve(lambda s, c, p: (c.sendall(reply(200, head)), s.drip(c, b"5\r\n" if "Transfer-Encoding" in head else b"")))
+    took, why = _timed(lambda: gftb.https_get("/", 1.0, 1 << 20))
+    # The server drips for 10 seconds.
+    assert took < 6.0
+    assert why == "deadline"
+
+
+def test_dripping_headers_are_cut_at_the_request_deadline(serve):
+    serve(lambda s, c, p: s.drip(c, b"HTTP/1.1 200 OK\r\nX-Slow: "))
+    took, why = _timed(lambda: gftb.https_get("/", 1.0, 1 << 20))
+    # The server drips for 10 seconds.
+    assert took < 6.0
+    assert why == "deadline"
+
+
+def test_a_slow_dns_lookup_is_cut_at_the_request_deadline(monkeypatch):
+    release = threading.Event()
+    real = gftb.socket.getaddrinfo
+
+    def slow(*args, **kwargs):
+        release.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gftb.socket, "getaddrinfo", slow)
+    monkeypatch.setattr(gftb, "_TARGET", ("localhost", 9, False))
+    try:
+        took, why = _timed(lambda: gftb.https_get("/", 0.3, 100))
+    finally:
+        release.set()
+    assert took < 6.0
+    assert why == "deadline"
+
+
+def test_a_dripping_site_is_cut_at_the_crawl_deadline(serve, monkeypatch):
+    def handler(s, c, path):
+        if path == "/sitemap.xml":
+            body = sitemap(O + "/a/", O + "/b/", O + "/c/")
+            c.sendall(reply(200, {"Content-Length": len(body), **XML}, body))
+        else:
+            c.sendall(reply(200, HTML))
+            s.drip(c, b"")
+
+    serve(handler)
+    monkeypatch.setattr(gftb, "REQUEST_TIMEOUT", 30.0)
+    monkeypatch.setattr(gftb, "CRAWL_DEADLINE", 2.0)
+    started = time.monotonic()
+    with pytest.raises(gftb.FetchError):
+        gftb.crawl(None)
+    assert time.monotonic() - started < 6.0
+
+
+# Finding 2: a short or cut body is an error, and the last good copy stays.
+
+
+def test_a_body_shorter_than_its_length_is_an_error(serve):
+    serve(lambda s, c, p: c.sendall(reply(200, {"Content-Length": 100, **HTML}, b"short")))
+    _, why = _timed(lambda: gftb.https_get("/", 2.0, 1 << 20))
+    assert why == "short body"
+
+
+def test_a_body_cut_by_the_deadline_is_an_error(serve):
+    serve(lambda s, c, p: (c.sendall(reply(200, {"Content-Length": 100000, **HTML}, b"<p>tr")), s.drip(c, b"")))
+    took, why = _timed(lambda: gftb.https_get("/", 1.0, 1 << 20))
+    # The server drips for 10 seconds.
+    assert took < 6.0
+    assert why == "deadline"
+
+
+@pytest.mark.parametrize("cut", ["short", "drip-length", "drip-close"])
+def test_a_cut_page_keeps_its_last_good_copy(serve, monkeypatch, cut):
+    good = page("Lathe - Great Falls Tool Bus", "d", "<p>lathe</p>")
+    state = {"cut": False}
+
+    def handler(s, c, path):
+        if path == "/sitemap.xml":
+            body = sitemap(O + "/a/", O + "/b/")
+            c.sendall(reply(200, {"Content-Length": len(body), **XML}, body))
+        elif path == "/b/" or not state["cut"]:
+            c.sendall(reply(200, {"Content-Length": len(good), **HTML}, good))
+        elif cut == "short":
+            c.sendall(reply(200, {"Content-Length": len(good), **HTML}, good[:20]))
+        elif cut == "drip-length":
+            c.sendall(reply(200, {"Content-Length": len(good), **HTML}, good[:20]))
+            s.drip(c, b"")
+        else:
+            c.sendall(reply(200, {"Connection": "close", **HTML}, good[:20]))
+            s.drip(c, b"")
+
+    serve(handler)
+    first = gftb.crawl(None)
+    assert first.fresh == 2
+    state["cut"] = True
+    monkeypatch.setattr(gftb, "REQUEST_TIMEOUT", 2.0)
+    second = gftb.crawl(first)
+    (a,) = [p for p in second.pages if p.url == O + "/a/"]
+    (old,) = [p for p in first.pages if p.url == O + "/a/"]
+    assert (a.title, a.text) == (old.title, old.text) == ("Lathe - Great Falls Tool Bus", "lathe")
+    assert (second.fresh, second.kept, second.failed) == (1, 1, 1)
+
+
+# Finding 3: a path outside ASCII is percent-encoded, and one bad page never
+# stops the others.
+
+
+@pytest.mark.parametrize(
+    "url,want",
+    [
+        (O + "/café/", O + "/caf%C3%A9/"),
+        (O + "/caf%C3%A9/", O + "/caf%C3%A9/"),
+        (O + "/s?q=outil é", None),
+        (O + "/s?q=é&x=1", O + "/s?q=%C3%A9&x=1"),
+        (O + "/مكتبة/", O + "/%D9%85%D9%83%D8%AA%D8%A8%D8%A9/"),
+    ],
+)
+def test_a_path_outside_ascii_is_percent_encoded(url, want):
+    if want is None:
+        assert gftb.refusal(url) == "malformed"
+    else:
+        assert gftb.canonical(url) == want
+        assert gftb.canonical(want) == want
+
+
+def test_a_lone_surrogate_is_refused():
+    assert gftb.refusal(O + "/a\ud800/") == "malformed"
+
+
+def test_https_get_turns_a_path_outside_ascii_into_an_error(serve):
+    serve(lambda s, c, p: c.sendall(reply(200, {"Content-Length": 0, **HTML})))
+    _, why = _timed(lambda: gftb.https_get("/café/", 2.0, 100))
+    assert why == "UnicodeEncodeError"
+
+
+def test_a_redirect_outside_ascii_does_not_stop_the_other_pages(serve):
+    good = page("Bench - Great Falls Tool Bus", "d", "<p>bench</p>")
+    cafe = page("Cafe - Great Falls Tool Bus", "d", "<p>coffee</p>")
+
+    def handler(s, c, path):
+        if path == "/sitemap.xml":
+            body = sitemap(O + "/a/", O + "/b/", O + "/thé/")
+            c.sendall(reply(200, {"Content-Length": len(body), **XML}, body))
+        elif path == "/a/":
+            # The header carries UTF-8 bytes, as a careless server sends them.
+            c.sendall(b"HTTP/1.1 302 Found\r\nLocation: /caf\xc3\xa9/\r\nContent-Length: 0\r\n\r\n")
+        elif path.startswith("/caf"):
+            c.sendall(reply(200, {"Content-Length": len(cafe), **HTML}, cafe))
+        else:
+            c.sendall(reply(200, {"Content-Length": len(good), **HTML}, good))
+
+    server = serve(handler)
+    index = gftb.crawl(None)
+    urls = [p.url for p in index.pages]
+    assert urls == [O + "/a/", O + "/b/", O + "/th%C3%A9/"]
+    assert all(p.isascii() for p in server.paths)
+    assert "/th%C3%A9/" in server.paths
+    assert index.failed == 0
+
+
+def test_an_unexpected_error_on_one_page_does_not_stop_the_others(monkeypatch):
+    site = FakeSite({"/sitemap.xml": sitemap(O + "/", O + "/join/"), **PAGES})
+    real = gftb.parse_page
+
+    def parse(url, body, charset="utf-8"):
+        if url == O + "/":
+            raise RuntimeError("parser bug")
+        return real(url, body, charset)
+
+    monkeypatch.setattr(gftb, "parse_page", parse)
+    index = gftb.crawl(None, site)
+    assert [p.url for p in index.pages] == [O + "/join/"]
+    assert index.failed == 1
