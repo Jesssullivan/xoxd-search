@@ -71,6 +71,12 @@ just test-local                # the same row targets with bazel --batch --confi
 on the host, and whichever asks second for the same tree gets the stored
 result. `//tests:justfile_test` holds the recipe to that.
 
+GF's linux executor has no `python3` on PATH. `.bazelrc` and every row set
+`--@rules_python//python/config_settings:bootstrap_impl=script`, so a py_test
+or py_binary starts the hermetic interpreter. `//tests:lanes_test` fails a row
+without it. It also fails when a test is in no row, in two rows or outside
+`//tests:all`, so a new test joins the suite and one row in the same change.
+
 ## Runtime contract
 
 The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:

@@ -15,9 +15,10 @@ test *args:
     @exec gf-test -rows-only -include-builds -root {{quote(justfile_directory())}} -from {{quote(invocation_directory())}} "$@"
 
 # One batch call for the test rows and one for the build row, from the repository cache only. The image
-# build needs its base in that cache.
+# build needs its base in that cache. //tests:lanes_test holds //tests:all to exactly the tests the rows
+# name, so a new test joins the suite and a row and this recipe stays as it is.
 # The targets of the rows with Bazel on this host. Local and non-qualifying.
 test-local:
     @echo "test-local: local, non-qualifying (not GF execution)" >&2
-    cd {{quote(justfile_directory())}} && bazel --batch test --config=offline //tests:brand_test //tests:cache_test //tests:gftb_test //tests:image_test //tests:justfile_test //tests:pilot_test //tests:settings_test //tests:stage_test //tests:suggest_test //tests:theme_test //tests:vendor_test //tests:version_test //tests:widget_test //tests:smoke_test
+    cd {{quote(justfile_directory())}} && bazel --batch test --config=offline //tests:all
     cd {{quote(justfile_directory())}} && bazel --batch build --config=offline //image:image

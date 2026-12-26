@@ -5,7 +5,8 @@ A developer and a push of the same tree ask for the same rows of
 .github/lanes.json, so whichever asks second gets the stored result. The
 recipe starts no Bazel on the host. Any Bazel call the Justfile does make is
 one batch call (R470, TIN-5770), and the default recipe only lists.
-`just test-local` names exactly the targets of the rows.
+`just test-local` runs the same targets: the suite, which //tests:lanes_test
+holds to the test rows, and the build row.
 """
 
 from __future__ import annotations
@@ -67,17 +68,17 @@ def test_default_lists_and_every_bazel_call_is_batch() -> None:
         assert re.search(r"\bbazel --batch (test|build) ", call), call
 
 
-def test_test_local_names_exactly_the_row_targets() -> None:
+def test_test_local_runs_the_row_targets() -> None:
+    # The suite stands for the test rows: //tests:lanes_test fails when the two differ.
     header, body = _recipe("test-local")
     assert header == "test-local:"
     calls = [line for line in body if BAZEL.search(line)]
-    assert len(calls) == 2
-    rows = PLAN["actions"].values()
-    for command, call in zip(("test", "build"), calls):
-        prefix = "cd {{quote(justfile_directory())}} && bazel --batch %s --config=offline " % command
-        assert call.startswith(prefix), call
-        want = sorted(t for row in rows if row["command"] == command for t in row["targets"])
-        assert sorted(call[len(prefix) :].split()) == want
+    builds = sorted(
+        t for row in PLAN["actions"].values() if row["command"] == "build" for t in row["targets"]
+    )
+    assert builds
+    prefix = "cd {{quote(justfile_directory())}} && bazel --batch %s --config=offline %s"
+    assert calls == [prefix % ("test", "//tests:all"), prefix % ("build", " ".join(builds))]
 
 
 def test_the_rows_and_the_suite_hold_this_test() -> None:
