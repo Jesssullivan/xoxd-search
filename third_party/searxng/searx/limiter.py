@@ -215,6 +215,24 @@ def filter_request(request: SXNG_Request) -> werkzeug.Response | None:
     return None
 
 
+def widget_allowed(request: SXNG_Request) -> bool:
+    """xoxd-search overlay (TIN-8889): the per-address limit of GET
+    /widget/gftb/search, ``ip_limit.widget_allowed``. The route asks it, so it
+    holds with ``server.limiter`` off too.
+
+    The address rule is the one of :py:func:`filter_request`:
+    ``request.remote_addr``, which ``ProxyFix`` takes from X-Forwarded-For
+    behind ``botdetection.trusted_proxies``, then its network by
+    ``ipv4_prefix`` and ``ipv6_prefix``. Link-local addresses and the pass
+    list are not counted, as there."""
+    cfg = get_cfg()
+    real_ip = ip_address(request.remote_addr)
+    network = get_network(real_ip, cfg)
+    if network.is_link_local or ip_lists.pass_ip(real_ip, cfg)[0]:
+        return True
+    return ip_limit.widget_allowed(network)
+
+
 def pre_request():
     """See :py:obj:`flask.Flask.before_request`"""
     return filter_request(sxng_request)

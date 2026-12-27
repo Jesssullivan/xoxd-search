@@ -30,6 +30,7 @@
         "//tests:valkey_test",
         "//tests:vendor_test",
         "//tests:version_test",
+        "//tests:widget_element_test",
         "//tests:widget_test"
       ],
       "capability": "rbe-linux-x86_64",

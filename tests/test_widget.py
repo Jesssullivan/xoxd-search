@@ -4,16 +4,21 @@
 Jess asked for tool search on the club's site, "perhraps even a dedicated
 local widget" (Linear TIN-8889, ``45f91eba``). These tests hold the JSON
 endpoint, the CORS rule for the club's origin alone, the plain form that
-works with scripts off, and the script and stylesheet a page loads. The
-index is built from a fake site, so no request leaves the process.
+works with scripts off, the script and stylesheet a page loads and the limit
+per address. The index is built from a fake site, so no request leaves the
+process.
 """
 
 from __future__ import annotations
 
 import ast
 import html.parser
+import importlib
 import json
+import logging
 import re
+import sys
+import types
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -230,6 +235,10 @@ class _Gftb:
         self.INDEX = type("I", (), {"index": idx})()
 
 
+# Under the limit. The tests of the limit itself run the real searx/limiter.py.
+UNDER = types.SimpleNamespace(widget_allowed=lambda request: True)
+
+
 def test_the_routes_are_in_the_webapp_overlay():
     assert "@app.route('/widget/<name>', methods=['GET'])\ndef xoxd_widget_asset(name):" in WEBAPP
     assert "@app.route('/widget/gftb/search', methods=['GET', 'OPTIONS'])\ndef xoxd_widget_search():" in WEBAPP
@@ -246,6 +255,7 @@ def test_the_search_route_answers_from_the_index_with_the_setting(index):
             "xoxd_runtime": _Runtime(cfg),
             "xoxd_widget": widget,
             "xoxd_gftb": _Gftb(index),
+            "limiter": UNDER,
         }
         return _route("xoxd_widget_search", ns)()
 
@@ -461,6 +471,7 @@ def _ask(idx, args, origin=CLUB):
         "xoxd_runtime": _Runtime(config.Config.from_env({})),
         "xoxd_widget": widget,
         "xoxd_gftb": _Gftb(idx),
+        "limiter": UNDER,
     }
     return _route("xoxd_widget_search", ns)()
 
@@ -551,3 +562,232 @@ def test_gftb_site_a_removed_or_renamed_key_fails_and_a_new_key_passes():
     _check_required(grown)
     with pytest.warns(UserWarning, match="update SNAPSHOT_"):
         _check_snapshot(grown)
+
+
+# --- the limit per address --------------------------------------------------------
+
+# The real searx/limiter.py, botdetection/ip_limit.py and ProxyFix, over a fake
+# clock and a sliding window that counts as valkeylib's script does. Flask,
+# werkzeug and valkey are not in the test environment, so they are stand-ins.
+
+LIMITER_TOML = """
+[botdetection]
+trusted_proxies = ['127.0.0.0/8', '::1', '10.0.0.0/8']
+[botdetection.ip_lists]
+pass_ip = ['100::/64', '127.0.0.0/8']
+"""
+HEADER_CHECKS = ("http_accept", "http_accept_encoding", "http_accept_language", "http_user_agent", "http_sec_fetch")
+
+
+class _Windows:
+    """incr_sliding_window over a clock the test moves. ``broken`` raises."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.hits: dict[str, list[float]] = {}
+        self.broken: Exception | None = None
+
+    def incr(self, client, name, duration):
+        if self.broken:
+            raise self.broken
+        kept = [t for t in self.hits.get(name, []) if t >= self.now - duration]
+        self.hits[name] = kept + [self.now]
+        return len(self.hits[name])
+
+
+class _Edge:
+    """The widget route and the limiter behind the proxies of the deploy."""
+
+    def __init__(self, limiter, ip_limit, proxy_fix, windows, idx):
+        self.limiter, self.ip_limit, self.windows = limiter, ip_limit, windows
+        self._proxy_fix = proxy_fix
+        # One compiled route for all requests: a view reads the request from its globals.
+        self._names = {
+            "Response": _response,
+            "xoxd_runtime": _Runtime(config.Config.from_env({})),
+            "xoxd_widget": widget,
+            "xoxd_gftb": _Gftb(idx),
+            "limiter": limiter,
+        }
+        self._view = _route("xoxd_widget_search", self._names)
+
+    def address(self, forwarded, peer="10.42.0.7"):
+        """What request.remote_addr holds after ProxyFix."""
+        seen = {}
+        environ = {"REMOTE_ADDR": peer}
+        if forwarded:
+            environ["HTTP_X_FORWARDED_FOR"] = forwarded
+        self._proxy_fix(lambda env, start: seen.update(env) or [])(environ, None)
+        return seen["REMOTE_ADDR"]
+
+    def widget(self, forwarded, origin=CLUB, method="GET"):
+        request = _Request(method, {"q": "ladder"}, {"Origin": origin, "Access-Control-Request-Method": "GET"})
+        request.remote_addr = self.address(forwarded)
+        self._names["sxng_request"] = request
+        return self._view()
+
+    def before_request(self, path, forwarded):
+        """The status filter_request answers with, or None when it lets go."""
+        request = types.SimpleNamespace(path=path, args={}, headers={}, remote_addr=self.address(forwarded))
+        got = self.limiter.filter_request(request)
+        return got if got is None else got[1]
+
+
+@pytest.fixture
+def edge(monkeypatch, tmp_path, index):
+    (tmp_path / "limiter.toml").write_text(LIMITER_TOML)
+    windows = _Windows()
+    log = logging.getLogger("searx-under-test")
+
+    def module(name, **names):
+        mod = types.ModuleType(name)
+        for key, val in names.items():
+            setattr(mod, key, val)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("flask", Flask=object, Request=object, make_response=lambda reply: reply)
+    module("werkzeug", Response=object)
+    module("werkzeug.http", parse_list_header=lambda text: [part.strip() for part in text.split(",")])
+    valkeydb = module("searx.valkeydb")
+    compat = module("searx.compat", LIMITER_CFG_DEPRECATED={}, limiter_fix_cfg=lambda cfg, path: None)
+    loader = module("searx.settings_loader", get_user_cfg_folder=lambda: tmp_path)
+    searx = module("searx", logger=log, valkeydb=valkeydb, compat=compat, settings_loader=loader)
+    searx.__path__ = [str(SEARX)]
+    module("searx.extended_types", SXNG_Request=object, sxng_request=None)
+    module("searx.valkeylib", incr_sliding_window=windows.incr, drop_counter=None, secret_hash=None)
+    package = module("searx.botdetection", dump_request=lambda request: "")
+    package.__path__ = [str(SEARX / "botdetection")]
+    shared = module("searx.botdetection.valkeydb", get_valkey_client=lambda: windows)
+    package.valkeydb = shared
+    for name in HEADER_CHECKS:
+        stub = module(f"searx.botdetection.{name}", filter_request=lambda network, request, cfg: None)
+        stub.__name__ = name
+        setattr(package, name, stub)
+    for name in ("_helpers", "config", "ip_lists", "link_token", "ip_limit", "trusted_proxies"):
+        setattr(package, name, importlib.import_module(f"searx.botdetection.{name}"))
+    package.get_network = package._helpers.get_network
+    limiter = importlib.import_module("searx.limiter")
+    package.config.set_global_cfg(limiter.get_cfg())
+    # The deploy sets server.limiter to false: no before_request hook is there.
+    assert not limiter.is_installed()
+    yield _Edge(limiter, package.ip_limit, package.trusted_proxies.ProxyFix, windows, index)
+    for name in [n for n in sys.modules if n == "searx" or n.startswith("searx.")]:
+        del sys.modules[name]
+
+
+ONE, TWO = "203.0.113.7", "203.0.113.8"
+
+
+def test_typing_at_one_request_per_pause_is_never_refused(edge):
+    for _ in range(100):
+        got = edge.widget(ONE)
+        assert got["status"] == 200
+        assert [r["url"] for r in json.loads(got["body"])["results"]] == [O + "/tools/ladder/"]
+        edge.windows.now += 0.26
+
+
+def test_over_the_burst_is_429_with_the_headers_of_a_200(edge):
+    good = [edge.widget(ONE) for _ in range(40)]
+    assert {g["status"] for g in good} == {200}
+    refused = edge.widget(ONE)
+    assert refused["status"] == 429 and refused["mimetype"] == "application/json"
+    assert json.loads(refused["body"]) == {"error": "too many requests"}
+    headers = dict(refused["headers"])
+    assert headers.pop("Retry-After") == "60"
+    assert headers == good[0]["headers"]
+    assert headers["Access-Control-Allow-Origin"] == CLUB and headers["Vary"] == "Origin"
+    assert headers["Cache-Control"] == "no-store"
+    # Another origin gets the 429 and, as on a 200, no allow header.
+    other = edge.widget(ONE, origin="https://example.org")
+    assert other["status"] == 429 and "Access-Control-Allow-Origin" not in other["headers"]
+    # A pause as long as the window opens it again.
+    edge.windows.now += 10.1
+    assert edge.widget(ONE)["status"] == 200
+
+
+def test_a_flood_stays_refused_while_it_lasts(edge):
+    passed = 0
+    for _ in range(3000):
+        passed += edge.widget(ONE)["status"] == 200
+        edge.windows.now += 0.1
+    assert passed == 40
+
+
+def test_over_600_in_ten_minutes_is_429(edge):
+    got = []
+    for _ in range(601):
+        got.append(edge.widget(ONE)["status"])
+        edge.windows.now += 0.9
+    assert got == [200] * 600 + [429]
+
+
+def test_two_addresses_do_not_share_a_bucket(edge):
+    for _ in range(41):
+        last = edge.widget(ONE)
+    assert last["status"] == 429
+    assert edge.widget(TWO)["status"] == 200
+
+
+def test_the_address_is_the_one_the_limiter_trusts(edge):
+    # The first address from the right that is no trusted proxy. What a visitor
+    # writes to its left is not read, and a peer that is no proxy is the client.
+    assert edge.address(ONE) == edge.address(f"{ONE}, 10.42.0.9") == edge.address(f"{TWO}, {ONE}") == ONE
+    assert edge.address(TWO, peer=ONE) == ONE
+    for i in range(41):
+        last = edge.widget(f"198.51.100.{i}, {ONE}")
+    assert last["status"] == 429 and edge.widget("198.51.100.1")["status"] == 200
+    # One IPv6 network of 48 bits is one client, as for /search.
+    for i in range(41):
+        last = edge.widget(f"2001:db8:1:{i:x}::5")
+    assert last["status"] == 429 and edge.widget("2001:db8:2::5")["status"] == 200
+    # The pass list is not counted.
+    assert {edge.widget("100::")["status"] for _ in range(60)} == {200}
+
+
+def test_a_preflight_is_not_counted(edge):
+    for _ in range(60):
+        assert edge.widget(ONE, method="OPTIONS")["status"] == 204
+    assert edge.windows.hits == {}
+
+
+def test_the_search_rules_do_not_change(edge):
+    limit = edge.ip_limit
+    assert (limit.BURST_WINDOW, limit.BURST_MAX, limit.LONG_WINDOW, limit.LONG_MAX) == (20, 15, 600, 150)
+    # A full widget bucket takes nothing from /search, and the other way round.
+    for _ in range(41):
+        edge.widget(ONE)
+    assert [edge.before_request("/search", ONE) for _ in range(16)] == [None] * 15 + [429]
+    assert edge.widget(TWO)["status"] == 200
+    for _ in range(16):
+        edge.before_request("/search", TWO)
+    assert edge.widget(TWO)["status"] == 200
+    # With the limiter on, its hook counts /search alone, so a widget request
+    # is counted once, by the route.
+    before = {name: len(hits) for name, hits in edge.windows.hits.items()}
+    assert edge.before_request(widget.SEARCH_PATH, TWO) is None
+    assert {name: len(hits) for name, hits in edge.windows.hits.items()} == before
+    assert {re.sub(r"[\d.]+/32$", "", name) for name in before} == {
+        "ip_limit.BURST_WINDOW",
+        "ip_limit.LONG_WINDOW",
+        "ip_limit.WIDGET_BURST_WINDOW",
+        "ip_limit.WIDGET_LONG_WINDOW",
+    }
+
+
+def test_without_valkey_or_with_a_failing_one_the_widget_answers(edge, monkeypatch, caplog):
+    edge.windows.broken = ConnectionError("valkey down at 10.0.0.1")
+    with caplog.at_level(logging.DEBUG):
+        assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
+    said = [r.getMessage() for r in caplog.records if "rate limit" in r.getMessage()]
+    assert said == ["widget rate limit off, requests are allowed: ConnectionError"]
+    edge.windows.broken = None
+    monkeypatch.setattr(edge.ip_limit.valkeydb, "get_valkey_client", lambda: None)
+    assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
+    assert edge.windows.hits == {}
+
+
+def test_agents_md_states_the_limit(edge):
+    limit, section = edge.ip_limit, " ".join(AGENTS[AGENTS.index("### Site search widget") :].split())
+    assert f"{limit.WIDGET_BURST_MAX} requests in {limit.WIDGET_BURST_WINDOW} seconds" in section
+    assert f"{limit.WIDGET_LONG_MAX} in {limit.WIDGET_LONG_WINDOW // 60} minutes" in section

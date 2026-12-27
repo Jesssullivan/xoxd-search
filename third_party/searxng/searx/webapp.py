@@ -1053,13 +1053,24 @@ def xoxd_widget_asset(name):
     return Response(response=body, status=200, mimetype=mimetype, headers=headers)
 
 
+@app.route(xoxd_widget.DEMO_PATH, methods=['GET'])
+def xoxd_widget_demo():
+    """The demo page of the <xoxd-gftb-search> element and its embed lines
+    (xoxd_search/widget.py, TIN-8889). Its own script and stylesheet only,
+    under a Content-Security-Policy that allows no inline code."""
+    body, mimetype, headers = xoxd_widget.demo_page()
+    return Response(response=body, status=200, mimetype=mimetype, headers=headers)
+
+
 # Reader: the club site (gftb-site) reads this JSON from the browser. Change
 # the body by adding keys only, and announce it before merge. A key that must
 # change meaning gets a new path. tests/test_widget.py pins it (TIN-8889).
 @app.route('/widget/gftb/search', methods=['GET', 'OPTIONS'])
 def xoxd_widget_search():
     """The widget's JSON: pages of the gftb index alone, with CORS for
-    XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row."""
+    XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row. An
+    address over the limit gets 429 with the same headers
+    (searx.limiter.widget_allowed)."""
     allowed = xoxd_runtime.config().gftb_widget_origin
     origin = sxng_request.headers.get('Origin', '')
     if sxng_request.method == 'OPTIONS':
@@ -1067,9 +1078,12 @@ def xoxd_widget_search():
             origin, sxng_request.headers.get('Access-Control-Request-Method', ''), allowed
         )
         return Response('', status=status, headers=headers)
-    status, body, headers = xoxd_widget.search_reply(
-        sxng_request.args.get('q', ''), origin, allowed, xoxd_gftb.INDEX.index
-    )
+    if limiter.widget_allowed(sxng_request):
+        status, body, headers = xoxd_widget.search_reply(
+            sxng_request.args.get('q', ''), origin, allowed, xoxd_gftb.INDEX.index
+        )
+    else:
+        status, body, headers = xoxd_widget.refused_reply(origin, allowed)
     return Response(response=body, status=status, mimetype='application/json', headers=headers)
 
 
