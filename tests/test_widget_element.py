@@ -329,6 +329,10 @@ def test_the_demo_stylesheet_loads_nothing_and_meets_contrast():
     assert "url(" not in body and "@import" not in body and "@font-face" not in body
     assert _ratio("#1b1b1b", "#ffffff") >= 4.5 and _ratio("#0b5cad", "#ffffff") >= 4.5
     assert _ratio("#1b1b1b", "#f4f4f4") >= 4.5
+    # With scripts off the plain form is as large and as clear in focus as the
+    # element's own box.
+    assert body.count("min-height: 2.75em;") == 2 and "min-width: 0;" in body
+    assert ".demo input:focus-visible,\n.demo button:focus-visible {\n  outline: 3px solid" in body
 
 
 def test_the_state_tests_cover_each_state():

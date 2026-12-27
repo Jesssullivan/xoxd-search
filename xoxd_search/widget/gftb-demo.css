@@ -43,3 +43,41 @@ a {
   border: 1px solid #5c5c5c;
   border-radius: 0.3em;
 }
+
+/* The plain form, before the element's script runs or without it. */
+.demo form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.demo label {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.demo input[type="search"] {
+  flex: 1 1 10em;
+  min-width: 0;
+  min-height: 2.75em;
+  padding: 0.45em 0.6em;
+  font: inherit;
+  border: 1px solid #5c5c5c;
+  border-radius: 0.3em;
+}
+
+.demo button {
+  min-height: 2.75em;
+  padding: 0.45em 0.9em;
+  font: inherit;
+  color: #ffffff;
+  background: #0b5cad;
+  border: 1px solid #0b5cad;
+  border-radius: 0.3em;
+}
+
+.demo input:focus-visible,
+.demo button:focus-visible {
+  outline: 3px solid #0b5cad;
+  outline-offset: 2px;
+}
