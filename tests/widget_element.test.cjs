@@ -252,6 +252,27 @@ test("an error status or a failed request says search is not available", async (
   }
 });
 
+test("a refused request (429) says so in words, and the next keystroke searches again", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  let read = false;
+  const body = { error: "too many requests" };
+  s.f.calls[0].resolve({ ok: false, status: 429, json: () => ((read = true), Promise.resolve(body)) });
+  await settle();
+  assert.deepEqual(plain(s.last()), { state: "error", query: "drill" });
+  assert.equal(core.describe(s.last()), "Search is not available right now.");
+  assert.equal(read, false);
+  assert.equal(s.c.pending(), 0);
+  // Nothing is sent again by itself: only the visitor's next key does.
+  s.c.tick(60000);
+  assert.equal(s.f.calls.length, 1);
+  s.search.input("drill p");
+  s.c.tick(core.DEBOUNCE_MS);
+  s.f.calls[1].resolve(reply({ query: "drill p", ready: true, results: page(1) }));
+  await settle();
+  assert.equal(s.last().state, "results");
+});
+
 test("a reply that is not JSON is an error", async () => {
   const s = setup();
   s.search.submit("drill");

@@ -38,6 +38,7 @@ from . import link_token
 from . import config
 from . import valkeydb
 from ._helpers import (
+    log_error_only_once,
     too_many_requests,
     logger,
 )
@@ -56,6 +57,15 @@ API_WINDOW = 3600
 API_MAX = 4
 SUSPICIOUS_IP_WINDOW = 3600 * 24 * 30
 SUSPICIOUS_IP_MAX = 3
+
+# xoxd-search (TIN-8889): the limits of GET /widget/gftb/search, in counters of
+# their own. The search element asks once per typing pause of 250 ms, so typing
+# in one box stays under 40 requests in 10 seconds. 600 in 10 minutes is one a
+# second: 24 searches of 25 letters, each letter typed after a pause.
+WIDGET_BURST_WINDOW = 10
+WIDGET_BURST_MAX = 40
+WIDGET_LONG_WINDOW = 600
+WIDGET_LONG_MAX = 600
 
 
 def _get_limit(cfg: config.Config, key: str, default: int) -> int:
@@ -141,3 +151,25 @@ def filter_request(
         return too_many_requests(network, "too many request in LONG_WINDOW (LONG_MAX)")
 
     return None
+
+
+def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
+    """xoxd-search (TIN-8889): count one request of the site search widget and
+    say whether its client network is under both limits. A refused request
+    counts too, so a flood stays refused until it slows. The /search counters
+    are not touched. Without Valkey, or when Valkey fails, it allows, as
+    :py:func:`filter_request` does without Valkey."""
+    valkey_client = valkeydb.get_valkey_client()
+    if valkey_client is None:
+        return True
+    try:
+        c = incr_sliding_window(
+            valkey_client, 'ip_limit.WIDGET_BURST_WINDOW' + network.compressed, WIDGET_BURST_WINDOW
+        )
+        if c > WIDGET_BURST_MAX:
+            return False
+        c = incr_sliding_window(valkey_client, 'ip_limit.WIDGET_LONG_WINDOW' + network.compressed, WIDGET_LONG_WINDOW)
+        return c <= WIDGET_LONG_MAX
+    except Exception as exc:  # pylint: disable=broad-except
+        log_error_only_once(f"widget rate limit off, requests are allowed: {exc.__class__.__name__}")
+        return True

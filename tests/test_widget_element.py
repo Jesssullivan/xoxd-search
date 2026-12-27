@@ -8,7 +8,7 @@ in ``tests/widget_element.test.cjs`` with ``node --test tests/``, on a fake
 fetch and a fake clock.
 
 The JSON the element reads, ``/widget/gftb/search``, is unchanged; its tests
-are in ``test_widget.py``.
+and those of its limit per address are in ``test_widget.py``.
 """
 
 from __future__ import annotations
@@ -146,10 +146,11 @@ def test_the_demo_shows_the_embed_lines_for_search_xoxd_ai():
     assert "${" not in body
 
 
-# --- the placeholders --------------------------------------------------------------
+# --- the path, the label and the words ---------------------------------------------
 
-# Jess gives the path, the label and the words later (TIN-8889, comment
-# 835a507b). Each one has a single home, so her edit is one line or one block.
+# The label is Jess's final one (TIN-8889, comment b88082de). She may still
+# write the demo's path and the words (comment 835a507b). Each one has a single
+# home, so an edit is one line or one block.
 
 
 def test_the_demo_path_has_one_home_and_no_other_route():
@@ -162,7 +163,8 @@ def test_the_demo_path_has_one_home_and_no_other_route():
     assert f"`{path}`" in AGENTS
 
 
-def test_the_label_has_one_home(monkeypatch):
+def test_the_label_is_the_final_one_and_has_one_home(monkeypatch):
+    assert widget.ELEMENT_LABEL == "Search the Tool Bus site"
     assert widget.ELEMENT_LABEL not in SCRIPT
     assert widget.ELEMENT_LABEL not in (FILES / widget.DEMO_FILE).read_text()
     monkeypatch.setattr(widget, "ELEMENT_LABEL", 'Find "it" <here> & there')
@@ -182,11 +184,13 @@ def test_the_demo_words_have_one_home(monkeypatch):
     assert "<p>New &lt;b&gt;words&lt;/b&gt; for $5.</p>" in widget.demo_page()[0].decode()
 
 
-def test_each_placeholder_is_marked():
+def test_each_placeholder_is_marked_and_the_label_is_none():
     mark = "PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b)"
     source = Path(widget.__file__).read_text()
-    for name in ("DEMO_PATH", "ELEMENT_LABEL", "DEMO_WORDS"):
+    for name in ("DEMO_PATH", "DEMO_WORDS"):
         assert re.search(rf"# {re.escape(mark)}[^\n]*\n(#[^\n]*\n)*{name} = ", source), name
+    comment = re.search(r"((?:#[^\n]*\n)+)ELEMENT_LABEL = ", source).group(1)
+    assert "b88082de" in comment and "placeholder" not in comment.lower()
     assert re.search(rf"// {re.escape(mark)}[^\n]*\n( *//[^\n]*\n)* *var WORDS = ", SCRIPT)
 
 
@@ -255,6 +259,13 @@ def test_the_script_cancels_debounces_and_limits():
     assert "var SLOW_MS = 2500;" in SCRIPT and "var TIMEOUT_MS = 10000;" in SCRIPT
     assert "var MAX_LIMIT = 10;" in SCRIPT and widget.MAX_RESULTS == 10
     assert f"var MAX_QUERY_CHARS = {widget.MAX_QUERY_CHARS};" in SCRIPT
+
+
+def test_one_box_typed_into_cannot_pass_the_routes_burst_limit():
+    source = (ROOT / "third_party/searxng/searx/botdetection/ip_limit.py").read_text()
+    limit = {name: int(n) for name, n in re.findall(r"^(WIDGET_\w+) = (\d+)$", source, flags=re.M)}
+    pause = int(re.search(r"var DEBOUNCE_MS = (\d+);", SCRIPT).group(1))
+    assert limit["WIDGET_BURST_MAX"] >= limit["WIDGET_BURST_WINDOW"] * 1000 / pause
 
 
 def test_every_state_has_words():

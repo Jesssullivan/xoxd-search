@@ -632,13 +632,26 @@ these two lines, the stylesheet in its head and the form where the box goes:
   The route logs nothing and stores no cache row. The script sends no
   cookie and no referrer, keeps nothing in storage and asks no other host.
   The stylesheet loads no file and styles only its own classes.
+- One address may send 40 requests in 10 seconds and 600 in 10 minutes. Over
+  either it gets 429 with `{"error": "too many requests"}`, `Retry-After: 60`
+  and the CORS headers of a 200. A box that asks once per typing pause of 250
+  milliseconds stays under the first. A refused request counts too, so a flood
+  stays refused while it lasts. A preflight does not count. The numbers are
+  `WIDGET_*` in `searx/botdetection/ip_limit.py`, in counters apart from those
+  of `/search`, whose limits do not change.
+- The address is the one the limiter reads for `/search`: `remote_addr` after
+  `ProxyFix`, which takes X-Forwarded-For from `botdetection.trusted_proxies`
+  only, then its network, /32 for IPv4 and /48 for IPv6. The pass list is not
+  counted. Valkey holds a keyed hash of the network, for 10 minutes after the
+  last request. The route asks `limiter.widget_allowed` itself, so the limit
+  holds with `server.limiter` off. Without Valkey every request passes.
 - CORS: the reply echoes `Access-Control-Allow-Origin` only when the
   request's `Origin` equals `XOXD_GFTB_WIDGET_ORIGIN` byte for byte, with
   `Vary: Origin`. No reply allows credentials. A preflight passes only a GET
   from that origin. The script and stylesheet carry
   `Cross-Origin-Resource-Policy: cross-origin` and cache for an hour.
-- `//tests:widget_test` holds the endpoint, the CORS rule, the plain form and
-  these two lines.
+- `//tests:widget_test` holds the endpoint, the CORS rule, the limit, the plain
+  form and these two lines.
 
 ### Site search element
 
@@ -653,10 +666,11 @@ needs these two lines where the box goes:
 <script src="https://search.xoxd.ai/widget/gftb-search.js" defer></script>
 ```
 
-- The demo page's path, the visible label and every word are placeholders.
-  Jess ruled "Both, I give wording later" (TIN-8889, comment `835a507b`) and
-  reads the page before it merges. Each has one home: `DEMO_PATH`,
-  `ELEMENT_LABEL` and `DEMO_WORDS` in `widget.py`, and `WORDS` in
+- The visible label "Search the Tool Bus site" is final, and the element
+  searches while the visitor types (Jess, TIN-8889, comment `b88082de`). The
+  demo page's path and the other words stay as built until she writes others
+  ("Both, I give wording later", comment `835a507b`). Each has one home:
+  `DEMO_PATH`, `ELEMENT_LABEL` and `DEMO_WORDS` in `widget.py`, and `WORDS` in
   `gftb-search.js` for the element's own words. A new label or path also
   goes into this section, and the test fails until it does.
 - With scripts off, or without custom elements, the form posts `q` and
@@ -666,7 +680,8 @@ needs these two lines where the box goes:
   older request and drops its reply. After 2.5 seconds the status says it is
   still searching. After 10 seconds it aborts and says so. An error status, a
   failed request or a reply that is not JSON says search is not available
-  and offers a button that posts the plain form.
+  and offers a button that posts the plain form. A 429 is such a status. The
+  next keystroke searches again.
 - `limit` shows 1 to 10 results, 5 by default. The reply holds 10 at most.
 - Every state has words in a polite live region: too short, searching, still
   searching, index loading, no match, the count, not available, stopped.

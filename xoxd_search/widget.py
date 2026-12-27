@@ -22,6 +22,10 @@ reply echoes that exact origin and ``Vary: Origin``. Any other origin, the
 members host included, gets no ``Access-Control-Allow-Origin``. No reply
 allows credentials.
 
+An address over the route's limit (``searx.limiter.widget_allowed``) gets
+:func:`refused_reply`: 429 with the headers of a 200, so the page's script can
+read the status.
+
 It imports nothing from ``searx``. The routes in ``searx/webapp.py`` call it.
 """
 
@@ -57,10 +61,10 @@ DEMO_FILE = "gftb-demo.html"
 # path of the demo page. The route in searx/webapp.py reads it here.
 DEMO_PATH = "/widget/gftb/demo"
 
-# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the visible
-# label of the search box, which also names the form for screen readers. The
-# embed lines and the demo page carry it, and the element reads it from there.
-# AGENTS.md shows the embed lines, so a new label goes there too.
+# The visible label of the search box, which also names the form for screen
+# readers. Jess's final label (TIN-8889, comment b88082de). The embed lines and
+# the demo page carry it, and the element reads it from there. AGENTS.md shows
+# the embed lines, so a new label goes there too.
 ELEMENT_LABEL = "Search the Tool Bus site"
 
 # PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the words of
@@ -119,6 +123,8 @@ PAGE_HEADERS = {
 # Characters of the query the reply reads. The form says the same.
 MAX_QUERY_CHARS = 200
 MAX_RESULTS = gftb.MAX_RESULTS
+# Seconds a refused address is told to wait, as /suggest says.
+RETRY_AFTER = 60
 
 
 def embed_lines(site: str = SITE) -> tuple[str, str]:
@@ -199,6 +205,23 @@ def preflight(request_origin: str, request_method: str, allowed: str) -> tuple[i
     return 204, headers
 
 
+def reply_headers(request_origin: str, allowed: str) -> dict[str, str]:
+    """The headers of every GET reply of ``SEARCH_PATH``: 200, 400 and 429."""
+    headers = cors_headers(request_origin, allowed)
+    headers["Cache-Control"] = "no-store"
+    headers["X-Content-Type-Options"] = "nosniff"
+    return headers
+
+
+def refused_reply(request_origin: str, allowed: str) -> tuple[int, bytes, dict[str, str]]:
+    """Status, JSON body and headers for an address over the limit. The
+    element shows its "not available" words and the older widget posts its
+    plain form, as for any status but 200."""
+    headers = reply_headers(request_origin, allowed)
+    headers["Retry-After"] = str(RETRY_AFTER)
+    return 429, _json({"error": "too many requests"}), headers
+
+
 def search_reply(
     query: str, request_origin: str, allowed: str, index: gftb.Index | None
 ) -> tuple[int, bytes, dict[str, str]]:
@@ -208,9 +231,7 @@ def search_reply(
     at most ``MAX_RESULTS`` pages of ``index``, each ``{"url", "title",
     "content"}``, and only URLs the host rule accepts. ``ready`` is false
     before the first crawl ends. An empty query is 400."""
-    headers = cors_headers(request_origin, allowed)
-    headers["Cache-Control"] = "no-store"
-    headers["X-Content-Type-Options"] = "nosniff"
+    headers = reply_headers(request_origin, allowed)
     text = " ".join((query or "").split())[:MAX_QUERY_CHARS]
     if not text:
         return 400, _json({"error": "no query"}), headers

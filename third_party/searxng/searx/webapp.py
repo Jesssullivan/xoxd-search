@@ -1068,7 +1068,9 @@ def xoxd_widget_demo():
 @app.route('/widget/gftb/search', methods=['GET', 'OPTIONS'])
 def xoxd_widget_search():
     """The widget's JSON: pages of the gftb index alone, with CORS for
-    XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row."""
+    XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row. An
+    address over the limit gets 429 with the same headers
+    (searx.limiter.widget_allowed)."""
     allowed = xoxd_runtime.config().gftb_widget_origin
     origin = sxng_request.headers.get('Origin', '')
     if sxng_request.method == 'OPTIONS':
@@ -1076,9 +1078,12 @@ def xoxd_widget_search():
             origin, sxng_request.headers.get('Access-Control-Request-Method', ''), allowed
         )
         return Response('', status=status, headers=headers)
-    status, body, headers = xoxd_widget.search_reply(
-        sxng_request.args.get('q', ''), origin, allowed, xoxd_gftb.INDEX.index
-    )
+    if limiter.widget_allowed(sxng_request):
+        status, body, headers = xoxd_widget.search_reply(
+            sxng_request.args.get('q', ''), origin, allowed, xoxd_gftb.INDEX.index
+        )
+    else:
+        status, body, headers = xoxd_widget.refused_reply(origin, allowed)
     return Response(response=body, status=status, mimetype='application/json', headers=headers)
 
 
