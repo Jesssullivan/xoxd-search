@@ -259,9 +259,12 @@ Valkey is optional. With it down, never reached or hung:
 - `searx/valkeydb.py` builds and pings a client of its own and publishes it
   only when it answered. One thread dials at a time. Any error while building
   or pinging counts as unavailable.
-- When the ping answers and the count of `/widget/gftb/search` fails or hangs,
-  that route answers without its limit and asks Valkey nothing for one retry
-  pause. The pause is the route's own (`ip_limit.widget_allowed`), so the
+- When the ping answers and the count of `/widget/gftb/search` times out or
+  loses its connection, that route answers without its limit and asks Valkey
+  nothing for one retry pause. Each pause logs one warning, `widget rate limit
+  off`, with the error's class and no address or query. A count that fails at
+  once, such as an error reply, is allowed too, and the next request asks
+  again. The pause is the route's own (`ip_limit.widget_allowed`), so the
   limits of `/search` do not change.
 
 ## Home page stage and footer row
