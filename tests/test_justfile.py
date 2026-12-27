@@ -49,8 +49,8 @@ def test_just_test_asks_gf_for_the_rows() -> None:
     assert body == [
         '@command -v gf-test >/dev/null || { echo "The installed GF package must include'
         ' gf-test and gf-reapi-credhelper." >&2; exit 2; }',
-        '@exec gf-test -rows-only -include-builds -root {{quote(justfile_directory())}}'
-        ' -from {{quote(invocation_directory())}} "$@"',
+        '@exec gf-test -rows-only -include-builds -cell gf.xoxd.ai'
+        ' -root {{quote(justfile_directory())}} -from {{quote(invocation_directory())}} "$@"',
     ]
 
 
