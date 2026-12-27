@@ -1053,7 +1053,7 @@ def xoxd_widget_asset(name):
     return Response(response=body, status=200, mimetype=mimetype, headers=headers)
 
 
-@app.route('/widget/gftb/demo', methods=['GET'])
+@app.route(xoxd_widget.DEMO_PATH, methods=['GET'])
 def xoxd_widget_demo():
     """The demo page of the <xoxd-gftb-search> element and its embed lines
     (xoxd_search/widget.py, TIN-8889). Its own script and stylesheet only,

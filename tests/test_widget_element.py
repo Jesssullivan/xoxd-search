@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import html
 import html.parser
 import re
 from pathlib import Path
@@ -84,8 +85,7 @@ def test_the_old_widget_files_are_untouched():
 
 
 def test_the_element_and_the_demo_have_their_routes():
-    assert "@app.route('/widget/gftb/demo', methods=['GET'])\ndef xoxd_widget_demo():" in WEBAPP
-    assert widget.DEMO_PATH == "/widget/gftb/demo"
+    assert "@app.route(xoxd_widget.DEMO_PATH, methods=['GET'])\ndef xoxd_widget_demo():" in WEBAPP
     assert widget.ELEMENT_SCRIPT_PATH == "/widget/gftb-search.js"
     serve = _route("xoxd_widget_asset", {"Response": _response, "xoxd_widget": widget})
     js = serve("gftb-search.js")
@@ -142,14 +142,52 @@ def test_the_demo_runs_the_element_with_a_plain_form_inside():
 def test_the_demo_shows_the_embed_lines_for_search_xoxd_ai():
     body = widget.demo_page()[0].decode()
     element, script = widget.element_lines()
-    assert html_escape(element + "\n" + script) in body
-    assert "{{EMBED}}" not in body
+    assert html.escape(element + "\n" + script, quote=False) in body
+    assert "${" not in body
 
 
-def html_escape(text):
-    import html as h
+# --- the placeholders --------------------------------------------------------------
 
-    return h.escape(text, quote=False)
+# Jess gives the path, the label and the words later (TIN-8889, comment
+# 835a507b). Each one has a single home, so her edit is one line or one block.
+
+
+def test_the_demo_path_has_one_home_and_no_other_route():
+    path = widget.DEMO_PATH
+    assert re.fullmatch(r"/[a-z0-9/-]+[a-z0-9]", path)
+    routes = re.findall(r"@app\.route\('([^']+)'", WEBAPP)
+    assert "/search" in routes and path not in routes
+    for served in (SCRIPT, DEMO_CSS, (FILES / widget.DEMO_FILE).read_text()):
+        assert path not in served
+    assert f"`{path}`" in AGENTS
+
+
+def test_the_label_has_one_home(monkeypatch):
+    assert widget.ELEMENT_LABEL not in SCRIPT
+    assert widget.ELEMENT_LABEL not in (FILES / widget.DEMO_FILE).read_text()
+    monkeypatch.setattr(widget, "ELEMENT_LABEL", 'Find "it" <here> & there')
+    for text in (widget.element_lines()[0], widget.demo_page()[0].decode()):
+        p = _parse(text)
+        assert next(a for t, a in p.tags if t == "form")["aria-label"] == 'Find "it" <here> & there'
+        assert '<label for="xoxd-gftb-q">Find &quot;it&quot; &lt;here&gt; &amp; there</label>' in text
+
+
+def test_the_demo_words_have_one_home(monkeypatch):
+    template = (FILES / widget.DEMO_FILE).read_text()
+    for name, words in widget.DEMO_WORDS.items():
+        assert "${" + name + "}" in template, name
+        assert words not in template, name
+        assert html.escape(words, quote=False) in widget.demo_page()[0].decode(), name
+    monkeypatch.setitem(widget.DEMO_WORDS, "scope", "New <b>words</b> for $5.")
+    assert "<p>New &lt;b&gt;words&lt;/b&gt; for $5.</p>" in widget.demo_page()[0].decode()
+
+
+def test_each_placeholder_is_marked():
+    mark = "PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b)"
+    source = Path(widget.__file__).read_text()
+    for name in ("DEMO_PATH", "ELEMENT_LABEL", "DEMO_WORDS"):
+        assert re.search(rf"# {re.escape(mark)}[^\n]*\n(#[^\n]*\n)*{name} = ", source), name
+    assert re.search(rf"// {re.escape(mark)}[^\n]*\n( *//[^\n]*\n)* *var WORDS = ", SCRIPT)
 
 
 def test_agents_md_shows_the_element_lines_byte_for_byte():
@@ -220,10 +258,9 @@ def test_the_script_cancels_debounces_and_limits():
 
 
 def test_every_state_has_words():
-    for state in ("short", "loading", "slow", "notready", "error", "timeout"):
+    for state in ("short", "loading", "slow", "one", "many", "empty", "notready", "error", "timeout"):
         assert re.search(rf"\b{state}: \"[^\"]{{6,}}\"", SCRIPT), state
-    assert '" pages found."' in SCRIPT and '"1 page found."' in SCRIPT
-    assert '"No page matches “"' in SCRIPT
+    assert re.search(r'\bmany: "[^"]*\{n\}', SCRIPT) and re.search(r'\bempty: "[^"]*\{query\}', SCRIPT)
 
 
 def test_the_script_is_reachable_by_keyboard_and_screen_readers():
@@ -235,12 +272,19 @@ def test_the_script_is_reachable_by_keyboard_and_screen_readers():
     assert 'input.setAttribute("aria-describedby", "hint status")' in SCRIPT
     assert 'input.setAttribute("aria-controls", "list")' in SCRIPT
     assert '"aria-busy"' in SCRIPT
+    assert 'list.setAttribute("role", "list")' in SCRIPT
     assert 'event.key === "Escape"' in SCRIPT and 'event.key === "ArrowDown"' in SCRIPT
     assert 'event.key === "ArrowUp"' in SCRIPT
     assert "tabindex" not in SCRIPT.lower()
     assert ":focus-visible{outline:3px solid" in SCRIPT
     # Results are links built with textContent, https only.
     assert 'u.protocol === "https:"' in SCRIPT
+
+
+def test_an_element_moved_in_the_page_searches_again():
+    connected = SCRIPT.split("connectedCallback() {")[1].split("var form =")[0]
+    assert "this._search.resume();" in connected
+    assert "if (this._search) this._search.suspend();" in SCRIPT.split("disconnectedCallback() {")[1]
 
 
 def test_the_script_falls_back_to_the_plain_form():

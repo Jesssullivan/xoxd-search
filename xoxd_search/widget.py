@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import html
 import json
+import string
 import typing as t
 from pathlib import Path
 
@@ -50,8 +51,42 @@ ELEMENT_TAG = "xoxd-gftb-search"
 ELEMENT_SCRIPT_NAME = "gftb-search.js"
 ELEMENT_SCRIPT_PATH = "/widget/" + ELEMENT_SCRIPT_NAME
 DEMO_STYLE_NAME = "gftb-demo.css"
-DEMO_PATH = "/widget/gftb/demo"
 DEMO_FILE = "gftb-demo.html"
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the public
+# path of the demo page. The route in searx/webapp.py reads it here.
+DEMO_PATH = "/widget/gftb/demo"
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the visible
+# label of the search box, which also names the form for screen readers. The
+# embed lines and the demo page carry it, and the element reads it from there.
+# AGENTS.md shows the embed lines, so a new label goes there too.
+ELEMENT_LABEL = "Search the Tool Bus site"
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the words of
+# the demo page. The element's own words, such as "Searching…", are the WORDS
+# block of widget/gftb-search.js.
+DEMO_WORDS = {
+    "title": "Site search element for the Great Falls Tool Bus",
+    "scope": (
+        "This box searches the public pages of greatfallstoolbus.org that its sitemap lists. "
+        "It does not search the members site, so it lists no tool to borrow."
+    ),
+    "keys": (
+        "Type two letters or more. The list shows at most five pages. Escape clears it. "
+        "The arrow keys move between results."
+    ),
+    "embed_title": "Put it on a page",
+    "embed": (
+        "Paste these two lines where the box goes. The element draws its own box and keeps its styles to itself. "
+        "Without scripts the plain form posts to the search page."
+    ),
+    "origin": (
+        "Only pages on greatfallstoolbus.org may read the answers. "
+        "On any other site the element says search is not available and offers the search page."
+    ),
+    "colours": "The colours are custom properties a page may set on the element:",
+}
 
 # The files a page loads. A page may cache them for an hour. Any origin may
 # load them: Cross-Origin-Resource-Policy lets a page that sets
@@ -107,10 +142,11 @@ def element_lines(site: str = SITE, limit: int = 5) -> tuple[str, str]:
     plain form, where the box goes, and the script. With scripts off the form
     posts ``q`` and ``engines=gftb`` to ``/search``, as the form of
     :func:`embed_lines` does."""
+    label = html.escape(ELEMENT_LABEL)
     element = (
         f'<{ELEMENT_TAG} limit="{limit}"><form action="{site}/search" method="post" role="search"'
-        ' aria-label="Search the Great Falls Tool Bus site">'
-        '<label for="xoxd-gftb-q">Search the Tool Bus site</label>'
+        f' aria-label="{label}">'
+        f'<label for="xoxd-gftb-q">{label}</label>'
         f'<input id="xoxd-gftb-q" name="q" type="search" required maxlength="{MAX_QUERY_CHARS}" autocomplete="off">'
         f'<input type="hidden" name="engines" value="{ENGINE}">'
         f'<button type="submit">Search</button></form></{ELEMENT_TAG}>'
@@ -122,8 +158,12 @@ def element_lines(site: str = SITE, limit: int = 5) -> tuple[str, str]:
 def demo_page(site: str = SITE) -> tuple[bytes, str, dict[str, str]]:
     """The body, content type and headers of ``DEMO_PATH``. The page runs the
     element against this host and shows the embed lines for ``site``."""
-    text = (FILES_DIR / DEMO_FILE).read_text(encoding="utf-8")
-    text = text.replace("{{EMBED}}", html.escape("\n".join(element_lines(site)), quote=False))
+    element, script = element_lines("")
+    parts = {name: html.escape(words, quote=False) for name, words in DEMO_WORDS.items()}
+    parts["element"] = element
+    parts["script"] = script
+    parts["lines"] = html.escape("\n".join(element_lines(site)), quote=False)
+    text = string.Template((FILES_DIR / DEMO_FILE).read_text(encoding="utf-8")).substitute(parts)
     return text.encode("utf-8"), "text/html", dict(PAGE_HEADERS)
 
 

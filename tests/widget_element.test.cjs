@@ -290,8 +290,71 @@ test("the query is trimmed, its spaces joined and cut to 200 characters", () => 
   assert.equal(s.f.calls[0].url, ORIGIN + "/widget/gftb/search?q=" + "y".repeat(200));
 });
 
+test("a cut inside an emoji drops the half and still searches", () => {
+  // 199 units, then an emoji of two: the cut at 200 falls between its halves.
+  const s = setup();
+  s.search.submit("x".repeat(199) + "\u{1F528}");
+  assert.equal(s.f.calls.length, 1);
+  assert.equal(s.f.calls[0].url, ORIGIN + "/widget/gftb/search?q=" + "x".repeat(199));
+  assert.equal(s.last().state, "loading");
+  // A whole emoji stays, a half anywhere goes and nothing is left of a half alone.
+  assert.equal(core.norm("saw \u{1F528}"), "saw \u{1F528}");
+  assert.equal(core.norm("x".repeat(198) + "\u{1F528}"), "x".repeat(198) + "\u{1F528}");
+  assert.equal(core.norm("a\uD83Db\uDD28c"), "abc");
+  assert.equal(core.norm("\uD83D"), "");
+});
+
+test("a move in the page during a search searches again", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  s.search.suspend();
+  assert.equal(s.f.calls[0].aborted, true);
+  assert.equal(s.c.pending(), 0);
+  s.search.resume();
+  assert.equal(s.f.calls.length, 2);
+  assert.equal(s.f.calls[1].url, ORIGIN + "/widget/gftb/search?q=drill");
+  s.f.calls[1].resolve(reply({ query: "drill", ready: true, results: page(2) }));
+  await settle();
+  assert.equal(s.last().state, "results");
+  assert.equal(s.c.pending(), 0);
+});
+
+test("a move during the typing pause searches for the typed text", () => {
+  const s = setup();
+  s.search.input("ladder");
+  s.search.suspend();
+  s.c.tick(core.DEBOUNCE_MS * 2);
+  assert.equal(s.f.calls.length, 0);
+  s.search.resume();
+  assert.equal(s.f.calls.length, 1);
+  assert.equal(s.f.calls[0].url, ORIGIN + "/widget/gftb/search?q=ladder");
+});
+
+test("a move with nothing in flight asks nothing and keeps the list", async () => {
+  const s = setup();
+  s.search.suspend();
+  s.search.resume();
+  assert.equal(s.f.calls.length, 0);
+  s.search.submit("drill");
+  s.f.calls[0].resolve(reply({ query: "drill", ready: true, results: page(1) }));
+  await settle();
+  const before = s.views.length;
+  s.search.suspend();
+  s.search.resume();
+  assert.equal(s.f.calls.length, 1);
+  assert.equal(s.views.length, before);
+  // A search cleared after a move does not come back with the next move.
+  s.search.submit("saw");
+  s.search.suspend();
+  s.search.clear();
+  s.search.resume();
+  assert.equal(s.f.calls.length, 2);
+});
+
 test("every state has words, and loading states are not empty", () => {
   for (const state of ["short", "loading", "slow", "notready", "error", "timeout"]) {
     assert.ok(core.describe({ state, query: "q" }).length > 5, state);
   }
+  // A query that looks like a pattern is shown as typed.
+  assert.equal(core.describe({ state: "empty", query: "$& {query}" }), "No page matches “$& {query}”.");
 });

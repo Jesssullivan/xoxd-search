@@ -649,10 +649,16 @@ two files above stay byte for byte for the pages that embed them. A page
 needs these two lines where the box goes:
 
 ```html
-<xoxd-gftb-search limit="5"><form action="https://search.xoxd.ai/search" method="post" role="search" aria-label="Search the Great Falls Tool Bus site"><label for="xoxd-gftb-q">Search the Tool Bus site</label><input id="xoxd-gftb-q" name="q" type="search" required maxlength="200" autocomplete="off"><input type="hidden" name="engines" value="gftb"><button type="submit">Search</button></form></xoxd-gftb-search>
+<xoxd-gftb-search limit="5"><form action="https://search.xoxd.ai/search" method="post" role="search" aria-label="Search the Tool Bus site"><label for="xoxd-gftb-q">Search the Tool Bus site</label><input id="xoxd-gftb-q" name="q" type="search" required maxlength="200" autocomplete="off"><input type="hidden" name="engines" value="gftb"><button type="submit">Search</button></form></xoxd-gftb-search>
 <script src="https://search.xoxd.ai/widget/gftb-search.js" defer></script>
 ```
 
+- The demo page's path, the visible label and every word are placeholders.
+  Jess ruled "Both, I give wording later" (TIN-8889, comment `835a507b`) and
+  reads the page before it merges. Each has one home: `DEMO_PATH`,
+  `ELEMENT_LABEL` and `DEMO_WORDS` in `widget.py`, and `WORDS` in
+  `gftb-search.js` for the element's own words. A new label or path also
+  goes into this section, and the test fails until it does.
 - With scripts off, or without custom elements, the form posts `q` and
   `engines=gftb` to `/search`.
 - With scripts on it searches 250 milliseconds after the last keystroke, or
@@ -665,6 +671,8 @@ needs these two lines where the box goes:
 - Every state has words in a polite live region: too short, searching, still
   searching, index loading, no match, the count, not available, stopped.
   Escape clears. The arrow keys move from the box into the links and back.
+- The cut at 200 drops half an emoji rather than fail. An element moved in
+  the page during a search stops its request and searches again.
 - Its styles are a constructed stylesheet in the shadow root, or a `<style>`
   there where a browser has none. No page rule reaches it and none of its
   rules reach the page. A page may set `--xoxd-gftb-fg`, `-bg`, `-muted`,

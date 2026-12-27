@@ -27,14 +27,19 @@
   var SLOW_MS = 2500;
   var TIMEOUT_MS = 10000;
 
+  // PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): every
+  // word the element shows but the label of its box, which it reads from the
+  // page's own form. {n} is the count and {query} the text searched for.
   var WORDS = {
-    label: "Search the Tool Bus site",
     button: "Search",
     hint: "Searches the public pages of greatfallstoolbus.org.",
     idle: "",
     short: "Type at least 2 letters to search.",
     loading: "Searching…",
     slow: "Still searching. This is taking longer than usual.",
+    one: "1 page found.",
+    many: "{n} pages found.",
+    empty: "No page matches “{query}”.",
     notready: "The site index is still loading. Try again in a minute.",
     error: "Search is not available right now.",
     timeout: "The search took too long and was stopped.",
@@ -42,8 +47,12 @@
     results: "Search results",
   };
 
+  // One line, cut to 200 UTF-16 units. A cut inside an emoji leaves half a
+  // surrogate pair, and encodeURIComponent throws on a half, so halves go. With
+  // the u flag the class matches a half only, never a whole pair.
   function norm(text) {
-    return String(text || "").split(/\s+/).filter(Boolean).join(" ").slice(0, MAX_QUERY_CHARS);
+    var line = String(text || "").split(/\s+/).filter(Boolean).join(" ");
+    return line.slice(0, MAX_QUERY_CHARS).replace(/[\uD800-\uDFFF]/gu, "").trim();
   }
 
   function clampLimit(raw) {
@@ -65,9 +74,9 @@
   function describe(view) {
     switch (view.state) {
       case "results":
-        return view.results.length === 1 ? "1 page found." : view.results.length + " pages found.";
+        return view.results.length === 1 ? WORDS.one : WORDS.many.split("{n}").join(String(view.results.length));
       case "empty":
-        return "No page matches “" + view.query + "”.";
+        return WORDS.empty.split("{query}").join(view.query);
       default:
         return WORDS[view.state] || "";
     }
@@ -99,6 +108,9 @@
     var stopTimer = null;
     var ctrl = null;
     var seq = 0;
+    // The text last asked for, and the text a move in the page cut short.
+    var text = "";
+    var cut = "";
 
     function stopTimers() {
       if (timer !== null) env.clearTimeout(timer);
@@ -112,6 +124,7 @@
       stopTimers();
       if (ctrl) ctrl.abort();
       ctrl = null;
+      cut = "";
     }
 
     function run(query) {
@@ -159,9 +172,10 @@
         });
     }
 
-    function start(text, now) {
+    function start(raw, now) {
       cancel();
-      var query = norm(text);
+      var query = norm(raw);
+      text = query;
       if (!query) {
         env.render({ state: "idle" });
         return;
@@ -195,7 +209,17 @@
         cancel();
         env.render({ state: "idle" });
       },
-      destroy: cancel,
+      // The element left the page: stop, and remember a search not answered.
+      suspend: function () {
+        var open = timer !== null || ctrl !== null;
+        cancel();
+        if (open) cut = text;
+      },
+      // The element is back, as after a move in the page: search again for
+      // what the move cut short, so the status never stays at "Searching…".
+      resume: function () {
+        if (cut) start(cut, true);
+      },
     };
   }
 
@@ -245,7 +269,10 @@
 
     class XoxdGftbSearch extends win.HTMLElement {
       connectedCallback() {
-        if (this._search) return;
+        if (this._search) {
+          this._search.resume();
+          return;
+        }
         var form = this.querySelector("form");
         var origin;
         try {
@@ -267,9 +294,10 @@
 
         var box = el(doc, "form");
         box.setAttribute("role", "search");
-        box.setAttribute("aria-label", (form && form.getAttribute("aria-label")) || WORDS.label);
+        var name = (lightLabel && lightLabel.textContent.trim()) || WORDS.button;
+        box.setAttribute("aria-label", (form && form.getAttribute("aria-label")) || name);
         box.noValidate = true;
-        var label = el(doc, "label", "", (lightLabel && lightLabel.textContent.trim()) || WORDS.label);
+        var label = el(doc, "label", "", name);
         label.htmlFor = "q";
         var input = el(doc, "input");
         input.id = "q";
@@ -302,6 +330,8 @@
         fallback.hidden = true;
         var list = el(doc, "ul");
         list.id = "list";
+        // Safari drops the list role of a list without bullets.
+        list.setAttribute("role", "list");
         list.setAttribute("aria-label", WORDS.results);
         list.hidden = true;
 
@@ -387,7 +417,7 @@
       }
 
       disconnectedCallback() {
-        if (this._search) this._search.destroy();
+        if (this._search) this._search.suspend();
       }
     }
 
