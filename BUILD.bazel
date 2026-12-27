@@ -1,6 +1,9 @@
 # xoxd-search root package (TIN-8889).
 exports_files([
+    ".bazelrc",
+    ".github/lanes.json",
     "AGENTS.md",
+    "Justfile",
     "MODULE.bazel",
     "requirements_test.lock",
 ])
