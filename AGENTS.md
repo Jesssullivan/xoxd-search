@@ -77,6 +77,24 @@ or py_binary starts the hermetic interpreter. `//tests:lanes_test` fails a row
 without it. It also fails when a test is in no row, in two rows or outside
 `//tests:all`, so a new test joins the suite and one row in the same change.
 
+## Image publication
+
+The row `publish-xoxd-search` has GF build the image and store it by digest.
+Its target `//image:xoxd_search_publication` writes the manifest, the config
+and the 4 added layers of `//image:image` as regular files
+(`image/publication.bzl`). The manifest keeps its bytes, so GF records the
+digest that `//image:push` pushes. The build fails when the number of added
+layers or the base differs from the pins in `image/BUILD.bazel`.
+`//tests:publication_test` holds this.
+
+- Base index: `sha256:57d64e9839127a753276bc3064cef4ed2e7ef3dde4bfce5cf48cd046edd8c694`
+- Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
+
+A base change moves the index digest in `MODULE.bazel`, the base label and
+`base_manifest` in `image/BUILD.bazel` and these two lines. GF pins the base
+layers in its own configuration, so that pin moves too, before this change
+lands. Until it does GF refuses the image.
+
 ## Runtime contract
 
 The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:

@@ -20,6 +20,7 @@
         "//tests:latency_test",
         "//tests:onion_test",
         "//tests:pilot_test",
+        "//tests:publication_test",
         "//tests:settings_test",
         "//tests:site_identity_test",
         "//tests:stage_test",
@@ -63,6 +64,25 @@
       "capability": "rbe-linux-x86_64",
       "result": {
         "mode": "status-only"
+      },
+      "bazel_options": [
+        "--@rules_python//python/config_settings:bootstrap_impl=script"
+      ]
+    },
+    "publish-xoxd-search": {
+      "command": "build",
+      "targets": [
+        "//image:xoxd_search_publication"
+      ],
+      "capability": "rbe-linux-x86_64",
+      "result": {
+        "mode": "export-regular-files",
+        "output_groups": [
+          "image_manifest",
+          "image_config",
+          "image_layers"
+        ],
+        "image_repository": "ghcr.io/xoxd-ai/xoxd-search"
       },
       "bazel_options": [
         "--@rules_python//python/config_settings:bootstrap_impl=script"
