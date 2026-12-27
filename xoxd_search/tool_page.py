@@ -15,6 +15,10 @@ as the visitor types and reads ``/widget/gftb/search``, which is unchanged.
 It loads its own stylesheet and the element's script only, under a
 Content-Security-Policy that allows no inline code and no other host. It
 imports nothing from ``searx``. The routes in ``searx/webapp.py`` call it.
+
+Search engines may list the page (Jess, TIN-8889 ``b88082de``, "Let engines
+list it"). ``add_default_headers`` in ``searx/webapp.py`` leaves
+``X-Robots-Tag`` off ``PATH`` alone.
 """
 
 from __future__ import annotations
@@ -25,14 +29,14 @@ from pathlib import Path
 
 from . import brand
 
-# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the public
-# path of the page. The stylesheet's path follows it, and the routes in
-# searx/webapp.py read both here.
+# The public path of the page, Jess's final one (TIN-8889, comment b88082de).
+# The stylesheet's path follows it, and the routes in searx/webapp.py read both
+# here.
 PATH = "/gftb-search"
 
-# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the visible
-# label of the search box, which also names the form for screen readers. The
-# search element reads it from the form.
+# The visible label of the search box, which also names the form for screen
+# readers. Jess's final label (TIN-8889, comment b88082de). The search element
+# reads it from the form.
 LABEL = "Search the Tool Bus site"
 
 # PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the words of

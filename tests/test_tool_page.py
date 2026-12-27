@@ -4,7 +4,8 @@
 ``/gftb-search`` on search.xoxd.ai searches the club's public pages and says
 what it searches. These tests hold the routes, the headers, the plain form
 that works with scripts off, the words, the stylesheet's contrast in both
-modes and the absence of inline code and other hosts.
+modes, the absence of inline code and other hosts, and that search engines may
+list this page and no other route.
 """
 
 from __future__ import annotations
@@ -12,7 +13,11 @@ from __future__ import annotations
 import ast
 import html.parser
 import re
+import types
+import urllib.robotparser
 from pathlib import Path
+
+import yaml
 
 from xoxd_search import brand, tool_page
 
@@ -22,6 +27,7 @@ AGENTS = (ROOT / "AGENTS.md").read_text()
 TEMPLATE = (ROOT / "xoxd_search/tool_page/gftb-search.html").read_text()
 PAGE = tool_page.page()[0].decode()
 STYLE = (ROOT / "xoxd_search/tool_page/gftb-search.css").read_text()
+SETTINGS = yaml.safe_load((ROOT / "third_party/searxng/searx/settings.yml").read_text())
 
 
 def _route(name, namespace):
@@ -103,6 +109,55 @@ def test_the_stylesheet_is_served_and_cached_an_hour():
     assert got["headers"]["X-Content-Type-Options"] == "nosniff"
 
 
+# --- search engines ---------------------------------------------------------------
+
+# Jess, TIN-8889 b88082de: "Let engines list it", for this page alone.
+
+
+def _with_defaults(path, headers=None):
+    """The headers of a reply on ``path`` after webapp.add_default_headers, with
+    the image's own settings."""
+    names = {
+        "flask": types.SimpleNamespace(Response=object),
+        "settings": SETTINGS,
+        "sxng_request": types.SimpleNamespace(path=path),
+        "xoxd_tool_page": tool_page,
+    }
+    response = types.SimpleNamespace(headers=dict(headers or {}))
+    return _route("add_default_headers", names)(response).headers
+
+
+def test_the_page_carries_no_noindex_signal():
+    sent = _with_defaults(tool_page.PATH, _serve("xoxd_gftb_search_page")["headers"])
+    assert not [name for name in sent if name.lower() == "x-robots-tag"]
+    assert "noindex" not in str(sent).lower() and "noindex" not in PAGE.lower()
+    metas = [a.get("name", "").lower() for t, a in _parse().tags if t == "meta"]
+    assert "description" in metas and not {"robots", "googlebot", "bingbot"} & set(metas)
+    # The page loses that one header only.
+    defaults = SETTINGS["server"]["default_http_headers"]
+    assert set(defaults) - set(sent) == {"X-Robots-Tag"}
+
+
+def test_every_other_route_keeps_the_noindex_header():
+    defaults = SETTINGS["server"]["default_http_headers"]
+    assert defaults["X-Robots-Tag"] == "noindex, nofollow"
+    others = ["/", "/search", "/about", "/widget/gftb/search", tool_page.STYLE_PATH]
+    others += [tool_page.PATH + "/", tool_page.PATH + "x", "/x" + tool_page.PATH]
+    for path in others:
+        assert _with_defaults(path) == defaults, path
+
+
+def test_robots_txt_lets_engines_read_the_page():
+    text = _route("robots", {"Response": _response})()["body"]
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(text.splitlines())
+    assert robots.can_fetch("Googlebot", tool_page.PATH) and robots.can_fetch("Googlebot", tool_page.STYLE_PATH)
+    assert robots.can_fetch("Googlebot", tool_page.SCRIPT_PATH)
+    assert not robots.can_fetch("Googlebot", "/preferences")
+    # The one pattern with a wildcard blocks addresses with a query alone.
+    assert [line for line in text.splitlines() if "*" in line] == ["User-agent: *", "Disallow: /*?*q=*"]
+
+
 # --- the page ---------------------------------------------------------------------
 
 
@@ -148,13 +203,15 @@ def test_the_page_says_what_it_searches_and_where_the_tools_are():
         assert claim not in text.lower(), claim
 
 
-# --- the placeholders ---------------------------------------------------------------
+# --- the path, the label and the words ---------------------------------------------
 
-# Jess gives the path, the label and the words later (TIN-8889, comment
-# 835a507b). Each one has a single home, so her edit is one line or one block.
+# The path and the label are Jess's final ones (TIN-8889, comment b88082de).
+# She may still write the words (comment 835a507b). Each one has a single home,
+# so an edit is one line or one block.
 
 
-def test_the_path_has_one_home_and_no_other_route():
+def test_the_path_is_the_final_one_with_one_home_and_no_other_route():
+    assert tool_page.PATH == "/gftb-search"
     assert re.fullmatch(r"/[a-z0-9/-]*[a-z0-9]", tool_page.PATH)
     assert tool_page.STYLE_PATH == tool_page.PATH + ".css"
     routes = re.findall(r"@app\.route\('([^']+)'", WEBAPP)
@@ -164,6 +221,7 @@ def test_the_path_has_one_home_and_no_other_route():
 
 
 def test_the_label_and_the_words_have_one_home(monkeypatch):
+    assert tool_page.LABEL == "Search the Tool Bus site"
     assert tool_page.LABEL not in TEMPLATE
     for name, words in tool_page.WORDS.items():
         assert "${" + name + "}" in TEMPLATE, name
@@ -179,11 +237,13 @@ def test_the_label_and_the_words_have_one_home(monkeypatch):
     assert 'Find "it" <here> & there' in p.text and "New <b>words</b> for $5." in p.text
 
 
-def test_each_placeholder_is_marked():
+def test_the_words_alone_are_marked_as_a_placeholder():
     mark = "PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b)"
     source = Path(tool_page.__file__).read_text()
-    for name in ("PATH", "LABEL", "WORDS"):
-        assert re.search(rf"# {re.escape(mark)}[^\n]*\n(#[^\n]*\n)*{name} = ", source), name
+    assert re.search(rf"# {re.escape(mark)}[^\n]*\n(#[^\n]*\n)*WORDS = ", source)
+    for name in ("PATH", "LABEL"):
+        comment = re.search(rf"((?:#[^\n]*\n)+){name} = ", source).group(1)
+        assert "b88082de" in comment and "placeholder" not in comment.lower(), name
 
 
 # --- phones, screen readers and the site row -------------------------------------------
