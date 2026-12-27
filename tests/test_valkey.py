@@ -10,6 +10,10 @@ dial again for a pause. Every caller treats a timeout as "Valkey unavailable".
 valkey-py is not in the test environment. The stub below opens real sockets
 with the timeouts it is given, as valkey-py does, against a peer that accepts
 the TCP handshake and never answers.
+
+No test reads the time of the host, which a busy machine stretches. Each wait
+is written down with its length when it ends: a connect or a read that ran into
+its timeout, and a sleep. A test says exactly which waits a call may have.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from __future__ import annotations
 import importlib.util
 import socket
 import sys
+import threading
 import time
 import types
 import urllib.parse
@@ -33,8 +38,28 @@ from xoxd_search.config import Config  # noqa: E402
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party" / "searxng" / "searx"
-# A margin for thread start-up and a loaded test host.
-SLACK = 0.5
+# One read of a Valkey that hangs, at the default timeout.
+READ = ("read", 1.0)
+# Seconds a test waits for a thread that is stuck. Only a failing test waits so.
+STUCK = 10
+
+
+class Clock:
+    """``time`` for the module under test. It moves only by the waits."""
+
+    def __init__(self):
+        self.now = 100.0
+        self.waits: list[tuple[str, float]] = []
+
+    def monotonic(self):
+        return self.now
+
+    def waited(self, kind, seconds):
+        self.waits.append((kind, seconds))
+        self.now += seconds
+
+    def sleep(self, seconds):
+        self.waited("sleep", seconds)
 
 
 class HungPeer:
@@ -50,7 +75,7 @@ class HungPeer:
         self.sock.close()
 
 
-def _stub_valkey():
+def _stub_valkey(clock):
     mod = types.ModuleType("valkey")
     exc = types.ModuleType("valkey.exceptions")
 
@@ -87,6 +112,7 @@ def _stub_valkey():
             try:
                 sock = socket.create_connection((self.host, self.port), timeout=self.socket_connect_timeout)
             except socket.timeout as e:
+                clock.waited("connect", self.socket_connect_timeout)
                 raise TimeoutError("Timeout connecting to server") from e
             except OSError as e:
                 raise ConnectionError(str(e)) from e
@@ -96,6 +122,7 @@ def _stub_valkey():
                 try:
                     return sock.recv(64)
                 except socket.timeout as e:
+                    clock.waited("read", sock.gettimeout())
                     raise TimeoutError("Timeout reading from socket") from e
 
         def ping(self):
@@ -121,7 +148,8 @@ def _stub_valkey():
 @pytest.fixture
 def valkeydb(monkeypatch):
     """searx/valkeydb.py over the stub valkey and a stub searx."""
-    stub = _stub_valkey()
+    clock = Clock()
+    stub = _stub_valkey(clock)
     monkeypatch.setitem(sys.modules, "valkey", stub)
     monkeypatch.setitem(sys.modules, "valkey.exceptions", stub.exceptions)
     searx = types.ModuleType("searx")
@@ -134,7 +162,10 @@ def valkeydb(monkeypatch):
     spec = importlib.util.spec_from_file_location("valkeydb_under_test", SEARX / "valkeydb.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.stub, mod.searx = stub, searx
+    mod.stub, mod.searx, mod.clock = stub, searx, clock
+    # Its own clock, and every sleep of any module written down, not slept.
+    monkeypatch.setattr(mod, "time", clock)
+    monkeypatch.setattr(time, "sleep", clock.sleep)
     peer = HungPeer()
     mod.peer = peer
     yield mod
@@ -142,10 +173,11 @@ def valkeydb(monkeypatch):
     runtime.reset()
 
 
-def timed(fn, *args, **kwargs):
-    start = time.monotonic()
+def waits_of(valkeydb, fn, *args, **kwargs):
+    """What ``fn`` returns, and every wait it had."""
+    before = len(valkeydb.clock.waits)
     out = fn(*args, **kwargs)
-    return out, time.monotonic() - start
+    return out, valkeydb.clock.waits[before:]
 
 
 # --- the client and its timeouts ----------------------------------------------
@@ -181,20 +213,19 @@ def test_the_vendored_file_builds_its_one_client_with_the_timeouts():
         assert "from_url" not in text and "Valkey(" not in text, path.name
 
 
-def test_a_hung_valkey_at_start_stays_inside_the_startup_probe(valkeydb, monkeypatch):
+def test_a_hung_valkey_at_start_stays_inside_the_startup_probe(valkeydb):
     valkeydb.searx.SETTINGS["valkey.url"] = valkeydb.peer.url
-    monkeypatch.setattr(valkeydb, "_RETRY_DELAY", 0)
-    ok, took = timed(valkeydb.initialize)
+    ok, waits = waits_of(valkeydb, valkeydb.initialize)
     assert ok is False and valkeydb._CLIENT is None
-    # Five tries, each one read that times out after 1 second.
-    assert 5 * 1.0 - SLACK < took < 5 * 1.0 + 2 * SLACK, took
-    # Worst case at the defaults: each try waits a full connect and a full
-    # read, with the retry delay between tries. The startup probe allows 180
-    # seconds.
-    cfg = Config()
-    worst = valkeydb._MAX_RETRIES * (cfg.valkey_connect_timeout + cfg.valkey_timeout) + (
-        valkeydb._MAX_RETRIES - 1
-    ) * valkeydb._RETRY_DELAY
+    # Five tries, each one read that times out after 1 second, with the retry
+    # delay between two tries and no other wait.
+    delay = ("sleep", valkeydb._RETRY_DELAY)
+    assert waits == [READ, delay, READ, delay, READ, delay, READ, delay, READ]
+    made = valkeydb.stub.Valkey.made
+    assert made == [{"socket_connect_timeout": 1.0, "socket_timeout": 1.0}] * 5
+    # Worst case with these tries: each one waits a full connect and a full
+    # read. The startup probe allows 180 seconds.
+    worst = sum(sum(timeouts.values()) for timeouts in made) + 4 * valkeydb._RETRY_DELAY
     assert worst <= 20 < 180
 
 
@@ -204,17 +235,15 @@ def test_a_valkey_that_hangs_costs_one_call_a_bounded_wait_then_none(valkeydb, m
     valkeydb._VALKEY_URL = valkeydb.peer.url
     valkeydb._CLIENT = valkeydb.stub.Valkey.from_url(valkeydb.peer.url, **valkeydb._timeouts())
     # The ping of the old client times out, then the reconnect's ping does.
-    got, took = timed(valkeydb.client)
-    assert got is None and took < 2 * 1.0 + SLACK, took
+    assert waits_of(valkeydb, valkeydb.client) == (None, [READ, READ])
     # Inside the pause no call dials Valkey.
     made = len(valkeydb.stub.Valkey.made)
-    got, took = timed(valkeydb.client)
-    assert got is None and took < 0.05, took
+    valkeydb.clock.now += 0.4
+    assert waits_of(valkeydb, valkeydb.client) == (None, [])
     assert len(valkeydb.stub.Valkey.made) == made
     # After it, the next call tries again, once.
-    time.sleep(0.6)
-    got, took = timed(valkeydb.client)
-    assert got is None and took < 1.0 + SLACK, took
+    valkeydb.clock.now += 0.2
+    assert waits_of(valkeydb, valkeydb.client) == (None, [READ])
     assert len(valkeydb.stub.Valkey.made) == made + 1
 
 
@@ -237,40 +266,36 @@ def hung_client(valkeydb):
 def test_suggest_without_valkey_answers_at_once(valkeydb):
     # /suggest: client() is None, so no rate limit and no Valkey list.
     valkeydb._VALKEY_URL = valkeydb.peer.url
-    valkeydb._PAUSED_UNTIL = time.monotonic() + 60
-    valkey, took = timed(valkeydb.client)
-    assert valkey is None and took < 0.05
+    valkeydb._PAUSED_UNTIL = valkeydb.clock.now + 60
+    valkey, waits = waits_of(valkeydb, valkeydb.client)
+    assert valkey is None and waits == [] and valkeydb.stub.Valkey.made == []
     assert runtime.suggest_allowed(valkey, "203.0.113.7") is False
     assert suggest.Suggester(Config(), pool=FakeDB(), valkey=valkey).suggest("rust", "en") == []
 
 
 def test_the_rate_limit_and_the_asker_count_fail_inside_one_timeout(valkeydb):
     vk = hung_client(valkeydb)
-    allowed, took = timed(clients.RateLimiter(vk, per_minute=60).allow, "203.0.113.7")
-    assert allowed is False and took < 1.0 + SLACK, took
+    limiter = clients.RateLimiter(vk, per_minute=60)
+    assert waits_of(valkeydb, limiter.allow, "203.0.113.7") == (False, [READ])
     counter = clients.ClientCounter(vk)
-    _, took = timed(counter.record, "rust async", "203.0.113.7")
-    assert took < 1.0 + SLACK, took
-    counts, took = timed(counter.counts, ["rust async", "rust book"])
-    assert counts == [0, 0] and took < 1.0 + SLACK, took
+    assert waits_of(valkeydb, counter.record, "rust async", "203.0.113.7") == (None, [READ])
+    assert waits_of(valkeydb, counter.counts, ["rust async", "rust book"]) == ([0, 0], [READ])
 
 
 def test_the_query_vector_cache_fails_open_inside_one_timeout(valkeydb):
     cache = vectors.VectorCache(hung_client(valkeydb), "bge-m3-q8_0", 1024, ttl=900)
-    got, took = timed(cache.get, "rust async")
-    assert got is None and took < 1.0 + SLACK, took
-    _, took = timed(cache.put, "rust async", [0.0] * 1024)
-    assert took < 1.0 + SLACK, took
+    assert waits_of(valkeydb, cache.get, "rust async") == (None, [READ])
+    assert waits_of(valkeydb, cache.put, "rust async", [0.0] * 1024) == (None, [READ])
 
 
 def test_the_autocompleter_merge_returns_the_backend_list_when_valkey_hangs(valkeydb):
     # /autocompleter with a client that hung after its ping: the merged list
     # skips the Valkey list and still has the autocomplete backend's words.
     s = suggest.Suggester(Config(), pool=FakeDB(), valkey=hung_client(valkeydb))
-    items, took = timed(s.suggest, "rust", "en", 0, upstream=lambda text, locale: ["rust lang", "rust book"])
-    assert items == ["rust lang", "rust book"]
-    # The Valkey get, the sources' shared deadline and the Valkey setex.
-    assert took < 1.0 + 1.0 + Config().suggest_upstream_timeout + 0.2 + SLACK, took
+    backend = ["rust lang", "rust book"]
+    # The Valkey get and the Valkey setex. No source asks Valkey in between.
+    got = waits_of(valkeydb, s.suggest, "rust", "en", 0, upstream=lambda text, locale: backend)
+    assert got == (backend, [READ, READ])
 
 
 # --- a Valkey outage never breaks a page (TIN-9053) -----------------------------
@@ -285,7 +310,6 @@ def test_the_autocompleter_merge_returns_the_backend_list_when_valkey_hangs(valk
 import ast  # noqa: E402
 import json  # noqa: E402
 import logging  # noqa: E402
-import threading  # noqa: E402
 
 from fakes import FakeGateway, FakeValkey, ReadOnlyValkey, axis  # noqa: E402
 
@@ -382,8 +406,7 @@ def test_a_valkey_that_fails_after_its_ping_still_gives_a_token(valkeydb, monkey
 def test_a_hung_valkey_costs_the_token_one_timeout(valkeydb, monkeypatch):
     vk = hung_client(valkeydb)
     lt = _link_token(monkeypatch, valkeydb, lambda: vk)
-    token, took = timed(lt.get_token)
-    assert token == "12345678" and took < 1.0 + SLACK, took
+    assert waits_of(valkeydb, lt.get_token) == ("12345678", [READ])
 
 
 def test_the_token_comes_from_valkey_when_it_answers(valkeydb, monkeypatch):
@@ -405,10 +428,9 @@ def test_botdetection_takes_the_shared_client_and_its_pause(valkeydb, monkeypatc
     # page, a full timeout each. It now asks searx.valkeydb, which pauses.
     bvdb.set_valkey_client(hung_client(valkeydb))
     valkeydb._VALKEY_URL = valkeydb.peer.url
-    valkeydb._PAUSED_UNTIL = time.monotonic() + 60
+    valkeydb._PAUSED_UNTIL = valkeydb.clock.now + 60
     made = len(valkeydb.stub.Valkey.made)
-    got, took = timed(bvdb.get_valkey_client)
-    assert got is None and took < 0.05, took
+    assert waits_of(valkeydb, bvdb.get_valkey_client) == (None, [])
     assert len(valkeydb.stub.Valkey.made) == made
     fake = _Answering()
     valkeydb._CLIENT = fake
@@ -443,13 +465,10 @@ def test_render_still_reads_the_link_token():
 
 
 class _Client:
-    def __init__(self, on_ping=None, delay=0.0):
+    def __init__(self, on_ping=None):
         self.on_ping = on_ping
-        self.delay = delay
 
     def ping(self):
-        if self.delay:
-            time.sleep(self.delay)
         if self.on_ping:
             self.on_ping()
         return True
@@ -490,32 +509,40 @@ def test_any_error_while_connecting_counts_as_unavailable(valkeydb, monkeypatch)
 
     monkeypatch.setattr(valkeydb.valkey.Valkey, "from_url", classmethod(broken))
     assert valkeydb.client() is None
-    assert valkeydb._PAUSED_UNTIL > time.monotonic() + 20
+    assert valkeydb._PAUSED_UNTIL == valkeydb.clock.now + 30
     # A failed connect leaves a client another thread published.
     other = _Client()
     valkeydb._CLIENT = other
     assert valkeydb._connect(valkeydb.peer.url) is False and valkeydb._CLIENT is other
     # A ping that raises anything drops the client.
     valkeydb._CLIENT = _Raising(AttributeError("x"))
-    valkeydb._PAUSED_UNTIL = time.monotonic() + 60
+    valkeydb._PAUSED_UNTIL = valkeydb.clock.now + 60
     assert valkeydb.client() is None and valkeydb._CLIENT is None
 
 
 def test_one_thread_dials_and_the_others_do_not_wait(valkeydb, monkeypatch):
     valkeydb._VALKEY_URL = valkeydb.peer.url
-    dialled = []
+    dialled, answered = [], []
+    pinging, answer = threading.Event(), threading.Event()
+
+    def hold():
+        pinging.set()
+        answered.append(answer.wait(STUCK))
 
     def slow(cls, url, **kw):
         dialled.append(url)
-        return _Client(delay=0.5)
+        return _Client(on_ping=hold)
 
     monkeypatch.setattr(valkeydb.valkey.Valkey, "from_url", classmethod(slow))
     first = threading.Thread(target=valkeydb.client)
     first.start()
-    time.sleep(0.1)
-    got, took = timed(valkeydb.client)
+    assert pinging.wait(STUCK)
+    # The first thread's ping has no answer until this one is back.
+    got = valkeydb.client()
+    before = list(answered)
+    answer.set()
     first.join()
-    assert got is None and took < 0.05, took
+    assert got is None and before == [] and answered == [True]
     assert len(dialled) == 1 and valkeydb._CLIENT is not None
 
 
@@ -536,8 +563,8 @@ def test_the_vector_cache_drops_a_dead_client(valkeydb):
     # client() is None during the outage and its retry pause.
     rc.use_valkey(None)
     assert rc.vectors is None
-    found, took = timed(rc.lookup, cache.SearchParams("rust async", "general", "en", 1, 0))
-    assert found.embedding is not None and took < 0.5, took
+    found, waits = waits_of(valkeydb, rc.lookup, cache.SearchParams("rust async", "general", "en", 1, 0))
+    assert found.embedding is not None and waits == []
     assert len(gw.requests) == 1
 
 
@@ -550,17 +577,17 @@ def test_an_outage_costs_a_search_nothing_after_the_first_failure(valkeydb, monk
     valkeydb._CLIENT = hung_client(valkeydb)
     rc.use_valkey(valkeydb._CLIENT)
     # First search: the ping and one reconnect time out.
-    vk, took = timed(valkeydb.client)
-    assert vk is None and took < 2 * 1.0 + SLACK, took
+    vk, waits = waits_of(valkeydb, valkeydb.client)
+    assert vk is None and waits == [READ, READ]
     rc.use_valkey(vk)
-    _, took = timed(rc.lookup, cache.SearchParams("rust async", "general", "en", 1, 0))
-    assert took < 0.5, took
+    _, waits = waits_of(valkeydb, rc.lookup, cache.SearchParams("rust async", "general", "en", 1, 0))
+    assert waits == []
     # Every later search in the pause: no dial, no vector get or setex.
     for q in ("rust book", "rust async"):
-        vk, took_client = timed(valkeydb.client)
-        rc.use_valkey(vk)
-        _, took = timed(rc.lookup, cache.SearchParams(q, "general", "en", 2, 0))
-        assert vk is None and took_client < 0.05 and took < 0.5, (took_client, took)
+        assert waits_of(valkeydb, valkeydb.client) == (None, [])
+        rc.use_valkey(None)
+        _, waits = waits_of(valkeydb, rc.lookup, cache.SearchParams(q, "general", "en", 2, 0))
+        assert waits == []
 
 
 def test_the_vector_cache_comes_back_with_valkey():
