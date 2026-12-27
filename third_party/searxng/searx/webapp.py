@@ -596,8 +596,10 @@ def add_default_headers(response: flask.Response):
         if header in response.headers:
             continue
         # xoxd-search overlay (TIN-8889): search engines may list this one page
-        # (xoxd_search/tool_page.py). Every other path keeps the noindex header.
-        if header.lower() == 'x-robots-tag' and sxng_request.path == xoxd_tool_page.PATH:
+        # (xoxd_search/tool_page.py). Every other path, and an error reply on this
+        # one, keeps the noindex header.
+        listed = sxng_request.path == xoxd_tool_page.PATH and response.status_code == 200
+        if header.lower() == 'x-robots-tag' and listed:
             continue
         response.headers[header] = value
     return response

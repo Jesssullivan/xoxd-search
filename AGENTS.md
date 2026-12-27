@@ -753,9 +753,12 @@ stylesheet in `xoxd_search/tool_page/`.
 - Search engines may list it (Jess, same comment, "Let engines list it").
   `add_default_headers` in `searx/webapp.py` leaves the default
   `X-Robots-Tag: noindex, nofollow` off this path alone, and the page has no
-  robots meta. Every other route keeps the header. `/robots.txt` disallows
-  `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=` query,
-  so engines may read the page. The repository serves no sitemap of its own.
+  robots meta. Every other route keeps the header, and so does an error reply
+  on this path. The page names `https://search.xoxd.ai/gftb-search` as its
+  canonical address, so a query string makes no second page. `/robots.txt`
+  disallows `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=`
+  query, so engines may read the page. The repository serves no sitemap of its
+  own.
 - It says what it searches: the club's public pages that its sitemap lists,
   read about once a day. It says it does not search the members site and
   lists no tool, and links the members Tools page (Jess, TIN-8889

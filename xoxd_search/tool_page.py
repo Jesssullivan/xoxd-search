@@ -27,7 +27,7 @@ import html
 import string
 from pathlib import Path
 
-from . import brand
+from . import brand, widget
 
 # The public path of the page, Jess's final one (TIN-8889, comment b88082de).
 # The stylesheet's path follows it, and the routes in searx/webapp.py read both
@@ -91,6 +91,8 @@ def page() -> tuple[bytes, str, dict[str, str]]:
     parts["label"] = html.escape(LABEL)
     parts["name"] = html.escape(brand.DISPLAY_NAME)
     parts["credit"] = html.escape(brand.CREDIT)
+    # One address for engines: /gftb-search?x=1 is the same page.
+    parts["canonical"] = widget.SITE + PATH
     parts["style_path"] = STYLE_PATH
     parts["script_path"] = SCRIPT_PATH
     text = string.Template((FILES_DIR / PAGE_FILE).read_text(encoding="utf-8")).substitute(parts)
