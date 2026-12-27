@@ -18,13 +18,14 @@ import json
 import logging
 import re
 import sys
+import threading
 import types
 from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
 
-from xoxd_search import config, gftb, widget
+from xoxd_search import config, gftb, runtime, widget
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -196,6 +197,26 @@ def test_an_empty_query_is_400_and_still_readable_by_the_club(index, q):
     status, body, headers = widget.search_reply(q, CLUB, CLUB, index)
     assert status == 400 and json.loads(body) == {"error": "no query"}
     assert headers["Access-Control-Allow-Origin"] == CLUB
+
+
+def test_the_bytes_of_a_200_a_400_and_a_429():
+    # Another site's code reads these bodies. Letters go out as UTF-8, not as
+    # escapes, with a space after each comma and colon.
+    saw = gftb.Page(O + "/tools/saw/", "Scie \u00e0 m\u00e9taux", "", 'A <b> "saw" & \u00bd inch blade')
+    idx = gftb.Index(gftb.with_words([saw]), 0.0)
+    status, body, _ = widget.search_reply(" m\u00e9taux  scie ", CLUB, CLUB, idx)
+    assert (status, body) == (
+        200,
+        b'{"query": "m\xc3\xa9taux scie", "ready": true, "results": ['
+        b'{"url": "https://greatfallstoolbus.org/tools/saw/", "title": "Scie \xc3\xa0 m\xc3\xa9taux", '
+        b'"content": "A <b> \\"saw\\" & \xc2\xbd inch blade"}]}',
+    )
+    none = widget.search_reply("anvil", CLUB, CLUB, idx)[:2]
+    assert none == (200, b'{"query": "anvil", "ready": true, "results": []}')
+    early = widget.search_reply("anvil", CLUB, CLUB, None)[:2]
+    assert early == (200, b'{"query": "anvil", "ready": false, "results": []}')
+    assert widget.search_reply("", CLUB, CLUB, idx)[:2] == (400, b'{"error": "no query"}')
+    assert widget.refused_reply(CLUB, CLUB)[:2] == (429, b'{"error": "too many requests"}')
 
 
 def test_before_the_first_crawl_the_reply_says_not_ready():
@@ -648,6 +669,16 @@ def edge(monkeypatch, tmp_path, index):
 
     module("flask", Flask=object, Request=object, make_response=lambda reply: reply)
     module("werkzeug", Response=object)
+    # The classes of valkey-py 6.1.1 that a count can raise, with their bases.
+    error = type("ValkeyError", (Exception,), {})
+    names = ("ConnectionError", "TimeoutError", "ResponseError")
+    raised = {name: type(name, (error,), {}) for name in names}
+    # The LOADING reply.
+    raised["BusyLoadingError"] = type("BusyLoadingError", (raised["ConnectionError"],), {})
+    module("valkey", exceptions=types.SimpleNamespace(**raised))
+    # ip_limit reads the length of its pause from the process's settings.
+    monkeypatch.delenv("XOXD_VALKEY_RETRY_PAUSE", raising=False)
+    runtime.reset()
     module("werkzeug.http", parse_list_header=lambda text: [part.strip() for part in text.split(",")])
     valkeydb = module("searx.valkeydb")
     compat = module("searx.compat", LIMITER_CFG_DEPRECATED={}, limiter_fix_cfg=lambda cfg, path: None)
@@ -672,6 +703,7 @@ def edge(monkeypatch, tmp_path, index):
     # The deploy sets server.limiter to false: no before_request hook is there.
     assert not limiter.is_installed()
     yield _Edge(limiter, package.ip_limit, package.trusted_proxies.ProxyFix, windows, index)
+    runtime.reset()
     for name in [n for n in sys.modules if n == "searx" or n.startswith("searx.")]:
         del sys.modules[name]
 
@@ -775,29 +807,42 @@ def test_the_search_rules_do_not_change(edge):
     }
 
 
+def _said(caplog):
+    return [r.getMessage() for r in caplog.records if "widget" in r.getMessage()]
+
+
+def _counted(edge, monkeypatch):
+    """The names widget_allowed and /search ask Valkey to count, with
+    ip_limit's clock on the test's."""
+    asked = []
+    real = edge.ip_limit.incr_sliding_window
+    monkeypatch.setattr(edge.ip_limit, "incr_sliding_window", lambda *a: asked.append(a[1]) or real(*a))
+    monkeypatch.setattr(edge.ip_limit, "time", types.SimpleNamespace(monotonic=lambda: edge.windows.now))
+    return asked
+
+
 def test_without_valkey_or_with_a_failing_one_the_widget_answers(edge, monkeypatch, caplog):
     edge.windows.broken = ConnectionError("valkey down at 10.0.0.1")
     with caplog.at_level(logging.DEBUG):
         assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
-    said = [r.getMessage() for r in caplog.records if "rate limit" in r.getMessage()]
-    assert said == ["widget rate limit off, requests are allowed: ConnectionError"]
+    assert _said(caplog) == ["widget rate limit off for 5 seconds, requests are allowed: ConnectionError"]
     edge.windows.broken = None
     monkeypatch.setattr(edge.ip_limit.valkeydb, "get_valkey_client", lambda: None)
     assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
     assert edge.windows.hits == {}
 
 
-def test_a_count_that_fails_is_not_asked_again_during_the_retry_pause(edge, monkeypatch):
+@pytest.mark.parametrize("setting, pause", [(None, 5), ("12", 12)])
+def test_a_count_that_hangs_is_not_asked_again_during_the_retry_pause(edge, monkeypatch, caplog, setting, pause):
     # The ping answers and the count times out: one request in each pause waits.
-    asked = []
-    real = edge.ip_limit.incr_sliding_window
-    monkeypatch.setattr(edge.ip_limit, "incr_sliding_window", lambda *a: asked.append(a[1]) or real(*a))
-    monkeypatch.setattr(edge.ip_limit, "time", types.SimpleNamespace(monotonic=lambda: edge.windows.now))
-    pause = config.Config.from_env({}).valkey_retry_pause
-    assert pause == 5.0
+    asked = _counted(edge, monkeypatch)
+    if setting:
+        monkeypatch.setenv("XOXD_VALKEY_RETRY_PAUSE", setting)
+        runtime.reset()
     edge.windows.broken = TimeoutError("timed out")
     assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
     assert len(asked) == 1
+    assert _said(caplog) == [f"widget rate limit off for {pause} seconds, requests are allowed: TimeoutError"]
     # The pause is the widget's own: /search asks for its count as before.
     edge.windows.broken = None
     assert [edge.before_request("/search", ONE) for _ in range(16)] == [None] * 15 + [429]
@@ -807,6 +852,72 @@ def test_a_count_that_fails_is_not_asked_again_during_the_retry_pause(edge, monk
     assert edge.widget(ONE)["status"] == 200 and asked == []
     edge.windows.now += 0.1
     assert [edge.widget(ONE)["status"] for _ in range(41)] == [200] * 40 + [429]
+
+
+def test_only_a_timeout_or_a_lost_connection_starts_the_pause(edge, monkeypatch, caplog):
+    asked = _counted(edge, monkeypatch)
+    valkey = sys.modules["valkey"].exceptions
+    silent = (valkey.TimeoutError, valkey.ConnectionError, valkey.BusyLoadingError, TimeoutError, ConnectionResetError)
+    for error in silent:
+        asked.clear()
+        edge.windows.broken = error("no answer")
+        assert {edge.widget(ONE)["status"] for _ in range(5)} == {200}
+        assert len(asked) == 1, error
+        edge.windows.now += 5
+    # Any other error reply: allowed, and asked again each time.
+    asked.clear()
+    caplog.clear()
+    edge.windows.broken = valkey.ResponseError(f"WRONGTYPE for {ONE}")
+    assert {edge.widget(ONE)["status"] for _ in range(5)} == {200}
+    assert len(asked) == 5
+    assert _said(caplog) == ["widget count failed, the request is allowed: ResponseError"]
+    # The first count that works holds the limit again, with no pause between.
+    edge.windows.broken = None
+    assert [edge.widget(ONE)["status"] for _ in range(41)] == [200] * 40 + [429]
+
+
+def test_each_pause_logs_one_line_with_no_address_and_no_query(edge, monkeypatch, caplog):
+    _counted(edge, monkeypatch)
+    edge.windows.broken = TimeoutError(f"timed out on ladder for {ONE}")
+    line = "widget rate limit off for 5 seconds, requests are allowed: TimeoutError"
+    for pauses in (1, 2, 3):
+        for _ in range(10):
+            edge.widget(ONE)
+        assert _said(caplog) == [line] * pauses
+        edge.windows.now += 5
+    assert ONE not in caplog.text and "ladder" not in caplog.text
+
+
+def test_a_retry_pause_of_0_asks_each_time_and_logs_one_line_for_each_class(edge, monkeypatch, caplog):
+    asked = _counted(edge, monkeypatch)
+    monkeypatch.setenv("XOXD_VALKEY_RETRY_PAUSE", "0")
+    runtime.reset()
+    for error in (TimeoutError, ConnectionError, TimeoutError):
+        edge.windows.broken = error("no answer")
+        assert {edge.widget(ONE)["status"] for _ in range(5)} == {200}
+    assert len(asked) == 15
+    line = "widget count failed, the request is allowed: "
+    assert _said(caplog) == [line + "TimeoutError", line + "ConnectionError"]
+
+
+def test_requests_that_wait_together_start_one_pause(edge, monkeypatch, caplog):
+    # Four requests are inside the count when it times out for each of them.
+    _counted(edge, monkeypatch)
+    together = threading.Barrier(4)
+
+    def hang(*args):
+        together.wait(20)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(edge.ip_limit, "incr_sliding_window", hang)
+    network = edge.limiter.get_network(edge.limiter.ip_address(ONE), edge.limiter.get_cfg())
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(edge.ip_limit.widget_allowed(network))) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert got == [True] * 4 and len(_said(caplog)) == 1
 
 
 def test_agents_md_states_the_limit(edge):
