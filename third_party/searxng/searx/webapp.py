@@ -123,6 +123,7 @@ from xoxd_search import site_meta as xoxd_site_meta
 from xoxd_search import pilot as xoxd_pilot
 from xoxd_search import gftb as xoxd_gftb
 from xoxd_search import widget as xoxd_widget
+from xoxd_search import tool_page as xoxd_tool_page
 from searx import favicons
 
 from searx.valkeydb import initialize as valkey_initialize
@@ -593,6 +594,10 @@ def add_default_headers(response: flask.Response):
     # set default http headers
     for header, value in settings['server']['default_http_headers'].items():
         if header in response.headers:
+            continue
+        # xoxd-search overlay (TIN-8889): search engines may list this one page
+        # (xoxd_search/tool_page.py). Every other path keeps the noindex header.
+        if header.lower() == 'x-robots-tag' and sxng_request.path == xoxd_tool_page.PATH:
             continue
         response.headers[header] = value
     return response
@@ -1085,6 +1090,22 @@ def xoxd_widget_search():
     else:
         status, body, headers = xoxd_widget.refused_reply(origin, allowed)
     return Response(response=body, status=status, mimetype='application/json', headers=headers)
+
+
+@app.route(xoxd_tool_page.PATH, methods=['GET'])
+def xoxd_gftb_search_page():
+    """The public site search page for the Great Falls Tool Bus
+    (xoxd_search/tool_page.py, TIN-8889). Its own stylesheet and the element's
+    script only, under a Content-Security-Policy that allows no inline code."""
+    body, mimetype, headers = xoxd_tool_page.page()
+    return Response(response=body, status=200, mimetype=mimetype, headers=headers)
+
+
+@app.route(xoxd_tool_page.STYLE_PATH, methods=['GET'])
+def xoxd_gftb_search_style():
+    """The stylesheet of the site search page."""
+    body, mimetype, headers = xoxd_tool_page.style()
+    return Response(response=body, status=200, mimetype=mimetype, headers=headers)
 
 
 @app.route('/autocompleter', methods=['GET'])
