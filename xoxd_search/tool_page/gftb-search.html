@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${title} · ${name}</title>
+<meta name="description" content="${description}">
+<link rel="stylesheet" href="${style_path}">
+</head>
+<body>
+<header>
+<a class="name" href="/">${name}</a>
+<span class="credit">${credit}</span>
+</header>
+<main>
+<h1>${title}</h1>
+<p>${scope}</p>
+<p>${tools}</p>
+<xoxd-gftb-search limit="10"><form action="/search" method="post" role="search" aria-label="${label}"><label for="xoxd-gftb-q">${label}</label><input id="xoxd-gftb-q" name="q" type="search" required maxlength="200" autocomplete="off"><input type="hidden" name="engines" value="gftb"><button type="submit">Search</button></form></xoxd-gftb-search>
+</main>
+<footer>
+<a href="https://xoxd.ai">xoxd.ai</a>
+<a href="https://greatfallstoolbus.org">Great Falls Tool Bus</a>
+<a href="/about">About</a>
+</footer>
+<script src="${script_path}" defer></script>
+</body>
+</html>

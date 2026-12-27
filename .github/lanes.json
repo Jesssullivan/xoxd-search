@@ -26,6 +26,7 @@
         "//tests:suggest_test",
         "//tests:theme_test",
         "//tests:timing_test",
+        "//tests:tool_page_test",
         "//tests:ux_test",
         "//tests:valkey_test",
         "//tests:vendor_test",

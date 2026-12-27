@@ -732,6 +732,40 @@ answers are never stored. Plugins answer again on every hit, and `self_info`
 answers with the visitor's address. A query whose first word names an
 answerer (`random`, `avg` and the rest) reads no row.
 
+### Site search page
+
+`/gftb-search` is a public page on search.xoxd.ai for the club site search
+(TIN-8889). The code is `xoxd_search/tool_page.py`, with the page and its
+stylesheet in `xoxd_search/tool_page/`.
+
+- The path and the visible label "Search the Tool Bus site" are final (Jess,
+  TIN-8889, comment `b88082de`). The other words stay as built until she
+  writes others ("Both, I give wording later", comment `835a507b`). Each has
+  one home in `tool_page.py`: `PATH`, `LABEL` and `WORDS`. A new path also
+  goes into this section, and the test fails until it does.
+- Search engines may list it (Jess, same comment, "Let engines list it").
+  `add_default_headers` in `searx/webapp.py` leaves the default
+  `X-Robots-Tag: noindex, nofollow` off this path alone, and the page has no
+  robots meta. Every other route keeps the header. `/robots.txt` disallows
+  `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=` query,
+  so engines may read the page. The repository serves no sitemap of its own.
+- It says what it searches: the club's public pages that its sitemap lists,
+  read about once a day. It says it does not search the members site and
+  lists no tool, and links the members Tools page (Jess, TIN-8889
+  `7e1a79cd`, "Members pages"). It makes no claim about what the service
+  keeps.
+- It holds the `<xoxd-gftb-search>` element around a plain form. With
+  scripts off, or before `/widget/gftb-search.js` is served, the form posts
+  `q` and `engines=gftb` to `/search`.
+- It loads `/gftb-search.css` and `/widget/gftb-search.js` only, under a
+  Content-Security-Policy with `default-src 'none'`, `'self'` for scripts,
+  styles, connections, images and forms, and no inline code. The page caches
+  for five minutes and the stylesheet for an hour. Neither sets a cookie.
+- The mode follows the device. Both modes meet WCAG AA contrast, and the
+  stylesheet sets the element's colours to match.
+- `//tests:tool_page_test` holds the routes, the headers, the form, the words,
+  the contrast and which routes engines may list.
+
 ## Cache log lines
 
 SearXNG sets the root logger to WARNING when `debug` is off

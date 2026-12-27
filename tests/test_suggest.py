@@ -472,7 +472,9 @@ def test_small_embedder_down_leaves_prefix_matches_and_no_error():
 
 
 class SlowGateway(FakeGateway):
-    """A gateway that answers, but only after ``seconds``, past any deadline."""
+    """A gateway that answers, but only after ``seconds``. Past the call's
+    deadline it raises, as the real transport does, so its late vector never
+    reaches a caller that waits on the same text."""
 
     def __init__(self, table, seconds):
         super().__init__(table)
@@ -480,6 +482,8 @@ class SlowGateway(FakeGateway):
 
     def __call__(self, url, body, headers, timeout):
         time.sleep(self.seconds)
+        if self.seconds > timeout:
+            raise TimeoutError("embed deadline passed")
         return super().__call__(url, body, headers, timeout)
 
 
