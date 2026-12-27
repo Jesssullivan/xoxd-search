@@ -686,6 +686,9 @@ needs these two lines where the box goes:
 - Every state has words in a polite live region: too short, searching, still
   searching, index loading, no match, the count, not available, stopped.
   Escape clears. The arrow keys move from the box into the links and back.
+  While a link has focus no search runs, so the list and the status stay as
+  they are and focus is never on a removed link. A text typed just before is
+  searched for 250 milliseconds after focus leaves the list.
 - The cut at 200 drops half an emoji rather than fail. An element moved in
   the page during a search stops its request and searches again.
 - Its styles are a constructed stylesheet in the shadow root, or a `<style>`
@@ -702,8 +705,8 @@ needs these two lines where the box goes:
   may be cached for five minutes.
 - `//tests:widget_element_test` holds the files, the routes, the headers, the
   lines and the contrast. The states run on a fake fetch and a fake clock in
-  `tests/widget_element.test.cjs`: `node --test tests/`. No GF row runs it
-  yet.
+  `tests/widget_element.test.cjs`: `node --test tests/`. No GF row runs it:
+  `MODULE.bazel` has no node toolchain.
 
 ### Instant answers and the cache
 
