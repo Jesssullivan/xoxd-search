@@ -209,16 +209,18 @@
         cancel();
         env.render({ state: "idle" });
       },
-      // The element left the page: stop, and remember a search not answered.
+      // The element left the page, or a result has focus: stop, and remember a
+      // search not answered. A second call keeps what the first remembered.
       suspend: function () {
-        var open = timer !== null || ctrl !== null;
+        var open = timer !== null || ctrl !== null || cut !== "";
         cancel();
         if (open) cut = text;
       },
       // The element is back, as after a move in the page: search again for
       // what the move cut short, so the status never stays at "Searching…".
-      resume: function () {
-        if (cut) start(cut, true);
+      // With pause, wait as after a keystroke.
+      resume: function (pause) {
+        if (cut) start(cut, !pause);
       },
     };
   }
@@ -410,6 +412,17 @@
             event.preventDefault();
             input.focus();
           }
+        });
+
+        // A new answer replaces the links, so while one has focus no search runs
+        // and the list and the status stay as they are. The text typed last is
+        // searched for after the usual pause once focus leaves the list. When
+        // the window alone loses focus, the link stays the active element.
+        list.addEventListener("focusin", function () {
+          search.suspend();
+        });
+        list.addEventListener("focusout", function (event) {
+          if (!list.contains(event.relatedTarget) && !list.contains(shadow.activeElement)) search.resume(true);
         });
 
         render({ state: "idle" });

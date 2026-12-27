@@ -114,7 +114,7 @@ def test_the_stylesheet_is_served_and_cached_an_hour():
 # Jess, TIN-8889 b88082de: "Let engines list it", for this page alone.
 
 
-def _with_defaults(path, headers=None):
+def _with_defaults(path, headers=None, status=200):
     """The headers of a reply on ``path`` after webapp.add_default_headers, with
     the image's own settings."""
     names = {
@@ -123,7 +123,7 @@ def _with_defaults(path, headers=None):
         "sxng_request": types.SimpleNamespace(path=path),
         "xoxd_tool_page": tool_page,
     }
-    response = types.SimpleNamespace(headers=dict(headers or {}))
+    response = types.SimpleNamespace(headers=dict(headers or {}), status_code=status)
     return _route("add_default_headers", names)(response).headers
 
 
@@ -145,6 +145,14 @@ def test_every_other_route_keeps_the_noindex_header():
     others += [tool_page.PATH + "/", tool_page.PATH + "x", "/x" + tool_page.PATH]
     for path in others:
         assert _with_defaults(path) == defaults, path
+    # So does an error reply on the page's own path.
+    for status in (405, 500):
+        assert _with_defaults(tool_page.PATH, status=status) == defaults, status
+
+
+def test_the_page_names_its_one_address_for_engines():
+    links = [a for t, a in _parse().tags if t == "link" and a["rel"] == "canonical"]
+    assert links == [{"rel": "canonical", "href": "https://search.xoxd.ai/gftb-search"}]
 
 
 def test_robots_txt_lets_engines_read_the_page():
@@ -165,7 +173,8 @@ def test_the_page_has_no_inline_code_and_loads_only_this_host():
     p = _parse()
     assert p.inline == []
     assert not any(k.startswith("on") or k == "style" for _, a in p.tags for k in a)
-    loads = [(t, a.get("src") or a.get("href")) for t, a in p.tags if t in ("script", "link", "img", "iframe")]
+    tags = [(t, a) for t, a in p.tags if t in ("script", "link", "img", "iframe") and a.get("rel") != "canonical"]
+    loads = [(t, a.get("src") or a.get("href")) for t, a in tags]
     assert loads == [("link", tool_page.STYLE_PATH), ("script", tool_page.SCRIPT_PATH)]
     assert ("script", {"src": "/widget/gftb-search.js", "defer": ""}) in p.tags
 

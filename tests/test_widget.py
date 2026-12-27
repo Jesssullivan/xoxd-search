@@ -787,6 +787,28 @@ def test_without_valkey_or_with_a_failing_one_the_widget_answers(edge, monkeypat
     assert edge.windows.hits == {}
 
 
+def test_a_count_that_fails_is_not_asked_again_during_the_retry_pause(edge, monkeypatch):
+    # The ping answers and the count times out: one request in each pause waits.
+    asked = []
+    real = edge.ip_limit.incr_sliding_window
+    monkeypatch.setattr(edge.ip_limit, "incr_sliding_window", lambda *a: asked.append(a[1]) or real(*a))
+    monkeypatch.setattr(edge.ip_limit, "time", types.SimpleNamespace(monotonic=lambda: edge.windows.now))
+    pause = config.Config.from_env({}).valkey_retry_pause
+    assert pause == 5.0
+    edge.windows.broken = TimeoutError("timed out")
+    assert {edge.widget(ONE)["status"] for _ in range(60)} == {200}
+    assert len(asked) == 1
+    # The pause is the widget's own: /search asks for its count as before.
+    edge.windows.broken = None
+    assert [edge.before_request("/search", ONE) for _ in range(16)] == [None] * 15 + [429]
+    # The widget's count is back once the pause ends, with the same limit.
+    edge.windows.now += pause - 0.1
+    asked.clear()
+    assert edge.widget(ONE)["status"] == 200 and asked == []
+    edge.windows.now += 0.1
+    assert [edge.widget(ONE)["status"] for _ in range(41)] == [200] * 40 + [429]
+
+
 def test_agents_md_states_the_limit(edge):
     limit, section = edge.ip_limit, " ".join(AGENTS[AGENTS.index("### Site search widget") :].split())
     assert f"{limit.WIDGET_BURST_MAX} requests in {limit.WIDGET_BURST_WINDOW} seconds" in section

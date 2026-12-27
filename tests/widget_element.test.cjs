@@ -150,6 +150,36 @@ test("a newer search cancels the older request and its late reply is dropped", a
   assert.equal(s.views.length, before);
 });
 
+test("an old reply still being read when a newer search has answered is dropped", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  // The headers are here and the body is not, so the abort comes too late.
+  let body;
+  s.f.calls[0].resolve({ ok: true, status: 200, json: () => new Promise((r) => (body = r)) });
+  await settle();
+  s.search.submit("ladder");
+  s.f.calls[1].resolve(reply({ query: "ladder", ready: true, results: page(1) }));
+  await settle();
+  const before = plain(s.views);
+  body({ query: "drill", ready: true, results: page(4) });
+  await settle();
+  assert.deepEqual(plain(s.views), before);
+  assert.equal(s.last().query, "ladder");
+});
+
+test("a request that a newer search aborts shows no failure and leaves the newer one alone", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  s.search.submit("ladder");
+  await settle();
+  assert.deepEqual(plain(s.views), [
+    { state: "loading", query: "drill" },
+    { state: "loading", query: "ladder" },
+  ]);
+  // The newer search keeps its own two timers.
+  assert.equal(s.c.pending(), 2);
+});
+
 test("a keystroke during a request cancels it too", () => {
   const s = setup();
   s.search.submit("drill");
@@ -370,6 +400,176 @@ test("a move with nothing in flight asks nothing and keeps the list", async () =
   s.search.clear();
   s.search.resume();
   assert.equal(s.f.calls.length, 2);
+});
+
+test("a held search outlives a move in the page and waits for the pause", () => {
+  const s = setup();
+  s.search.input("ladder");
+  s.search.suspend();
+  s.search.suspend();
+  s.search.resume(true);
+  assert.equal(s.f.calls.length, 0);
+  s.c.tick(core.DEBOUNCE_MS);
+  assert.equal(s.f.calls.length, 1);
+  assert.equal(s.f.calls[0].url, ORIGIN + "/widget/gftb/search?q=ladder");
+});
+
+// The element itself, on as much of a DOM as it touches. Focus moves as in a
+// browser: focusout with no active element, then focusin. Removing the active
+// element clears it and fires nothing.
+function mount() {
+  const dom = { active: null, status: [] };
+  class Node {
+    constructor(tag) {
+      Object.assign(this, { tag, kids: [], parent: null, attrs: {}, on: {}, text: "", value: "" });
+    }
+    get textContent() {
+      return this.text;
+    }
+    set textContent(text) {
+      if (dom.active !== this && this.contains(dom.active)) dom.active = null;
+      for (const kid of this.kids) kid.parent = null;
+      this.kids = [];
+      this.text = text;
+      if (this.id === "status") dom.status.push(text);
+    }
+    appendChild(kid) {
+      kid.parent = this;
+      this.kids.push(kid);
+    }
+    attachShadow() {
+      this.shadow = new Node("#shadow");
+      Object.defineProperty(this.shadow, "activeElement", { get: () => dom.active });
+      return this.shadow;
+    }
+    contains(node) {
+      for (let n = node; n; n = n.parent) if (n === this) return true;
+      return false;
+    }
+    all(tag) {
+      return this.kids.flatMap((kid) => (kid.tag === tag ? [kid] : []).concat(kid.all(tag)));
+    }
+    querySelectorAll(tag) {
+      return this.all(tag);
+    }
+    querySelector(selector) {
+      return this.all(selector.split("[")[0])[0] || null;
+    }
+    setAttribute(name, value) {
+      this.attrs[name] = value;
+    }
+    getAttribute(name) {
+      return name in this.attrs ? this.attrs[name] : null;
+    }
+    addEventListener(type, fn) {
+      (this.on[type] = this.on[type] || []).push(fn);
+    }
+    fire(type, more) {
+      const event = { type, preventDefault() {}, ...more };
+      for (let n = this; n; n = n.parent) for (const fn of n.on[type] || []) fn(event);
+    }
+    focus() {
+      const old = dom.active;
+      dom.active = null;
+      if (old) old.fire("focusout", { relatedTarget: this });
+      dom.active = this;
+      this.fire("focusin", { relatedTarget: old });
+    }
+  }
+  const c = clock();
+  const f = fakeFetch();
+  let Element;
+  const window = {
+    HTMLElement: Node,
+    AbortController,
+    fetch: f.fetch,
+    setTimeout: c.setTimeout,
+    clearTimeout: c.clearTimeout,
+    customElements: { get: () => undefined, define: (tag, cls) => (Element = cls) },
+    document: { baseURI: ORIGIN + "/", createElement: (tag) => new Node(tag) },
+  };
+  vm.runInNewContext(fs.readFileSync(FILE, "utf8"), { window, URL });
+  const element = new Element(core.TAG);
+  const form = new Node("form");
+  form.action = ORIGIN + "/search";
+  form.appendChild(new Node("input"));
+  element.appendChild(form);
+  element.connectedCallback();
+  const input = element.shadow.querySelector("input");
+  const list = element.shadow.querySelector("ul");
+  return {
+    c,
+    f,
+    dom,
+    element,
+    input,
+    list,
+    links: () => list.querySelectorAll("a"),
+    type(text) {
+      input.value = text;
+      input.fire("input");
+    },
+    key: (key) => dom.active.fire("keydown", { key }),
+    async answer(n, count) {
+      f.calls[n].resolve(reply({ query: "", ready: true, results: page(count) }));
+      await settle();
+    },
+  };
+}
+
+test("a result that has focus is never removed: the typed search waits until focus leaves the list", async () => {
+  const e = mount();
+  e.input.focus();
+  e.type("drill");
+  e.c.tick(core.DEBOUNCE_MS);
+  await e.answer(0, 3);
+  assert.equal(e.links().length, 3);
+  // The next letter, then the down arrow inside the typing pause.
+  e.type("drill p");
+  e.c.tick(core.DEBOUNCE_MS - 1);
+  e.key("ArrowDown");
+  const [first, second] = e.links();
+  assert.equal(e.dom.active, first);
+  e.dom.status.length = 0;
+  e.c.tick(60000);
+  await settle();
+  assert.equal(e.dom.active, first);
+  assert.equal(e.links()[0], first);
+  e.key("ArrowDown");
+  assert.equal(e.dom.active, second);
+  // Another window takes the focus: the link stays the active element.
+  second.fire("focusout", { relatedTarget: null });
+  e.c.tick(60000);
+  await settle();
+  assert.equal(e.dom.active, second);
+  assert.equal(e.f.calls.length, 1);
+  assert.deepEqual(e.dom.status, []);
+  // Back in the box the typed text is searched for, after the pause, and each
+  // status is said once.
+  e.key("Escape");
+  assert.equal(e.dom.active, e.input);
+  assert.deepEqual(e.dom.status, []);
+  e.c.tick(core.DEBOUNCE_MS);
+  assert.equal(e.f.calls.length, 2);
+  assert.equal(e.f.calls[1].url, ORIGIN + "/widget/gftb/search?q=drill%20p");
+  await e.answer(1, 2);
+  assert.equal(e.links().length, 2);
+  assert.equal(e.dom.active, e.input);
+  assert.deepEqual(e.dom.status, ["Searching…", "2 pages found."]);
+});
+
+test("a visit to the results with nothing typed since asks nothing", async () => {
+  const e = mount();
+  e.input.focus();
+  e.type("drill");
+  e.c.tick(core.DEBOUNCE_MS);
+  await e.answer(0, 2);
+  e.key("ArrowDown");
+  e.key("ArrowUp");
+  e.c.tick(60000);
+  assert.equal(e.dom.active, e.input);
+  assert.equal(e.f.calls.length, 1);
+  assert.equal(e.links().length, 2);
 });
 
 test("every state has words, and loading states are not empty", () => {

@@ -24,6 +24,7 @@ Add to limiter.toml to override defaults:
 
 """
 
+import time
 from ipaddress import (
     IPv4Network,
     IPv6Network,
@@ -33,6 +34,7 @@ import flask
 import werkzeug
 
 from searx.valkeylib import incr_sliding_window, drop_counter
+from xoxd_search import runtime as xoxd_runtime
 
 from . import link_token
 from . import config
@@ -66,6 +68,8 @@ WIDGET_BURST_WINDOW = 10
 WIDGET_BURST_MAX = 40
 WIDGET_LONG_WINDOW = 600
 WIDGET_LONG_MAX = 600
+# time.monotonic() before which widget_allowed asks Valkey nothing.
+_WIDGET_PAUSED_UNTIL = 0.0
 
 
 def _get_limit(cfg: config.Config, key: str, default: int) -> int:
@@ -158,7 +162,15 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
     say whether its client network is under both limits. A refused request
     counts too, so a flood stays refused until it slows. The /search counters
     are not touched. Without Valkey, or when Valkey fails, it allows, as
-    :py:func:`filter_request` does without Valkey."""
+    :py:func:`filter_request` does without Valkey.
+
+    A Valkey can answer the ping and hang on the count. After a failed count
+    this function allows without asking for ``XOXD_VALKEY_RETRY_PAUSE``
+    seconds, the pause ``searx.valkeydb.client`` makes after a failed
+    reconnect. The pause is this function's own, so /search keeps its count."""
+    global _WIDGET_PAUSED_UNTIL  # pylint: disable=global-statement
+    if time.monotonic() < _WIDGET_PAUSED_UNTIL:
+        return True
     valkey_client = valkeydb.get_valkey_client()
     if valkey_client is None:
         return True
@@ -171,5 +183,6 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
         c = incr_sliding_window(valkey_client, 'ip_limit.WIDGET_LONG_WINDOW' + network.compressed, WIDGET_LONG_WINDOW)
         return c <= WIDGET_LONG_MAX
     except Exception as exc:  # pylint: disable=broad-except
+        _WIDGET_PAUSED_UNTIL = time.monotonic() + xoxd_runtime.config().valkey_retry_pause
         log_error_only_once(f"widget rate limit off, requests are allowed: {exc.__class__.__name__}")
         return True

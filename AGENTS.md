@@ -259,6 +259,10 @@ Valkey is optional. With it down, never reached or hung:
 - `searx/valkeydb.py` builds and pings a client of its own and publishes it
   only when it answered. One thread dials at a time. Any error while building
   or pinging counts as unavailable.
+- When the ping answers and the count of `/widget/gftb/search` fails or hangs,
+  that route answers without its limit and asks Valkey nothing for one retry
+  pause. The pause is the route's own (`ip_limit.widget_allowed`), so the
+  limits of `/search` do not change.
 
 ## Home page stage and footer row
 
@@ -686,6 +690,9 @@ needs these two lines where the box goes:
 - Every state has words in a polite live region: too short, searching, still
   searching, index loading, no match, the count, not available, stopped.
   Escape clears. The arrow keys move from the box into the links and back.
+  While a link has focus no search runs, so the list and the status stay as
+  they are and focus is never on a removed link. A text typed just before is
+  searched for 250 milliseconds after focus leaves the list.
 - The cut at 200 drops half an emoji rather than fail. An element moved in
   the page during a search stops its request and searches again.
 - Its styles are a constructed stylesheet in the shadow root, or a `<style>`
@@ -702,8 +709,8 @@ needs these two lines where the box goes:
   may be cached for five minutes.
 - `//tests:widget_element_test` holds the files, the routes, the headers, the
   lines and the contrast. The states run on a fake fetch and a fake clock in
-  `tests/widget_element.test.cjs`: `node --test tests/`. No GF row runs it
-  yet.
+  `tests/widget_element.test.cjs`: `node --test tests/`. No GF row runs it:
+  `MODULE.bazel` has no node toolchain.
 
 ### Instant answers and the cache
 
@@ -746,9 +753,12 @@ stylesheet in `xoxd_search/tool_page/`.
 - Search engines may list it (Jess, same comment, "Let engines list it").
   `add_default_headers` in `searx/webapp.py` leaves the default
   `X-Robots-Tag: noindex, nofollow` off this path alone, and the page has no
-  robots meta. Every other route keeps the header. `/robots.txt` disallows
-  `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=` query,
-  so engines may read the page. The repository serves no sitemap of its own.
+  robots meta. Every other route keeps the header, and so does an error reply
+  on this path. The page names `https://search.xoxd.ai/gftb-search` as its
+  canonical address, so a query string makes no second page. `/robots.txt`
+  disallows `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=`
+  query, so engines may read the page. The repository serves no sitemap of its
+  own.
 - It says what it searches: the club's public pages that its sitemap lists,
   read about once a day. It says it does not search the members site and
   lists no tool, and links the members Tools page (Jess, TIN-8889
