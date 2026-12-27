@@ -11,9 +11,16 @@ valkey-py is not in the test environment. The stub below opens real sockets
 with the timeouts it is given, as valkey-py does, against a peer that accepts
 the TCP handshake and never answers.
 
-No test reads the time of the host, which a busy machine stretches. Each wait
-is written down with its length when it ends: a connect or a read that ran into
-its timeout, and a sleep. A test says exactly which waits a call may have.
+No test reads the time of the host, which a busy machine stretches. These
+waits are written down with their length, and a test says exactly which ones a
+call may have:
+
+- a connect or a read that ran into its timeout, and every sleep
+- a wait on an event, a condition or a future that ran out
+- a take of the dial lock that may wait, also when the lock is free
+
+The file does not see a wait on any other lock, a thread's join, or a wait on
+an event or a future that another thread ends.
 """
 
 from __future__ import annotations
@@ -60,6 +67,28 @@ class Clock:
 
     def sleep(self, seconds):
         self.waited("sleep", seconds)
+
+
+class DialLock:
+    """``valkeydb._DIAL_LOCK``: the real lock, and a note of each take that
+    may wait for another thread."""
+
+    def __init__(self, lock, clock):
+        self.lock, self.clock = lock, clock
+
+    def acquire(self, blocking=True, timeout=-1):
+        if blocking:
+            self.clock.waits.append(("lock", timeout))
+        return self.lock.acquire(blocking, timeout)
+
+    def release(self):
+        self.lock.release()
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, *exc):
+        self.release()
 
 
 class HungPeer:
@@ -166,6 +195,17 @@ def valkeydb(monkeypatch):
     # Its own clock, and every sleep of any module written down, not slept.
     monkeypatch.setattr(mod, "time", clock)
     monkeypatch.setattr(time, "sleep", clock.sleep)
+    monkeypatch.setattr(mod, "_DIAL_LOCK", DialLock(mod._DIAL_LOCK, clock))
+    # Event, Future and Queue wait on a Condition. False: the wait ran out.
+    condition_wait = threading.Condition.wait
+
+    def wait(self, timeout=None):
+        got = condition_wait(self, timeout)
+        if not got and timeout > 0:
+            clock.waited("wait", timeout)
+        return got
+
+    monkeypatch.setattr(threading.Condition, "wait", wait)
     peer = HungPeer()
     mod.peer = peer
     yield mod
@@ -538,11 +578,11 @@ def test_one_thread_dials_and_the_others_do_not_wait(valkeydb, monkeypatch):
     first.start()
     assert pinging.wait(STUCK)
     # The first thread's ping has no answer until this one is back.
-    got = valkeydb.client()
+    got = waits_of(valkeydb, valkeydb.client)
     before = list(answered)
     answer.set()
     first.join()
-    assert got is None and before == [] and answered == [True]
+    assert got == (None, []) and before == [] and answered == [True]
     assert len(dialled) == 1 and valkeydb._CLIENT is not None
 
 

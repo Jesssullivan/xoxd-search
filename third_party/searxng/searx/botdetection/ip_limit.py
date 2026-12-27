@@ -73,7 +73,9 @@ WIDGET_LONG_MAX = 600
 # time.monotonic() before which widget_allowed asks Valkey nothing.
 _WIDGET_PAUSED_UNTIL = 0.0
 _WIDGET_PAUSE_LOCK = threading.Lock()
-# Valkey gave no answer. OSError covers a socket error that reaches the caller
+# Valkey gave no answer, or one that valkey-py raises as a ConnectionError:
+# LOADING, "max number of clients reached" and the login errors, such as NOAUTH
+# and WRONGPASS. OSError covers a socket error that reaches the caller
 # unwrapped, and the TimeoutError and ConnectionError of Python itself.
 _NO_ANSWER = (valkey.exceptions.TimeoutError, valkey.exceptions.ConnectionError, OSError)
 
@@ -174,8 +176,9 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
     timed out or lost its connection this function allows without asking for
     ``XOXD_VALKEY_RETRY_PAUSE`` seconds, the pause ``searx.valkeydb.client``
     makes after a failed reconnect. The pause is this function's own, so
-    /search keeps its count. Any other failure, such as an error reply, costs
-    no wait, so the next request asks again."""
+    /search keeps its count. The replies that valkey-py raises as a
+    ConnectionError start it too (``_NO_ANSWER``). Any other failure, such as
+    WRONGTYPE, OOM or READONLY, costs no wait, so the next request asks again."""
     if time.monotonic() < _WIDGET_PAUSED_UNTIL:
         return True
     valkey_client = valkeydb.get_valkey_client()
@@ -193,16 +196,25 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
         _pause_widget_count(exc)
         return True
     except Exception as exc:  # pylint: disable=broad-except
-        log_error_only_once(f"widget count failed, the request is allowed: {exc.__class__.__name__}")
+        _log_failed_count(exc)
         return True
+
+
+def _log_failed_count(exc: Exception) -> None:
+    """A failed count with no pause after it: one line for each error class."""
+    log_error_only_once(f"widget count failed, the request is allowed: {exc.__class__.__name__}")
 
 
 def _pause_widget_count(exc: Exception) -> None:
     """Start the pause of :py:func:`widget_allowed` and log it. Requests that
     were waiting when it started fail after it and neither start nor log
-    another. The line names the error's class alone."""
+    another. The line names the error's class alone. A pause of 0 seconds is
+    none, so the next request asks again and nothing floods the log."""
     global _WIDGET_PAUSED_UNTIL  # pylint: disable=global-statement
     pause = xoxd_runtime.config().valkey_retry_pause
+    if pause <= 0:
+        _log_failed_count(exc)
+        return
     with _WIDGET_PAUSE_LOCK:
         now = time.monotonic()
         if now < _WIDGET_PAUSED_UNTIL:
