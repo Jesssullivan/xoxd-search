@@ -14,12 +14,13 @@ import html.parser
 import re
 from pathlib import Path
 
-from xoxd_search import tool_page
+from xoxd_search import brand, tool_page
 
 ROOT = Path(__file__).absolute().parents[1]
 WEBAPP = (ROOT / "third_party/searxng/searx/webapp.py").read_text()
 AGENTS = (ROOT / "AGENTS.md").read_text()
-PAGE = (ROOT / "xoxd_search/tool_page/gftb-search.html").read_text()
+TEMPLATE = (ROOT / "xoxd_search/tool_page/gftb-search.html").read_text()
+PAGE = tool_page.page()[0].decode()
 STYLE = (ROOT / "xoxd_search/tool_page/gftb-search.css").read_text()
 
 
@@ -57,9 +58,9 @@ class _Page(html.parser.HTMLParser):
             self.text.append(data.strip())
 
 
-def _parse():
+def _parse(text=PAGE):
     p = _Page()
-    p.feed(PAGE)
+    p.feed(text)
     p.close()
     return p
 
@@ -72,10 +73,9 @@ def _serve(name):
 
 
 def test_the_routes_are_in_the_webapp_overlay():
-    assert "@app.route('/gftb-search', methods=['GET'])\ndef xoxd_gftb_search_page():" in WEBAPP
-    assert "@app.route('/gftb-search.css', methods=['GET'])\ndef xoxd_gftb_search_style():" in WEBAPP
+    assert "@app.route(xoxd_tool_page.PATH, methods=['GET'])\ndef xoxd_gftb_search_page():" in WEBAPP
+    assert "@app.route(xoxd_tool_page.STYLE_PATH, methods=['GET'])\ndef xoxd_gftb_search_style():" in WEBAPP
     assert "from xoxd_search import tool_page as xoxd_tool_page" in WEBAPP
-    assert tool_page.PATH == "/gftb-search" and tool_page.STYLE_PATH == "/gftb-search.css"
 
 
 def test_the_page_is_served_with_cache_and_security_headers():
@@ -123,7 +123,7 @@ def test_the_plain_form_posts_the_stable_gftb_request_with_scripts_off():
         "action": "/search",
         "method": "post",
         "role": "search",
-        "aria-label": "Search the Great Falls Tool Bus site",
+        "aria-label": tool_page.LABEL,
     }
     inputs = [a for t, a in p.tags if t == "input"]
     assert {a["name"]: a.get("value", "") for a in inputs} == {"q": "", "engines": "gftb"}
@@ -135,16 +135,58 @@ def test_the_plain_form_posts_the_stable_gftb_request_with_scripts_off():
 
 
 def test_the_page_says_what_it_searches_and_where_the_tools_are():
-    text = " ".join(_parse().text)
-    assert "Search the Great Falls Tool Bus site" in text
-    assert "public pages of greatfallstoolbus.org" in text
-    assert "It does not search the members site, so it does not list tools to borrow." in text
-    links = [a["href"] for t, a in _parse().tags if t == "a"]
-    assert "https://members.greatfallstoolbus.org/tools" in links
+    p = _parse()
+    text = " ".join(p.text)
+    assert tool_page.WORDS["title"] in text and tool_page.WORDS["scope"] in text
+    assert tool_page.WORDS["tools"].count("{link}") == 1
+    links = [a["href"] for t, a in p.tags if t == "a"]
+    assert links.count(tool_page.MEMBERS_TOOLS) == 1
+    assert tool_page.MEMBERS_TOOLS == "https://members.greatfallstoolbus.org/tools"
     # The page makes no claim about what the service keeps: those words are
     # Jess's to write (brand.DRAFTS, TIN-8889 e280c60f).
     for claim in ("not stored", "never stored", "no log", "not logged", "private", "anonymous", "track"):
         assert claim not in text.lower(), claim
+
+
+# --- the placeholders ---------------------------------------------------------------
+
+# Jess gives the path, the label and the words later (TIN-8889, comment
+# 835a507b). Each one has a single home, so her edit is one line or one block.
+
+
+def test_the_path_has_one_home_and_no_other_route():
+    assert re.fullmatch(r"/[a-z0-9/-]*[a-z0-9]", tool_page.PATH)
+    assert tool_page.STYLE_PATH == tool_page.PATH + ".css"
+    routes = re.findall(r"@app\.route\('([^']+)'", WEBAPP)
+    assert "/search" in routes and tool_page.PATH not in routes and tool_page.STYLE_PATH not in routes
+    assert tool_page.PATH not in TEMPLATE and tool_page.PATH not in STYLE
+    assert f"`{tool_page.PATH}`" in AGENTS
+
+
+def test_the_label_and_the_words_have_one_home(monkeypatch):
+    assert tool_page.LABEL not in TEMPLATE
+    for name, words in tool_page.WORDS.items():
+        assert "${" + name + "}" in TEMPLATE, name
+        assert words not in TEMPLATE, name
+    assert "${" not in PAGE and "{link}" not in PAGE
+    monkeypatch.setattr(tool_page, "LABEL", 'Find "it" <here> & there')
+    monkeypatch.setitem(tool_page.WORDS, "scope", "New <b>words</b> for $5.")
+    monkeypatch.setitem(tool_page.WORDS, "description", 'A "new" line.')
+    text = tool_page.page()[0].decode()
+    p = _parse(text)
+    assert next(a for t, a in p.tags if t == "form")["aria-label"] == 'Find "it" <here> & there'
+    assert next(a for t, a in p.tags if a.get("name") == "description")["content"] == 'A "new" line.'
+    assert 'Find "it" <here> & there' in p.text and "New <b>words</b> for $5." in p.text
+
+
+def test_each_placeholder_is_marked():
+    mark = "PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b)"
+    source = Path(tool_page.__file__).read_text()
+    for name in ("PATH", "LABEL", "WORDS"):
+        assert re.search(rf"# {re.escape(mark)}[^\n]*\n(#[^\n]*\n)*{name} = ", source), name
+
+
+# --- phones, screen readers and the site row -------------------------------------------
 
 
 def test_the_page_is_for_phones_and_screen_readers():
@@ -159,7 +201,7 @@ def test_the_page_is_for_phones_and_screen_readers():
 def test_the_footer_matches_the_site_row():
     links = [a["href"] for t, a in _parse().tags if t == "a"]
     assert links[-3:] == ["https://xoxd.ai", "https://greatfallstoolbus.org", "/about"]
-    assert "Great Falls Metasearch" in PAGE and "courtesy of xoxd.ai" in PAGE
+    assert brand.DISPLAY_NAME in _parse().text and brand.CREDIT in _parse().text
 
 
 # --- the stylesheet -----------------------------------------------------------------
@@ -202,4 +244,4 @@ def test_the_stylesheet_loads_nothing_and_sets_the_elements_colours():
 
 def test_agents_md_names_the_page():
     assert "### Site search page" in AGENTS
-    assert "`/gftb-search`" in AGENTS
+    assert f"`{tool_page.PATH}`" in AGENTS and f"`{tool_page.STYLE_PATH}`" in AGENTS

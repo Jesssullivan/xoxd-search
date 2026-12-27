@@ -1074,7 +1074,7 @@ def xoxd_widget_search():
     return Response(response=body, status=status, mimetype='application/json', headers=headers)
 
 
-@app.route('/gftb-search', methods=['GET'])
+@app.route(xoxd_tool_page.PATH, methods=['GET'])
 def xoxd_gftb_search_page():
     """The public site search page for the Great Falls Tool Bus
     (xoxd_search/tool_page.py, TIN-8889). Its own stylesheet and the element's
@@ -1083,7 +1083,7 @@ def xoxd_gftb_search_page():
     return Response(response=body, status=200, mimetype=mimetype, headers=headers)
 
 
-@app.route('/gftb-search.css', methods=['GET'])
+@app.route(xoxd_tool_page.STYLE_PATH, methods=['GET'])
 def xoxd_gftb_search_style():
     """The stylesheet of the site search page."""
     body, mimetype, headers = xoxd_tool_page.style()

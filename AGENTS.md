@@ -673,6 +673,11 @@ answerer (`random`, `avg` and the rest) reads no row.
 (TIN-8889). The code is `xoxd_search/tool_page.py`, with the page and its
 stylesheet in `xoxd_search/tool_page/`.
 
+- The path, the visible label and the words are placeholders. Jess ruled
+  "Both, I give wording later" (TIN-8889, comment `835a507b`) and reads the
+  page before it merges. Each has one home in `tool_page.py`: `PATH`,
+  `LABEL` and `WORDS`. A new path also goes into this section, and the test
+  fails until it does.
 - It says what it searches: the club's public pages that its sitemap lists,
   read about once a day. It says it does not search the members site and
   lists no tool, and links the members Tools page (Jess, TIN-8889

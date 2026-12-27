@@ -19,10 +19,41 @@ imports nothing from ``searx``. The routes in ``searx/webapp.py`` call it.
 
 from __future__ import annotations
 
+import html
+import string
 from pathlib import Path
 
+from . import brand
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the public
+# path of the page. The stylesheet's path follows it, and the routes in
+# searx/webapp.py read both here.
 PATH = "/gftb-search"
-STYLE_PATH = "/gftb-search.css"
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the visible
+# label of the search box, which also names the form for screen readers. The
+# search element reads it from the form.
+LABEL = "Search the Tool Bus site"
+
+# PLACEHOLDER, pending Jess's wording (TIN-8889, comment 835a507b): the words of
+# the page. {link} is the link to MEMBERS_TOOLS. The name and the credit in the
+# header are hers already (brand.py).
+WORDS = {
+    "title": "Search the Great Falls Tool Bus site",
+    "description": "Search the public pages of greatfallstoolbus.org.",
+    "scope": (
+        "This page searches the public pages of greatfallstoolbus.org that the club lists in its sitemap. "
+        "It reads them about once a day."
+    ),
+    "tools": (
+        "It does not search the members site, so it does not list tools to borrow. The tools are at {link}."
+    ),
+}
+
+# The one tool page Jess chose (TIN-8889 7e1a79cd, "Members pages").
+MEMBERS_TOOLS = "https://members.greatfallstoolbus.org/tools"
+
+STYLE_PATH = PATH + ".css"
 SCRIPT_PATH = "/widget/gftb-search.js"
 FILES_DIR = Path(__file__).with_name("tool_page")
 PAGE_FILE = "gftb-search.html"
@@ -50,7 +81,16 @@ STYLE_HEADERS = {
 
 def page() -> tuple[bytes, str, dict[str, str]]:
     """The body, content type and headers of ``PATH``."""
-    return (FILES_DIR / PAGE_FILE).read_bytes(), "text/html", dict(PAGE_HEADERS)
+    link = f'<a href="{MEMBERS_TOOLS}">{MEMBERS_TOOLS.removeprefix("https://")}</a>'
+    parts = {name: html.escape(words) for name, words in WORDS.items()}
+    parts["tools"] = parts["tools"].replace("{link}", link)
+    parts["label"] = html.escape(LABEL)
+    parts["name"] = html.escape(brand.DISPLAY_NAME)
+    parts["credit"] = html.escape(brand.CREDIT)
+    parts["style_path"] = STYLE_PATH
+    parts["script_path"] = SCRIPT_PATH
+    text = string.Template((FILES_DIR / PAGE_FILE).read_text(encoding="utf-8")).substitute(parts)
+    return text.encode("utf-8"), "text/html", dict(PAGE_HEADERS)
 
 
 def style() -> tuple[bytes, str, dict[str, str]]:
