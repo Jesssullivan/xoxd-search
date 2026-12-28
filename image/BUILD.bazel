@@ -17,9 +17,11 @@
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_push")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load(":publication.bzl", "image_publication")
 
 exports_files(
-    ["version_frozen.py", "BUILD.bazel"],
+    ["version_frozen.py", "BUILD.bazel", "export_publication.py", "publication.bzl"],
     visibility = ["//tests:__pkg__"],
 )
 
@@ -200,4 +202,22 @@ oci_push(
     name = "push",
     image = ":image",
     repository = "ghcr.io/xoxd-ai/xoxd-search",
+)
+
+py_binary(
+    name = "export_publication",
+    srcs = ["export_publication.py"],
+    legacy_create_init = False,
+)
+
+# The same image as regular files, which GF stores by digest (the row
+# publish-xoxd-search in .github/lanes.json). base_manifest is the linux/amd64
+# manifest of the base in MODULE.bazel. A new base moves it and GF's layer pin:
+# AGENTS.md, "Image publication".
+image_publication(
+    name = "xoxd_search_publication",
+    added_layers = 4,
+    base = "@searxng_base_linux_amd64",
+    base_manifest = "sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969",
+    image = ":image",
 )

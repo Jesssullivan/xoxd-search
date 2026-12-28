@@ -62,20 +62,43 @@ SearXNG for search.xoxd.ai, which supersedes search.hewow.gay. Linear: TIN-8889.
 ## Checks
 
 ```bash
-just test                      # asks the GF cell for every row of .github/lanes.json
+just test                      # asks the GF cell for every row of .github/lanes.json but publish-xoxd-search
 just test //tests:cache_test   # or one target a row names
 just test-local                # the same row targets with bazel --batch --config=offline on this host, non-qualifying
 ```
 
 `just test` runs `gf-test -rows-only` from GloriousFlywheel. Nothing builds
 on the host, and whichever asks second for the same tree gets the stored
-result. `//tests:justfile_test` holds the recipe to that.
+result. `//tests:justfile_test` holds the recipe to that. gf-test skips a row
+that exports files and prints `not sent` for it.
 
 GF's linux executor has no `python3` on PATH. `.bazelrc` and every row set
 `--@rules_python//python/config_settings:bootstrap_impl=script`, so a py_test
 or py_binary starts the hermetic interpreter. `//tests:lanes_test` fails a row
 without it. It also fails when a test is in no row, in two rows or outside
 `//tests:all`, so a new test joins the suite and one row in the same change.
+
+## Image publication
+
+The row `publish-xoxd-search` has GF build the image and store it by digest.
+Its target `//image:xoxd_search_publication` writes the manifest, the config
+and the 4 added layers of `//image:image` as regular files
+(`image/publication.bzl`). The manifest keeps its bytes, so GF records the
+digest that `//image:push` pushes. The build fails when the number of added
+layers or the base differs from the pins in `image/BUILD.bazel`.
+`//tests:publication_test` holds this.
+
+- Base index: `sha256:57d64e9839127a753276bc3064cef4ed2e7ef3dde4bfce5cf48cd046edd8c694`
+- Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
+
+A base change moves the index digest in `MODULE.bazel`, the base label and
+`base_manifest` in `image/BUILD.bazel` and these two lines, the layer count
+included. GF pins the base layers in its own configuration, so that pin moves
+too. GF compares the layers only on the default head: a pull request with a new
+base passes while GF's pin is still old. Then the row on main fails with `image
+does not extend the installed public base` until the pin moves. If the pin
+moves first, GF refuses main's image until the base change lands. Move both
+together.
 
 ## Runtime contract
 

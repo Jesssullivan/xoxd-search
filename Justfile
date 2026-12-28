@@ -15,11 +15,11 @@ test *args:
     @command -v gf-test >/dev/null || { echo "The installed GF package must include gf-test and gf-reapi-credhelper." >&2; exit 2; }
     @exec gf-test -rows-only -include-builds -cell gf.xoxd.ai -root {{quote(justfile_directory())}} -from {{quote(invocation_directory())}} "$@"
 
-# One batch call for the test rows and one for the build row, from the repository cache only. The image
+# One batch call for the test rows and one for the build rows, from the repository cache only. The image
 # build needs its base in that cache. //tests:lanes_test holds //tests:all to exactly the tests the rows
 # name, so a new test joins the suite and a row and this recipe stays as it is.
 # The targets of the rows with Bazel on this host. Local and non-qualifying.
 test-local:
     @echo "test-local: local, non-qualifying (not GF execution)" >&2
     cd {{quote(justfile_directory())}} && bazel --batch test --config=offline //tests:all
-    cd {{quote(justfile_directory())}} && bazel --batch build --config=offline //image:image
+    cd {{quote(justfile_directory())}} && bazel --batch build --config=offline //image:image //image:xoxd_search_publication

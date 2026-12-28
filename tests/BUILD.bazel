@@ -205,6 +205,20 @@ pytest_test(
 )
 
 pytest_test(
+    name = "publication_test",
+    size = "small",
+    src = "test_publication.py",
+    data = [
+        "//:.github/lanes.json",
+        "//:AGENTS.md",
+        "//:MODULE.bazel",
+        "//image:BUILD.bazel",
+        "//image:export_publication.py",
+        "//image:publication.bzl",
+    ],
+)
+
+pytest_test(
     name = "brand_test",
     size = "small",
     src = "test_brand.py",
@@ -412,6 +426,7 @@ test_suite(
         ":site_identity_test",
         ":smoke_test",
         ":pilot_test",
+        ":publication_test",
         ":stage_test",
         ":suggest_test",
         ":theme_test",
