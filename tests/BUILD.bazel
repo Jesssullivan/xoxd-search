@@ -214,6 +214,7 @@ pytest_test(
         "//:MODULE.bazel",
         "//image:BUILD.bazel",
         "//image:export_publication.py",
+        "//image:publication.bzl",
     ],
 )
 

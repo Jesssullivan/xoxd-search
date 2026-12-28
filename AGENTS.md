@@ -62,14 +62,15 @@ SearXNG for search.xoxd.ai, which supersedes search.hewow.gay. Linear: TIN-8889.
 ## Checks
 
 ```bash
-just test                      # asks the GF cell for every row of .github/lanes.json
+just test                      # asks the GF cell for every row of .github/lanes.json but publish-xoxd-search
 just test //tests:cache_test   # or one target a row names
 just test-local                # the same row targets with bazel --batch --config=offline on this host, non-qualifying
 ```
 
 `just test` runs `gf-test -rows-only` from GloriousFlywheel. Nothing builds
 on the host, and whichever asks second for the same tree gets the stored
-result. `//tests:justfile_test` holds the recipe to that.
+result. `//tests:justfile_test` holds the recipe to that. gf-test skips a row
+that exports files and prints `not sent` for it.
 
 GF's linux executor has no `python3` on PATH. `.bazelrc` and every row set
 `--@rules_python//python/config_settings:bootstrap_impl=script`, so a py_test
@@ -91,9 +92,13 @@ layers or the base differs from the pins in `image/BUILD.bazel`.
 - Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
 
 A base change moves the index digest in `MODULE.bazel`, the base label and
-`base_manifest` in `image/BUILD.bazel` and these two lines. GF pins the base
-layers in its own configuration, so that pin moves too, before this change
-lands. Until it does GF refuses the image.
+`base_manifest` in `image/BUILD.bazel` and these two lines, the layer count
+included. GF pins the base layers in its own configuration, so that pin moves
+too. GF compares the layers only on the default head: a pull request with a new
+base passes while GF's pin is still old. Then the row on main fails with `image
+does not extend the installed public base` until the pin moves. If the pin
+moves first, GF refuses main's image until the base change lands. Move both
+together.
 
 ## Runtime contract
 

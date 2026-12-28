@@ -23,6 +23,7 @@ ROOT = Path(__file__).absolute().parents[1]
 TOOL = ROOT / "image/export_publication.py"
 BUILD = (ROOT / "image/BUILD.bazel").read_text()
 AGENTS = (ROOT / "AGENTS.md").read_text()
+RULE = (ROOT / "image/publication.bzl").read_text()
 OCI = "application/vnd.oci.image."
 BASE = [b"base 0", b"base 1", b"base 2"]
 ADDED = [b"whiteouts", b"searx", b"xoxd_search", b"theme"]
@@ -154,7 +155,7 @@ def test_the_base_pins_agree():
     assert re.findall(r'"ai\.xoxd\.search\.base-digest": "([^"]*)"', BUILD) == [index]
     assert re.findall(r"^- Base index: `([^`]*)`$", AGENTS, re.M) == [index]
     (manifest,) = re.findall(r'base_manifest = "([^"]*)"', BUILD)
-    assert re.findall(r"^- Base manifest, linux/amd64, 17 layers: `([^`]*)`$", AGENTS, re.M) == [manifest]
+    assert re.findall(r"^- Base manifest, linux/amd64, \d+ layers: `([^`]*)`$", AGENTS, re.M) == [manifest]
 
 
 def test_added_layers_is_the_number_of_layer_tars():
@@ -166,6 +167,8 @@ def test_the_row_exports_this_target_to_the_pushed_package():
     row = json.loads((ROOT / ".github/lanes.json").read_text())["actions"]["publish-xoxd-search"]
     assert row["targets"] == ["//image:xoxd_search_publication"]
     assert 'name = "xoxd_search_publication"' in _rule("image_publication")
+    groups = re.search(r"OutputGroupInfo\((.*?)\n        \)", RULE, re.S).group(1)
+    assert re.findall(r"^ +(\w+) = ", groups, re.M) == row["result"]["output_groups"]
     assert row["result"] == {
         "mode": "export-regular-files",
         "output_groups": ["image_manifest", "image_config", "image_layers"],

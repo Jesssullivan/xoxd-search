@@ -21,7 +21,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load(":publication.bzl", "image_publication")
 
 exports_files(
-    ["version_frozen.py", "BUILD.bazel", "export_publication.py"],
+    ["version_frozen.py", "BUILD.bazel", "export_publication.py", "publication.bzl"],
     visibility = ["//tests:__pkg__"],
 )
 
