@@ -24,6 +24,7 @@ Add to limiter.toml to override defaults:
 
 """
 
+import threading
 import time
 from ipaddress import (
     IPv4Network,
@@ -31,6 +32,7 @@ from ipaddress import (
 )
 
 import flask
+import valkey
 import werkzeug
 
 from searx.valkeylib import incr_sliding_window, drop_counter
@@ -70,6 +72,12 @@ WIDGET_LONG_WINDOW = 600
 WIDGET_LONG_MAX = 600
 # time.monotonic() before which widget_allowed asks Valkey nothing.
 _WIDGET_PAUSED_UNTIL = 0.0
+_WIDGET_PAUSE_LOCK = threading.Lock()
+# Valkey gave no answer, or one that valkey-py raises as a ConnectionError:
+# LOADING, "max number of clients reached" and the login errors, such as NOAUTH
+# and WRONGPASS. OSError covers a socket error that reaches the caller
+# unwrapped, and the TimeoutError and ConnectionError of Python itself.
+_NO_ANSWER = (valkey.exceptions.TimeoutError, valkey.exceptions.ConnectionError, OSError)
 
 
 def _get_limit(cfg: config.Config, key: str, default: int) -> int:
@@ -164,11 +172,13 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
     are not touched. Without Valkey, or when Valkey fails, it allows, as
     :py:func:`filter_request` does without Valkey.
 
-    A Valkey can answer the ping and hang on the count. After a failed count
-    this function allows without asking for ``XOXD_VALKEY_RETRY_PAUSE``
-    seconds, the pause ``searx.valkeydb.client`` makes after a failed
-    reconnect. The pause is this function's own, so /search keeps its count."""
-    global _WIDGET_PAUSED_UNTIL  # pylint: disable=global-statement
+    A Valkey can answer the ping and hang on the count. After a count that
+    timed out or lost its connection this function allows without asking for
+    ``XOXD_VALKEY_RETRY_PAUSE`` seconds, the pause ``searx.valkeydb.client``
+    makes after a failed reconnect. The pause is this function's own, so
+    /search keeps its count. The replies that valkey-py raises as a
+    ConnectionError start it too (``_NO_ANSWER``). Any other failure, such as
+    WRONGTYPE, OOM or READONLY, costs no wait, so the next request asks again."""
     if time.monotonic() < _WIDGET_PAUSED_UNTIL:
         return True
     valkey_client = valkeydb.get_valkey_client()
@@ -182,7 +192,32 @@ def widget_allowed(network: IPv4Network | IPv6Network) -> bool:
             return False
         c = incr_sliding_window(valkey_client, 'ip_limit.WIDGET_LONG_WINDOW' + network.compressed, WIDGET_LONG_WINDOW)
         return c <= WIDGET_LONG_MAX
-    except Exception as exc:  # pylint: disable=broad-except
-        _WIDGET_PAUSED_UNTIL = time.monotonic() + xoxd_runtime.config().valkey_retry_pause
-        log_error_only_once(f"widget rate limit off, requests are allowed: {exc.__class__.__name__}")
+    except _NO_ANSWER as exc:
+        _pause_widget_count(exc)
         return True
+    except Exception as exc:  # pylint: disable=broad-except
+        _log_failed_count(exc)
+        return True
+
+
+def _log_failed_count(exc: Exception) -> None:
+    """A failed count with no pause after it: one line for each error class."""
+    log_error_only_once(f"widget count failed, the request is allowed: {exc.__class__.__name__}")
+
+
+def _pause_widget_count(exc: Exception) -> None:
+    """Start the pause of :py:func:`widget_allowed` and log it. Requests that
+    were waiting when it started fail after it and neither start nor log
+    another. The line names the error's class alone. A pause of 0 seconds is
+    none, so the next request asks again and nothing floods the log."""
+    global _WIDGET_PAUSED_UNTIL  # pylint: disable=global-statement
+    pause = xoxd_runtime.config().valkey_retry_pause
+    if pause <= 0:
+        _log_failed_count(exc)
+        return
+    with _WIDGET_PAUSE_LOCK:
+        now = time.monotonic()
+        if now < _WIDGET_PAUSED_UNTIL:
+            return
+        _WIDGET_PAUSED_UNTIL = now + pause
+    logger.warning("widget rate limit off for %g seconds, requests are allowed: %s", pause, exc.__class__.__name__)
