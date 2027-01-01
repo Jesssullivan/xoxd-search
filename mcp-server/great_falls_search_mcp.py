@@ -15,8 +15,11 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import contextlib
+import functools
 import http.client
 import http.server
+import io
 import ipaddress
 import json
 import math
@@ -58,6 +61,7 @@ SLOT_SECONDS = 10
 IN_FLIGHT = 4
 HTTP_SECONDS = 15
 HTTP_REQUESTS = 32
+DRAIN_SECONDS = 1
 
 
 def _text(description: str, longest: int) -> dict:
@@ -109,6 +113,18 @@ TOOLS = [
     }),
     _tool("local_sources", "List the sources behind search_local, when each last answered and which are stale.", {}),
 ]
+SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+# Filler and Mongolian variation selectors. They show nothing, but Unicode does not class them as format characters.
+BLANKS = "\u034f\u180b\u180c\u180d\u180f\u3164"
+# The site's self_info plugin answers a query whose first word is exactly "ip" or "user-agent" with the address or the
+# User-Agent of whoever asked. That is this process. "iphone" and "ipv6" are other words and get no such answer. The
+# site takes words such as !g, :en and <3 off first. It wants lower case. This pattern takes any case, to be safe.
+# The second line is for engines that answer "what is my ip".
+SELF_QUERY = re.compile(
+    r"(?:[!:<]\S*\s+)*(?:ip|user-agent)(?!\S)"
+    r"|.*\b(?:whati?s)?my\W*(?:\w+\W+){0,2}(?:ip(?:v[46])?(?:\W?address)?|user\W?agent)\b", re.I)
+SELF_NOTE = ("Instant answers are left out for this query, because the site would give the IP address or User-Agent of "
+             "the machine that runs this server.")
 SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
 
 
@@ -125,6 +141,40 @@ class RpcError(Exception):
 def log(line: str) -> None:
     """Write to stderr. No caller passes a query, a result or a request line."""
     print(f"{NAME}: {line}", file=sys.stderr, flush=True)
+
+
+class Timed(io.RawIOBase):
+    """A socket's bytes under one deadline. A socket timeout alone starts again with each byte."""
+
+    def __init__(self, sock: socket.socket, until: float):
+        super().__init__()
+        self.sock = sock
+        self.raw = sock.makefile("rb", buffering=0)
+        self.until = until
+
+    def readable(self) -> bool:
+        return True
+
+    def writable(self) -> bool:
+        return True
+
+    def _set_timeout(self) -> None:
+        if (left := self.until - time.monotonic()) <= 0:
+            raise TimeoutError
+        self.sock.settimeout(left)
+
+    def readinto(self, buffer) -> int | None:
+        self._set_timeout()
+        return self.raw.readinto(buffer)
+
+    def write(self, data) -> int:
+        self._set_timeout()
+        self.sock.sendall(data)
+        return len(data)
+
+    def close(self) -> None:
+        self.raw.close()
+        super().close()
 
 
 # Arguments
@@ -183,13 +233,42 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class TimedResponse(http.client.HTTPResponse):
+    """An answer whose status line, headers and body share one deadline."""
+
+    def __init__(self, sock, *args, until: float, **kwargs):
+        super().__init__(sock, *args, **kwargs)
+        self.fp.close()
+        self.fp = io.BufferedReader(Timed(sock, until))
+
+
+class TimedConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.response_class = functools.partial(TimedResponse, until=time.monotonic() + self.timeout)
+
+
+class TimedTLSConnection(TimedConnection, http.client.HTTPSConnection):
+    """The same by https, with the certificate checks of the standard library."""
+
+
+class TimedHTTP(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(TimedConnection, req)
+
+
+class TimedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(TimedTLSConnection, req)
+
+
 class Site:
     """The one site this process asks, with the process's own rate limit."""
 
     def __init__(self, url: str = DEFAULT_URL, per_minute: int = 30):
         self.base = check_base(url)
         self.per_minute = per_minute
-        self.opener = urllib.request.build_opener(NoRedirect)
+        self.opener = urllib.request.build_opener(NoRedirect, TimedHTTP, TimedHTTPS)
         self.slots = threading.BoundedSemaphore(IN_FLIGHT)
         self.lock = threading.Lock()
         self.calls: collections.deque[float] = collections.deque()
@@ -218,9 +297,8 @@ class Site:
             raise ToolError("This server is busy with other searches. Wait 5 seconds and try again.")
         try:
             self._count_call()
-            deadline = time.monotonic() + UPSTREAM_SECONDS
             with self.opener.open(request, timeout=UPSTREAM_SECONDS) as answer:
-                found = json.loads(read_capped(answer, deadline))
+                found = json.loads(read_capped(answer))
             if not isinstance(found, kind):
                 raise ValueError
             return found
@@ -259,7 +337,7 @@ def is_private(host: str) -> bool:
         return host == "localhost"
 
 
-def read_capped(answer, deadline: float) -> bytes:
+def read_capped(answer) -> bytes:
     """The body, unzipped, stopped past MAX_UPSTREAM bytes of output."""
     gzipped = answer.headers.get("Content-Encoding", "").strip().lower() == "gzip"
     unzip = zlib.decompressobj(31) if gzipped else None
@@ -268,8 +346,6 @@ def read_capped(answer, deadline: float) -> bytes:
         body += unzip.decompress(chunk, MAX_UPSTREAM + 1 - len(body)) if unzip else chunk
         if len(body) > MAX_UPSTREAM:
             raise ToolError("The site's answer was too large.")
-        if time.monotonic() > deadline:
-            raise TimeoutError
     return bytes(body)
 
 
@@ -292,13 +368,32 @@ def status_sentence(code: int, retry_after: str | None, path: str) -> str:
 # Output
 
 
+def styles(before: str, char: str, after: str) -> bool:
+    """Whether a variation selector only picks the emoji or the text form of the sign before it."""
+    if char not in "\ufe0e\ufe0f" or not before:
+        return False
+    sign = before in "\u203c\u2049\u3030" or (before > "\xa0" and unicodedata.category(before) in ("So", "Sm"))
+    return sign or (before in "#*0123456789" and after == "\u20e3")
+
+
+def drop_selectors(value: str) -> str:
+    """The text without variation selectors, which can spell hidden bytes, but for one after an emoji."""
+    if not SELECTORS.search(value):
+        return value
+    around = zip(" " + value, value, value[1:] + " ")
+    return "".join(c for before, c, after in around if not SELECTORS.match(c) or styles(before, c, after))
+
+
 def clean(value: object, longest: int | None = None) -> str:
     """Text on one line, without control or hidden characters, cut at ``longest``."""
     if not isinstance(value, str):
         return ""
     value = " ".join(value.split())
     # Cc, Cf and Cs: control, invisible format and lone surrogate characters. The two joiners spell words.
-    value = "".join(c for c in value if c in "\u200c\u200d" or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+    value = "".join(c for c in value if c in "\u200c\u200d"
+                    or c not in BLANKS and unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+    # Again, because a hidden character can stand between spaces or before the first one.
+    value = " ".join(drop_selectors(value).split())
     return value if longest is None or len(value) <= longest else value[: longest - 1].rstrip() + "…"
 
 
@@ -367,12 +462,15 @@ def search_web(site: Site, args: dict) -> dict:
             "url": next((url for url in map(link, urls) if url), None),
         })
     failed = [entry[0] for entry in part(data, "unresponsive_engines") if isinstance(entry, list) and entry]
+    about_self = SELF_QUERY.match(args["query"])
+    answers = [] if about_self else [row.get("answer") for row in rows(data, "answers")]
     return fit({
         "query": args["query"],
         "page": args["page"],
         "results": results[: args["max_results"]],
         # An answer is an object. A weather or translation answer has no "answer" text and is left out.
-        "answers": texts([row.get("answer") for row in rows(data, "answers")], 5, 600),
+        "answers": texts(answers, 5, 600),
+        **({"answers_note": SELF_NOTE} if about_self else {}),
         "suggestions": texts(part(data, "suggestions"), 8, 200),
         "corrections": texts(part(data, "corrections"), 8, 200),
         "infoboxes": infoboxes,
@@ -528,14 +626,28 @@ def serve_stdio(site: Site) -> None:
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    timeout = HTTP_SECONDS
     server: "Server"
+
+    def setup(self) -> None:
+        """One deadline for the whole request, line, headers and body."""
+        self.connection = self.request
+        self.wfile = Timed(self.connection, time.monotonic() + HTTP_SECONDS)
+        self.rfile = io.BufferedReader(self.wfile)
 
     def version_string(self) -> str:
         return f"{NAME}-mcp"
 
     def log_message(self, *_args) -> None:
         """Nothing: a request line is the caller's."""
+
+    def drain(self) -> None:
+        """Read what a refused client still sends, for a moment, so that it sees the answer and not a reset."""
+        self.wfile.until = time.monotonic() + DRAIN_SECONDS
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            left = 16 * MAX_BODY
+            while left > 0 and (chunk := self.rfile.read1(65536)):
+                left -= len(chunk)
 
     def reply(self, status: int, body: dict | None = None, **headers: str) -> None:
         raw = b"" if body is None else json.dumps(body, separators=(",", ":")).encode()
@@ -565,33 +677,40 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return True
 
     def read_body(self) -> bytes | None:
-        """The body. None after answering a body with no length or one that is too long."""
+        """The body. None after answering a body with no length, one that is too long or one that stops short."""
         length = self.headers.get("Content-Length", "")
         if "Transfer-Encoding" in self.headers or not re.fullmatch(r"[0-9]{1,12}", length):
             self.reply(411, {"error": "Send a Content-Length."})
             return None
-        if int(length) <= MAX_BODY:
-            return self.rfile.read(int(length))
-        # Read a little of it, so the client is done sending and sees the answer.
-        self.rfile.read(min(int(length), 16 * MAX_BODY))
-        self.reply(413, {"error": "The request is too large."})
-        return None
+        if int(length) > MAX_BODY:
+            self.reply(413, {"error": "The request is too large."})
+            return None
+        raw = self.rfile.read(int(length))
+        if len(raw) < int(length):
+            self.reply(400, {"error": "The body is shorter than its Content-Length."})
+            return None
+        return raw
 
     def do_POST(self) -> None:
-        raw = self.read_body()
-        if raw is None or self.refused():
-            return
-        if self.path != "/mcp":
+        if self.refused():
+            self.drain()
+        elif self.path != "/mcp":
             self.reply(405, {"error": "Use GET."}, Allow="GET")
+            self.drain()
+        elif (raw := self.read_body()) is None:
+            self.drain()
         elif not self.server.requests.acquire(blocking=False):
             self.reply(503, {"error": "Too many requests at once."}, Retry_After="5")
         else:
             try:
+                self.server.stop_waiting(self.connection)
                 # MCP-Protocol-Version is not checked. Every version here has the same four methods.
                 message, error = parse(raw)
                 reply = error or answer_to(self.server.site, message)
             finally:
                 self.server.requests.release()
+            self.server.wait_for(self.connection)
+            self.wfile.until = time.monotonic() + HTTP_SECONDS
             self.reply(400 if error else 200 if reply else 202, reply)
 
     def do_GET(self) -> None:
@@ -610,9 +729,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
-    """One thread a connection, with a bound on both connections and requests."""
+    """One thread a connection, with a bound on both connections and requests.
+
+    There are twice as many connections as requests, so when all are taken, some wait for their client to send or to
+    read. The one that has waited longest makes room for a new one. Slow clients so never shut out /healthz.
+    """
 
     daemon_threads = True
+    stopping = False
 
     def __init__(self, host: str, port: int, site: Site, allow: list[str]):
         if ":" in host:
@@ -621,6 +745,9 @@ class Server(http.server.ThreadingHTTPServer):
         self.site = site
         self.requests = threading.BoundedSemaphore(HTTP_REQUESTS)
         self.connections = threading.BoundedSemaphore(2 * HTTP_REQUESTS)
+        self.lock = threading.Lock()
+        self.holding: set[socket.socket] = set()  # Connections that hold a slot of ``connections``.
+        self.waiting: dict[socket.socket, None] = {}  # Connections whose client has the turn, longest first.
         port = self.server_address[1]
         self.hosts = {name.lower() for name in allow}
         for name in ["127.0.0.1", "localhost", "[::1]", *(name.lower() for name in allow if not has_port(name))]:
@@ -628,21 +755,62 @@ class Server(http.server.ThreadingHTTPServer):
             if port == 80:
                 self.hosts.add(name)
 
+    def service_actions(self) -> None:
+        """Stop here, between two connections, at most half a second after a SIGTERM.
+
+        A signal handler that raises can interrupt the main thread anywhere, also while it takes or gives back a lock.
+        Another error can then take the place of SystemExit, and the server logs that error and goes on.
+        """
+        if self.stopping:
+            raise SystemExit(0)
+
+    def wait_for(self, request: socket.socket) -> None:
+        with self.lock:
+            self.waiting[request] = None
+
+    def stop_waiting(self, request: socket.socket) -> None:
+        """This connection's request is in and its work starts. Raises when it was closed to make room."""
+        with self.lock:
+            if request not in self.waiting:
+                raise ConnectionAbortedError
+            del self.waiting[request]
+
+    def make_room(self) -> bool:
+        """Close the connection that has waited longest for its client, and take its place."""
+        with self.lock:
+            if (oldest := next(iter(self.waiting), None)) is None:
+                return False
+            del self.waiting[oldest]
+        with contextlib.suppress(OSError):
+            oldest.shutdown(socket.SHUT_RDWR)  # Its thread wakes up and ends.
+        return self.connections.acquire(timeout=1)
+
     def process_request(self, request, client_address) -> None:
-        if not self.connections.acquire(blocking=False):
+        if not self.connections.acquire(blocking=False) and not self.make_room():
             self.shutdown_request(request)
             return
+        with self.lock:
+            self.holding.add(request)
+        self.wait_for(request)
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.connections.release()
+            self.forget(request)
             raise
+
+    def forget(self, request: socket.socket) -> None:
+        """Give the connection's slot back, once. Both threads call this when the main one is interrupted."""
+        with self.lock:
+            self.waiting.pop(request, None)
+            if request in self.holding:
+                self.holding.remove(request)
+                self.connections.release()
 
     def process_request_thread(self, request, client_address) -> None:
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self.connections.release()
+            self.forget(request)
 
     def handle_error(self, request, client_address) -> None:
         log(f"a connection ended with {type(sys.exc_info()[1]).__name__}")
@@ -689,7 +857,7 @@ def main(argv: list[str] | None = None) -> int:
         host, port = args.http
         if not is_loopback(host) and not args.allow_host:
             parser.error("an address that is not loopback needs --allow-host with the name that clients use")
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        signal.signal(signal.SIGTERM, lambda *_: setattr(Server, "stopping", True))
         with Server(host, port, site, args.allow_host) as server:
             log(f"listening on port {server.server_address[1]}, POST /mcp")
             server.serve_forever()

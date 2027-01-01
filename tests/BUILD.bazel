@@ -567,7 +567,10 @@ pytest_test(
     name = "mcp_server_test",
     size = "small",
     src = "test_mcp_server.py",
-    data = ["//mcp-server:files"],
+    data = [
+        "//:LICENSE",
+        "//mcp-server:files",
+    ],
 )
 
 pytest_test(

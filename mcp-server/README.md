@@ -13,6 +13,8 @@ Every tool only reads. No tool opens a page, so an agent needs its own way to re
 
 Results are text from other websites. Every answer says so in `notice`.
 
+The site answers a query whose first word is exactly `ip` or `user-agent` with the address or the User-Agent of whoever asked, which here is the machine that runs this server. So `search_web` leaves `answers` empty for such a query and for one such as "what is my ip". `answers_note` says why. The results stay. A query such as "iphone 17" keeps its answers.
+
 ## Set up
 
 Claude Code:
@@ -53,6 +55,8 @@ To pin a version, put `@` and a commit before `#subdirectory`. No key is needed.
 | `--allow-host NAME[:PORT]` | A `Host` header to accept besides the loopback names. Repeatable. Needed for any address that is not loopback |
 
 The HTTP mode has no sign-in. Anyone who can reach the port can search through it, so keep it on loopback or behind something that checks who is asking. It refuses a request with an `Origin` header, so a web page cannot use it. `/healthz` checks `Host` too, so a health probe must send an allowed name.
+
+A client has 15 seconds to send a whole request and 15 more to read the answer. 64 connections can be open. When all are taken, a new one takes the place of the one that has waited longest for its client.
 
 ## Limits
 
