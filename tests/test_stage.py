@@ -3,7 +3,8 @@
 
 Jess, December 10, 2026: the home page takes the sign-in look, the results
 and every other page keep the plain ground, one footer row links xoxd.ai, the
-Great Falls Tool Bus and About, and the SearXNG credit moves to About."""
+Great Falls Tool Bus and About, and the SearXNG credit moves to About. January 1,
+2027, TIN-8889: the row also links the notes for AI agents."""
 
 from __future__ import annotations
 
@@ -149,14 +150,19 @@ def render(template_name: str, endpoint: str, errors=(), **extra) -> str:
 # --- the footer row ---------------------------------------------------------------
 
 
-def test_footer_row_has_the_three_links_on_every_page():
+def test_footer_row_has_the_four_links_on_every_page():
     row = footer(BASE)
-    links = re.findall(r'<li><a href="([^"]+)">([^<]+)</a></li>', row)
+    # The agents link says its language on a page that is not in English.
+    marked = """{% if not locale_rfc5646.startswith('en') %} lang="en"{% endif %}"""
+    assert row.count(marked) == 1
+    links = re.findall(r'<li><a href="([^"]+)">([^<]+)</a></li>', row.replace(marked, ""))
     assert links == [
         ("https://xoxd.ai", "xoxd.ai"),
         # The xoxd.ai footer's own address and label: xoxd-ai/xoxd.ai
         # src/lib/public-site.ts TOOL_BUS_SITE and SiteFooter.svelte.
         ("https://greatfallstoolbus.org", "Great Falls Tool Bus"),
+        # Jess, TIN-8889, January 1, 2027: "add clear footer or config notes somewhere".
+        ("{{ url_for('xoxd_agents') }}", "Use with AI agents"),
         ("{{ url_for('info', pagename='about') }}", "{{ _('About') }}"),
     ]
     assert '<ul class="xoxd-footer-row">' in row
@@ -409,8 +415,13 @@ def test_footer_is_the_row_and_the_ruled_sentence():
     assert links == [
         ("https://xoxd.ai", "xoxd.ai"),
         ("https://greatfallstoolbus.org", "Great Falls Tool Bus"),
+        # Jess, TIN-8889, January 1, 2027: "add clear footer or config notes somewhere".
+        ("/xoxd_agents/", "Use with AI agents"),
         ("/info/about", "About"),
     ]
+    # The words are English on a page in another language, and marked so.
+    other = render("index.html", "index", locale_rfc5646="fr")
+    assert '<li><a href="/xoxd_agents/" lang="en">Use with AI agents</a></li>' in other
     # Jess, December 10 2026, TIN-9053: the compute sentence is removed. The row is the whole footer.
     rest = re.sub(r'<ul class="xoxd-footer-row">.*?</ul>', "", foot, flags=re.S)
     assert rest.split() == []

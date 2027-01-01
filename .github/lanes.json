@@ -6,6 +6,7 @@
       "command": "test",
       "targets": [
         "//tests:addons_test",
+        "//tests:agent_docs_test",
         "//tests:brand_test",
         "//tests:cache_test",
         "//tests:counters_test",
@@ -44,6 +45,7 @@
       "targets": [
         "//tests:gftb_test",
         "//tests:ingest_test",
+        "//tests:local_api_test",
         "//tests:local_block_test",
         "//tests:local_index_test",
         "//tests:local_pg_test",

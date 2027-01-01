@@ -156,6 +156,7 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of a tool shown by meaning. No default, because no value measured so far is free of false blocks |
 | `XOXD_LOCAL_TOOL_MARGIN` | How far that similarity must lead the median of all listed tools, 0 to 1. No default, for the same reason |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
+| `XOXD_MCP_PUBLIC_URL` | The https address of a hosted MCP server, for `/agents`, `/agents.md` and `/llms.txt`. Empty by default: there is none, and the pages say that the server runs on the reader's own machine. A value with credentials, a query or a fragment, or one that is not https, counts as empty. See "For agents" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
 The image sets `GRANIAN_WORKERS=2`, `GRANIAN_BLOCKING_THREADS=16` and
@@ -360,9 +361,11 @@ row", "Follow the device" and the four extras.
   `prefers-reduced-motion` the heron does not fly and neither cycle turns.
 - With scripts off the home page is the photo, the name, the credit, the
   form and the photo credit.
-- One footer row on every page: xoxd.ai, Great Falls Tool Bus
-  (`https://greatfallstoolbus.org`, the xoxd.ai footer's `TOOL_BUS_SITE`)
-  and About. The upstream "Powered by SearXNG" row is gone. Its credit, the
+- One footer row on every page, with four links: xoxd.ai, Great Falls Tool Bus
+  (`https://greatfallstoolbus.org`, the xoxd.ai footer's `TOOL_BUS_SITE`),
+  Use with AI agents (`/agents`; Jess, TIN-8889, January 1, 2027, "add clear
+  footer or config notes somewhere") and About. The translator, when it is set,
+  stands before Use with AI agents. The upstream "Powered by SearXNG" row is gone. Its credit, the
   Source code link, the issue tracker and the deploy's optional links are
   on the About page, in `info.html`. SearXNG is AGPL-3.0-or-later, and that
   link is the source offer. Jess removed the sentence on Modal Labs and GCP
@@ -496,6 +499,31 @@ to make this the browser's search engine.
   `opensearch()` and `default_search()` from `webapp.py` with stand-ins for
   `render`, `url_for` and the request. The URL map and `webapp.render()`
   stay unpinned.
+
+## For agents
+
+Jess, TIN-8889, January 1, 2027: "properly expose our full search capabilities
+via MCP and agent skills" and a "llms.txt and agents.md section" for people
+whose agents use a remote MCP broker.
+
+- `/llms.txt` is the short index, `/agents.md` the notes, and `/agents` the same
+  notes as a page, linked from every footer. `/AGENTS.md` redirects to
+  `/agents.md` with a 308. All come from `xoxd_search/agent_docs.py`. The two
+  files are public and cached for an hour. The words are English only.
+- `xoxd_search/agent_contract.json` holds the four tools with their arguments
+  and limits. `mcp-server/tools.json` is the same object. A test on each side
+  pins its sha256, so a change is made to both copies and both pins. Once
+  published, a tool or an argument is only added. A rename keeps the old name
+  for at least 90 days.
+- The set-up lines are the `SNIPPET_` constants in `agent_docs.py`. The README
+  and the skill carry the same text.
+- The pages name a hosted MCP address only when `XOXD_MCP_PUBLIC_URL` is set.
+- They name no quota number. They say that searches are cached for up to 24
+  hours, the longest time in `cache.CATEGORY_TTLS`. The full statement of what
+  the service keeps is still Jess's to write (`brand.STORAGE_NOTE`).
+- `/search?format=json` keeps SearXNG's shape and holds no local item. A program
+  reads those at `/local/search.json`. See "Near you in Lewiston-Auburn".
+- `//tests:agent_docs_test` holds the paths, tools, snippets and the page.
 
 ## Page icons, share tags and alt text
 
@@ -1019,6 +1047,13 @@ off in the preferences, and then no query is read as local either.
   out as typed and its page shows the strip. So do a date after "events of" and
   the dates of `day_words._REMEMBERED`, such as "september 11 events", when no
   year is named and the query does not name this area.
+- **For programs.** `GET /local/search.json?q=&kind=&limit=` gives the items of a
+  search as JSON (`xoxd_search/local_api.py`): up to 20, the event list of the
+  block first for a search for events, else strong matches first. Each says
+  whether its match is strong and whether it is on the days asked for. News has
+  no excerpt there. It adds no tool by meaning. It has 4 lookups at a time of
+  its own and shares the limit per address of the site search widget. Off, late
+  or failed lookups answer 503. `//tests:local_api_test` holds it.
 - **Jobs and other names.** "cut plywood" and "power saw" show the saws under
   "Tools that may help". The query must be another name of the kind of tool, or
   start with a verb of one of its jobs in `xoxd_search/sources/jobs.py` and name
@@ -1043,8 +1078,9 @@ off in the preferences, and then no query is read as local either.
 - **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
   page for a search such as "chamber of commerce", until the Chamber gives a
   feed.
-- **Places to run.** Result pages have 4 lookups at a time in each process and
-  the typeahead has 4 of its own, so typing never takes those of a page.
+- **Places to run.** Result pages have 4 lookups at a time in each process, and
+  the typeahead and `/local/search.json` have 4 each of their own, so neither
+  takes those of a page.
 - **Named engines.** A search with an `engines` field, such as the Tool Bus
   site search, goes out as typed. Every search link of its page carries the
   field again (`xoxd_search/named_engines.py`), and a category only when the
