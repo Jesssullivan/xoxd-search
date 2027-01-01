@@ -658,7 +658,43 @@ def test_no_job_of_the_table_is_read_as_trouble():
 
 
 def offered(query):
-    return {name for name in LISTED if jobs.does(name, jobs.asked(query))}
+    said = jobs.Query(query)
+    return {name for name in LISTED if said.finds(name)}
+
+
+NAMES = sorted(set(LISTED) | {n.strip() for kind in jobs.KINDS for n in kind.names.split(",") if " " in n.strip()})
+OTHER_THINGS = (
+    "repair near me|parts|manual|recipes|recipes for tonight|for sale|for sale near me|reviews|jobs|operator|injury lawyer|recall"
+    "|accident today|blade|battery|charger|2 charger|song|movie tonight|bar near me|team tryouts|sergeant|caterpillar|classes this weekend"
+    "|store in lewiston|price|walmart|near the airport|laws in maine|for my newborn|2|for 300|vs|not working|rental dj|for the hospital"
+).split("|")
+
+
+def test_a_name_in_something_else_finds_nothing():
+    """No other thing after any listed name or any other name."""
+    got = {f"{name} {more}": offered(f"{name} {more}") for name in NAMES for more in OTHER_THINGS}
+    assert len(got) > 2000 and {query: tools for query, tools in got.items() if tools} == {}
+
+
+@pytest.mark.parametrize("name", LISTED)
+def test_a_whole_listed_name_is_found_among_words_of_asking_and_time(name):
+    words = name.replace("(18v)", "")
+    for form in ("i need to borrow a {} tomorrow", "can i borrow your {} for the weekend", "borrow a {} until saturday"):
+        query = form.format(words)
+        assert (name in offered(query)) is not unsafe(query), query
+        assert not offered("i cut my hand " + query) and not offered(query + " to fix a gas leak")
+
+
+def test_one_word_needs_a_word_of_borrowing():
+    for word in ("drill", "level", "tent", "router", "saw", "backpack", "sander"):
+        assert offered(f"borrow a {word} on friday") and not offered(f"{word} on friday") and not offered(f"borrow a {word} team")
+    assert offered("karaoke") == {"Karaoke machine"}
+    for query in ("karaoke tonight", "karaoke near me", "karaoke party saturday", "need a router tomorrow", "need a tent tonight"):
+        assert offered(query) == set(), query
+
+
+def test_the_names_leave_the_stored_words_alone():
+    assert "supper" not in jobs.terms("Crock pot") and "asap" not in jobs.terms("Crock pot")
 
 
 @pytest.mark.parametrize("name, least", [("fresh.jsonl", 13), ("blind.jsonl", 19)])

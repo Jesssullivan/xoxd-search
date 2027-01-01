@@ -66,7 +66,7 @@ _FORMS = tuple(
         # "my hand saw" is a tool, "cut my hand saw" may be a person.
         rf"cut {_WHOSE} {_BODY}",
         # "free up my arms" looks for a carrier.
-        rf"(?<!free up ){_WHOSE} (?:left |right |poor |whole )?{_BODY}(?! ?(?:saws?|tools?|sanders?|planes?|drills?|pads?|routers?|protection)$)",
+        rf"(?<!free up ){_WHOSE} (?:left |right |poor |whole )?{_BODY}(?! ?(?:saws?|tools?|sanders?|planes?|drills?|pads?|routers?|protection)(?:$| (?:for|until|till|this weekend|tomorrow|next|please)\b))",
         rf"(?:cut|sliced|sawed|drilled|nailed|smashed|crushed|broke|broken|burned|burnt|sprained|twisted|pinched|caught|in|into|thru|through|under|off)"
         rf" (?:the |a |an |one |both |left |right )*{_BODY}(?! ?(?:saws?|tools?|rails?|planes?|drills?|pads?|made))",
         rf"{_BODY} (?:is |are |got |was |were |went )*(?:caught|stuck|smashed|crushed|broke|broken|burned|numb|swollen|slipped|bleed\w*)",

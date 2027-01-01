@@ -380,8 +380,9 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     The source says when its match is strong. A query that asks for events or
     news as such ("events this weekend") also takes any item of that kind, in
     the order of :func:`_listed`. A query
-    for a job ("cut plywood") takes the tools that do all of it. A query that
-    names another place takes none."""
+    for a job ("cut plywood") takes the tools that do all of it, and one that
+    asks for a tool by another name ("power drill for saturday") takes that
+    tool. A query that names another place takes none."""
     if place.elsewhere or not place.block:
         return []
     items = _usable(getattr(answer, "items", ()), now)
@@ -396,8 +397,8 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
             # What was asked for first, then the rest that is sure.
             return [*asked, *(i for i in sure if i.kind not in place.kinds)][:LIMIT]
     if not sure:
-        job = jobs.asked(place.query)
-        able = {i.title.casefold(): i for i in reversed(items) if i.kind == "tool" and jobs.does(i.title, job)}
+        said = jobs.Query(place.query)
+        able = {i.title.casefold(): i for i in reversed(items) if i.kind == "tool" and said.finds(i.title)}
         return list(able.values())[::-1][:LIMIT]  # one of each name
     return sure[:LIMIT]
 

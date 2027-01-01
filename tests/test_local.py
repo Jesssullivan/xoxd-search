@@ -508,6 +508,28 @@ def test_no_tool_shows_for_a_person_in_trouble_or_an_unsafe_job():
     assert shown("drill") and shown("hand saw") and shown("my hand saw") and not shown("bleeding hand saw")
 
 
+def test_the_rows_of_the_author_find_their_tools_and_the_traps_none():
+    """A right tool or none. Seven of the needs are known misses."""
+    rows = [json.loads(line) for line in Path(__file__).with_name("relevance").joinpath("named.jsonl").read_text().splitlines()]
+    got = {row["q"]: shown(row["q"]) for row in rows}
+    assert {row["q"]: got[row["q"]] for row in rows if not row["local"] and got[row["q"]]} == {}
+    right = [any(row["words"][0] in tool.casefold() for tool in got[row["q"]]) for row in rows if row["local"]]
+    assert len(right) == 58 and sum(right) == 51 == sum(bool(got[row["q"]]) for row in rows if row["local"])
+
+
+def test_club_items_gives_a_person_in_trouble_no_tool():
+    """The widget, the page of the club, the engine and its bang all read these."""
+    feeds = toolbus.FEEDS.current
+    page = {"url": toolbus.TOOLS_PAGE, "title": "Tools", "content": "need a tent"}
+    assert local._lists_tools(page["url"]) and local._lists_tools(toolbus.TOOLS_PAGE + "/tent?x=1")
+    assert not local._lists_tools(toolbus.ORIGIN + "/toolshed")
+    for query in ("homeless need a tent", "i cut my hand with a saw", "bleeding hand saw", "no home borrow a tool"):
+        assert [i for i in local.club_items(query, 8, None, feeds, NOW) if i.kind == "tool"] == []
+        status, body, _ = widget.search_reply(query, "", "", None, feeds)
+        assert status == 200 and json.loads(body) == {"query": query, "ready": False, "results": []}
+    assert [i for i in local.club_items("need a tent", 8, None, feeds, NOW) if i.kind == "tool"]
+
+
 def test_another_name_finds_its_tools_in_the_order_of_the_list():
     answer = local.lookup("power saw", limit=10)
     tools = [i.title for i in answer.items if i.kind == "tool" and i.score == 0.45]
