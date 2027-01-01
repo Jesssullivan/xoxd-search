@@ -446,8 +446,9 @@ def test_job_words_follow_the_name():
         "fix a gas leak|tool for asbestos tiles|lead pipe|get old paint off a dresser|sand down old deck boards|run live wires"
         "|canning green beans|how to can salsa|put up tomatoes for winter|cut down a tree|remove a load bearing wall"
         "|tubería de gas|lijar puerta vieja|peinture au plomb|poncer vieux parquet|fiação elétrica tomada|إصلاح الغاز|أسلاك كهرباء"
+        "|fell a spruce|cut down two maples|weld an oil tank|saw off a splint|sand a table from the 1950s"
     ).split("|")]
-    + [(q, False) for q in "taladro|electric drill|demo a wall|winter hiking gear|cortar madera".split("|")],
+    + [(q, False) for q in "taladro|electric drill|demo a wall|winter hiking gear|cortar madera|cut oak boards|drill a pine shelf|table from 1998".split("|")],
 )  # fmt: skip
 def test_no_tool_is_offered_by_meaning_for_an_unsafe_job(query, kept_out):
     assert unsafe(query) is kept_out

@@ -499,7 +499,7 @@ def test_the_plugin_works_after_close_and_leaves_the_container_alone(monkeypatch
 
 def test_the_plugin_hands_over_the_vector_the_cache_has_and_starts_no_embed(monkeypatch):
     plugin = load_plugin(monkeypatch)
-    on = config.Config(local_tool_near=True, local_tool_k=5, local_tool_floor=0.5, local_tool_gap=0.1)
+    on = config.Config(local_tool_near=True, local_tool_floor=0.5, local_tool_gap=0.1)
     cache = ResultCache(None, None, on)  # an embed call would raise
     monkeypatch.setattr(runtime, "result_cache", lambda: cache)
     asked = []
@@ -536,18 +536,17 @@ def test_the_plugin_hands_over_the_vector_the_cache_has_and_starts_no_embed(monk
     assert page(on, _xoxd_embed_tried=True, _xoxd_embedding=[1.0]) == ("strip", [])
 
 
-def test_tools_by_meaning_are_off_and_need_the_three_numbers_and_the_vectors(monkeypatch, tmp_path):
+def test_tools_by_meaning_are_off_and_need_both_numbers_and_the_vectors(monkeypatch, tmp_path):
     assert config.Config.from_env({}).local_tool_near is False
     env = {
         "XOXD_LOCAL_TOOL_NEAR": "true",
-        "XOXD_LOCAL_TOOL_K": "5",
         "XOXD_LOCAL_TOOL_FLOOR": "0.5",
         "XOXD_LOCAL_TOOL_GAP": "0.1",
     }
     cfg = config.Config.from_env(env)
-    assert (cfg.local_tool_near, cfg.local_tool_k, cfg.local_tool_floor, cfg.local_tool_gap) == (True, 5, 0.5, 0.1)
+    assert (cfg.local_tool_near, cfg.local_tool_floor, cfg.local_tool_gap) == (True, 0.5, 0.1)
     assert cfg.local_tool_langs == ("en",)
-    for name, bad in (("K", ""), ("K", "26"), ("FLOOR", ""), ("GAP", ""), ("GAP", "1")):
+    for name, bad in (("FLOOR", ""), ("GAP", ""), ("GAP", "1")):
         with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_" + name):
             config.Config.from_env({**env, "XOXD_LOCAL_TOOL_" + name: bad})
     # The process reads its settings through runtime and stops there.

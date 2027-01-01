@@ -16,11 +16,9 @@ database. It imports nothing from ``searx`` and logs no query.
 
 from __future__ import annotations
 
-import collections
 import dataclasses
 import functools
 import hashlib
-import heapq
 import json
 import math
 import re
@@ -34,7 +32,6 @@ DIMENSIONS = 1024
 LANGS = ("en", "es", "fr", "pt", "so", "ar")
 # The kind of a counter-example.
 NONE = ""
-K_MAX = 25
 # A value is stored as one byte: -127 to 127, plus 127.
 _STEPS = 127
 # The query's values as whole numbers, which ``math.sumprod`` adds exactly.
@@ -94,16 +91,18 @@ def may_open(query: str, lang: str, langs: t.Collection[str]) -> bool:
 
     ``lang`` is the language the visitor searches in, such as ``fr-CA`` or
     ``all``. The vectors cross languages, so "taladro" would find the English
-    examples of the drill. A word that only examples of other languages have
-    says no, and so does a letter that English does not have when English
-    alone may open. A word that no example has says nothing."""
+    examples of the drill. Words that only examples of other languages have say
+    no, unless more of the words are of examples in ``langs``: "week" stands in
+    a French example too. So does a letter that English does not have when
+    English alone may open. A word that no example has says nothing."""
     base = lang.replace("_", "-").split("-")[0].lower()
     if base not in ("", "all", "auto") and base not in langs:
         return False
     if set(langs) == {"en"} and any(c.isalpha() and not c.isascii() for c in query):
         return False
     said = _said_in()
-    return all(word not in said or not said[word].isdisjoint(langs) for word in _words(query))
+    known = [not said[word].isdisjoint(langs) for word in _words(query) if word in said]
+    return all(known) or known.count(True) > known.count(False)
 
 
 def parse_langs(raw: str) -> tuple[str, ...]:
@@ -169,20 +168,30 @@ def load(space: str) -> Vectors:
     return Vectors(data, space)
 
 
-def vote(near: t.Sequence[float], kinds: t.Sequence[str | None], k: int, floor: float, gap: float) -> str | None:
-    """The one kind that more than half of the ``k`` nearest examples are of.
-    An example whose kind is None has no part in it.
+def best(near: t.Sequence[float], kinds: t.Sequence[str | None]) -> tuple[str, float, float]:
+    """The kind nearest to a search, its score and its lead over the next kind.
 
-    None unless its nearest example is at ``floor`` or above and the nearest
-    counter-example, wherever it ranks, is at least ``gap`` further away."""
-    first = heapq.nlargest(k, (at for at, kind in enumerate(kinds) if kind is not None), key=near.__getitem__)
-    counted = collections.Counter(kinds[at] for at in first).most_common(1)
-    if not counted or counted[0][0] == NONE or counted[0][1] * 2 <= k:
-        return None
-    kind = counted[0][0]
-    best = max(near[at] for at in first if kinds[at] == kind)
-    against = max((value for value, other in zip(near, kinds) if other == NONE), default=-1.0)
-    return kind if best >= floor and best - against >= gap else None
+    The score of a kind is the mean of its two nearest examples, so one example
+    that happens to share a word is not enough. The counter-examples are a kind
+    like any other, :data:`NONE`. An example whose kind is None has no part."""
+    two: dict[str, tuple[float, float]] = {}
+    for value, kind in zip(near, kinds):
+        if kind is None:
+            continue
+        first, second = two.get(kind, (-1.0, -1.0))
+        if value > second:
+            two[kind] = (value, first) if value > first else (first, value)
+    ranked = sorted(((sum(pair) / 2, kind) for kind, pair in two.items()), reverse=True)
+    if not ranked:
+        return NONE, -1.0, 0.0
+    return ranked[0][1], ranked[0][0], ranked[0][0] - (ranked[1][0] if len(ranked) > 1 else -1.0)
+
+
+def vote(near: t.Sequence[float], kinds: t.Sequence[str | None], floor: float, gap: float) -> str | None:
+    """The kind of tool to show: the :func:`best` one when its score is at
+    ``floor`` or above and leads every other kind by ``gap``, else None."""
+    kind, score, lead = best(near, kinds)
+    return kind if kind != NONE and score >= floor and lead >= gap else None
 
 
 @functools.lru_cache(maxsize=4)
@@ -197,12 +206,12 @@ def _listed(
 
 
 def chosen(
-    near: t.Sequence[float], names: t.Sequence[str], k: int, floor: float, gap: float, langs: t.Iterable[str] = ("en",)
+    near: t.Sequence[float], names: t.Sequence[str], floor: float, gap: float, langs: t.Iterable[str] = ("en",)
 ) -> list[int]:
     """The places in ``names``, the listed tools, of those to show. An example
     of a kind that nobody lists counts as a counter-example: "loosen a stuck
     nut" shows nothing until there is a wrench. Only examples in ``langs`` can
     open the block. Counter-examples in every language can keep it shut."""
     places, kinds = _listed(tuple(names), tuple(langs))
-    kind = vote(near, kinds, k, floor, gap)
+    kind = vote(near, kinds, floor, gap)
     return places[kind] if kind else []

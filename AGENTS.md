@@ -152,10 +152,9 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
-| `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the kind of tool whose example searches are nearest in meaning. It needs the next three and `xoxd_search/tool_examples.vec`, and the process does not start without them. See "Near you in Lewiston-Auburn" |
-| `XOXD_LOCAL_TOOL_K` | How many of the nearest example searches vote, 1 to 25. More than half must be of one kind of tool. No default, because it is settled only with the file of vectors |
-| `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of the nearest example of that kind. No default, for the same reason |
-| `XOXD_LOCAL_TOOL_GAP` | How much nearer that example must be than the nearest counter-example, 0 to 1. No default, for the same reason |
+| `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the kind of tool whose example searches are nearest in meaning. It needs the next two and `xoxd_search/tool_examples.vec`, and the process does not start without them. See "Near you in Lewiston-Auburn" |
+| `XOXD_LOCAL_TOOL_FLOOR` | The least mean cosine similarity, 0 to 1, of the two nearest example searches of the kind shown. No default, because it is settled only with the file of vectors |
+| `XOXD_LOCAL_TOOL_GAP` | How far that mean must lead the same mean of every other kind and of the counter-examples, 0 to 1. No default, for the same reason |
 | `XOXD_LOCAL_TOOL_LANGS` | The languages that may open the block by meaning, comma separated from `en`, `es`, `fr`, `pt`, `so` and `ar`. Default `en`: nobody has reviewed the others. A visitor's search language or a word that only examples of another language have keeps it shut |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
@@ -1030,9 +1029,10 @@ off in the preferences, and then no query is read as local either.
   Bus lists a wrench and a vacuum.
 - **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. When no word
   rule opens the block, the page compares the search with the example searches
-  in `xoxd_search/tool_examples.json`. "Tools that may help" opens when more
-  than half of the k nearest are of one kind of tool, the nearest of them is at
-  the floor or above and the nearest counter-example is further away by the gap.
+  in `xoxd_search/tool_examples.json`. The score of a kind is
+  the mean of its two nearest examples, and the counter-examples are a kind like
+  the others. "Tools that may help" opens for the best kind when its score is at
+  the floor or above and leads every other kind by the gap.
   It starts no embed call: it takes the vector that the result cache already has
   for the search, or the one in the cached row on an exact hit. A late vector, a
   late database and a tool list that was not read yet leave the strip.
@@ -1104,11 +1104,13 @@ off in the preferences, and then no query is read as local either.
   open rows, and score the held ones with `--held` once, at the end. Rows
   marked `written by another person` come from a reader who had not seen the
   table.
-- **Measure the vote.** `tests/relevance/near_grid.py texts` prints each text to
-  embed: the examples and the test queries that reach the vector. `grid` takes
-  the file with a bge-m3 vector on each row and counts needs found and false
-  blocks for each k, floor and gap on one half. `held` scores the other half
-  once. `pack` writes `xoxd_search/tool_examples.vec`.
+- **Measure the two numbers.** `tests/relevance/near_grid.py texts` prints each
+  text to embed: the examples and the test queries that reach the vector. `grid`
+  takes the file with a bge-m3 vector on each row and counts needs found, wrong
+  tools and false blocks for each floor and gap on the open rows. It also scores
+  each kind at the point chosen without that kind, a fairer guess than the best
+  cell. `blind` scores rows that nobody has tuned on. Run it once for a set.
+  `pack` writes `xoxd_search/tool_examples.vec`.
 
 ### Site search page
 

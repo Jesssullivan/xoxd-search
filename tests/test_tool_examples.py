@@ -53,25 +53,31 @@ KINDS = ["saw", "saw", "saw", "drill", "drill", te.NONE, te.NONE]
 
 
 @pytest.mark.parametrize(
-    "near, k, floor, gap, kind",
+    "near, kind",
     [
-        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.5, 0.1], 3, 0.6, 0.2, "saw"),
-        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.5, 0.1], 3, 0.81, 0.2, None),  # under the floor
-        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.65, 0.1], 3, 0.6, 0.2, None),  # a counter-example is too near
-        ([0.8, 0.5, 0.1, 0.7, 0.1, 0.4, 0.1], 3, 0.6, 0.2, "saw"),  # two of three
-        ([0.8, 0.1, 0.1, 0.7, 0.1, 0.1, 0.1], 2, 0.6, 0.2, None),  # one each
-        ([0.8, 0.1, 0.1, 0.3, 0.1, 0.4, 0.5], 3, 0.6, 0.2, None),  # two counter-examples of three
-        ([0.8, 0.1, 0.1, 0.3, 0.1, 0.4, 0.5], 1, 0.6, 0.2, "saw"),
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.5, 0.5], "saw"),
+        ([0.7, 0.1, 0.8, 0.1, 0.1, 0.5, 0.5], "saw"),  # any two of them
+        ([0.9, 0.2, 0.1, 0.1, 0.1, 0.3, 0.3], None),  # one example alone is chance
+        ([0.7, 0.6, 0.6, 0.1, 0.1, 0.1, 0.1], None),  # under the floor
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.7, 0.7], None),  # the counter-examples are too near
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.9, 0.2], "saw"),  # one counter-example alone is chance too
+        ([0.8, 0.7, 0.1, 0.7, 0.7, 0.1, 0.1], None),  # so is another kind
+        ([0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9], None),
     ],
 )
-def test_the_vote(near, k, floor, gap, kind):
-    assert te.vote(near, KINDS, k, floor, gap) == kind
+def test_the_vote(near, kind):
+    assert te.vote(near, KINDS, 0.7, 0.1) == kind
+
+
+def test_the_lead_is_over_the_next_kind():
+    assert te.best([0.8, 0.6, 0.1, 0.5, 0.7, 0.2, 0.2], KINDS) == ("saw", pytest.approx(0.7), pytest.approx(0.1))
+    assert te.best([0.9, 0.3], [None, te.NONE])[0] == te.NONE and te.best([], [])[0] == te.NONE
 
 
 def test_a_kind_nobody_lists_counts_against():
     near = [0.9 if e.kind == "wrench" else 0.7 if e.kind == "drill" else 0.1 for e in te.examples()]
-    assert te.chosen(near, NAMES, 3, 0.5, 0.1) == []
-    assert te.chosen(near, [*NAMES, "Socket set"], 3, 0.5, 0.1) == [len(NAMES)]
+    assert te.chosen(near, NAMES, 0.5, 0.1) == []
+    assert te.chosen(near, [*NAMES, "Socket set"], 0.5, 0.1) == [len(NAMES)]
 
 
 def test_only_the_languages_that_may_open_vote():
@@ -79,12 +85,12 @@ def test_only_the_languages_that_may_open_vote():
         return [0.9 if (e.kind, e.lang) == ("drill", lang) else 0.1 for e in te.examples()]
 
     drill = NAMES.index("DeWalt Cordless Drill (18v)")
-    assert te.chosen(near("en"), NAMES, 3, 0.5, 0.1) == [drill]
-    assert te.chosen(near("es"), NAMES, 3, 0.5, 0.1) == []
-    assert te.chosen(near("es"), NAMES, 3, 0.5, 0.1, ("en", "es")) == [drill]
+    assert te.chosen(near("en"), NAMES, 0.5, 0.1) == [drill]
+    assert te.chosen(near("es"), NAMES, 0.5, 0.1) == []
+    assert te.chosen(near("es"), NAMES, 0.5, 0.1, ("en", "es")) == [drill]
     # A counter-example in any language keeps the block shut.
     shut = [0.95 if (e.kind, e.lang) == (te.NONE, "so") else value for e, value in zip(te.examples(), near("en"))]
-    assert te.chosen(shut, NAMES, 1, 0.5, 0.1) == []
+    assert te.chosen(shut, NAMES, 0.5, 0.1) == []
 
 
 @pytest.mark.parametrize(
@@ -96,6 +102,8 @@ def test_only_the_languages_that_may_open_vote():
         ("put up shelves", "fr-CA", ("en",), False),
         ("cortar tablas", "all", ("en",), False),
         ("cortar tablas", "all", ("en", "es"), True),
+        ("a week of camping in the woods", "all", ("en",), True),  # "week" is in a French example
+        ("karaoke para fiesta", "all", ("en",), False),
         ("qalabka alwaaxa", "all", ("en", "es"), False),
         ("étagère", "all", ("en",), False),
         ("منشار", "all", ("en",), False),

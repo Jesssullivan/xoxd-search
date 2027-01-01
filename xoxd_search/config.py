@@ -264,15 +264,14 @@ class Config:
     # it the page shows no local part.
     local_timeout: float = 0.2
     # Tools by meaning (XOXD_LOCAL_TOOL_NEAR), for a search no word rule
-    # answers. More than half of the k nearest example searches must be of one
-    # kind of tool, the nearest of them at least at the floor in cosine
-    # similarity and ahead of every counter-example by the gap. The three are
-    # settled only with the file of vectors, so there is no default: turning it
-    # on without all of them is refused. Only searches and examples in
+    # answers. The mean cosine similarity of the two nearest example searches of
+    # one kind of tool must be at the floor or above and lead every other kind,
+    # the counter-examples among them, by the gap. Both are settled only with
+    # the file of vectors, so there is no default: turning it on without them
+    # is refused. Only searches and examples in
     # local_tool_langs open the block: nobody has reviewed the other languages.
     # See tool_examples.py.
     local_tool_near: bool = False
-    local_tool_k: int = 0
     local_tool_floor: float = 0.0
     local_tool_gap: float = 0.0
     local_tool_langs: tuple[str, ...] = ("en",)
@@ -379,7 +378,6 @@ class Config:
             local_enabled=_bool(env, "XOXD_LOCAL", cls.local_enabled),
             local_timeout=_float(env, "XOXD_LOCAL_TIMEOUT", cls.local_timeout),
             local_tool_near=_bool(env, "XOXD_LOCAL_TOOL_NEAR", cls.local_tool_near),
-            local_tool_k=_int(env, "XOXD_LOCAL_TOOL_K", cls.local_tool_k),
             local_tool_floor=_float(env, "XOXD_LOCAL_TOOL_FLOOR", cls.local_tool_floor),
             local_tool_gap=_float(env, "XOXD_LOCAL_TOOL_GAP", cls.local_tool_gap),
             local_tool_langs=tool_examples.parse_langs(env.get("XOXD_LOCAL_TOOL_LANGS", "en")),
@@ -392,11 +390,8 @@ class Config:
     def validate(self) -> None:
         if not 0.0 < self.local_timeout <= 1.0:
             raise ValueError("XOXD_LOCAL_TIMEOUT must be above 0 and at most 1 second")
-        if self.local_tool_near:
-            if not 1 <= self.local_tool_k <= tool_examples.K_MAX:
-                raise ValueError(f"XOXD_LOCAL_TOOL_NEAR needs XOXD_LOCAL_TOOL_K from 1 to {tool_examples.K_MAX}")
-            if not (0.0 < self.local_tool_floor < 1.0 and 0.0 < self.local_tool_gap < 1.0):
-                raise ValueError("XOXD_LOCAL_TOOL_NEAR needs XOXD_LOCAL_TOOL_FLOOR and XOXD_LOCAL_TOOL_GAP between 0 and 1")
+        if self.local_tool_near and not (0.0 < self.local_tool_floor < 1.0 and 0.0 < self.local_tool_gap < 1.0):
+            raise ValueError("XOXD_LOCAL_TOOL_NEAR needs XOXD_LOCAL_TOOL_FLOOR and XOXD_LOCAL_TOOL_GAP between 0 and 1")
         if not 1 <= self.gftb_max_pages <= GFTB_MAX_PAGES_CEILING:
             raise ValueError(f"XOXD_GFTB_MAX_PAGES must be 1 to {GFTB_MAX_PAGES_CEILING}")
         if parse_widget_origin(self.gftb_widget_origin) != self.gftb_widget_origin:

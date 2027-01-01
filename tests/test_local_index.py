@@ -670,7 +670,7 @@ def test_near_tools_ask_no_embedder_and_read_the_cached_vector(monkeypatch):
             assert vec == [0.6, 0.8] and until > time.monotonic()
             return [0.9 if e.kind == "sewing" else 0.2 for e in tool_examples.examples()]
 
-    cfg = config.Config(local_tool_near=True, local_tool_k=5, local_tool_floor=0.6, local_tool_gap=0.1)
+    cfg = config.Config(local_tool_near=True, local_tool_floor=0.6, local_tool_gap=0.1)
     gateway = Embedder()
     ix = index({li.CACHED_VECTOR_SQL: [("[0.6,0.8]",)]}, gateway)
     listed = toolbus.usable(
