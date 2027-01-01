@@ -619,3 +619,57 @@ def test_a_doc_has_no_field_for_an_author_or_a_picture():
     assert {f.name for f in dataclasses.fields(Doc)} == {
         "kind", "title", "url", "expires_at", "text", "match_terms", "place", "starts_at", "ends_at", "published_at",
     }
+
+
+PHRASES = [(kind, phrase) for kind in jobs.KINDS for phrase in kind.phrases]
+
+
+def test_a_phrase_has_two_parts_or_more_and_one_word_fills_one():
+    for _, phrase in PHRASES:
+        # Two parts at least say something of their own.
+        assert sum(not part <= jobs._PLAIN for part in phrase.parts) > 1 and all(phrase.parts)
+        for at, part in enumerate(phrase.parts):
+            assert part.isdisjoint(frozenset().union(*phrase.parts[at + 1 :], jobs._AROUND)), part
+            # So no word alone opens the block, and neither do all words of one part.
+            assert not phrase.fits(tuple(part))
+
+
+def test_no_words_of_a_phrase_make_an_unsafe_job():
+    """All words that one phrase lets through, at once. The canning kit is for
+    a job that ``unsafe`` always keeps out, and its phrases name sour and sweet
+    things only. The stand of a Christmas tree is not a tree that falls."""
+    for kind, phrase in PHRASES:
+        if "canning" not in kind.pattern and not any("stand" in part for part in phrase.parts):
+            said = frozenset().union(*phrase.parts, phrase.beside, jobs._PLAIN, jobs._AROUND)
+            assert not unsafe(" ".join(sorted(said))), phrase
+
+
+def offered(query):
+    return {name for name in LISTED if jobs.does(name, jobs.asked(query))}
+
+
+@pytest.mark.parametrize("name, least", [("fresh.jsonl", 34), ("blind.jsonl", 58)])
+def test_phrases_find_tools_for_the_open_sets_and_none_for_their_other_rows(name, least):
+    rows = [json.loads(line) for line in (ROOT / "tests/relevance" / name).read_text().splitlines() if line]
+    assert {row["q"]: offered(row["q"]) for row in rows if not row["local"] and offered(row["q"])} == {}
+    needs = [(row, offered(row["q"])) for row in rows if row["local"]]
+    right = [any(word in tool.casefold() for tool in tools for word in row["words"]) for row, tools in needs]
+    assert sum(right) >= least
+    assert all(good for good, (_, tools) in zip(right, needs) if tools)
+
+
+@pytest.mark.parametrize(
+    "query",
+    """zipper|crooked|crooked house|ripped jeans|long dress|couch cushion covers|window blinds|camping gear|winter camping gear
+    camp in the winter|sleep in the woods tonight|homeless shelter|school backpack|jogging stroller|stroller friendly trails
+    treasure hunt for kids|lost my wedding band|find my keys|birthday party|christmas tree stand|cut down a christmas tree
+    trim a tree by the power line|cut a pipe under the sink|run a new gas line|run a gas line to the kitchen
+    replace water heater|replace lead pipe water line|cut my hand on a board|cut my leg on a board|cut my hand with a saw
+    carry a baby on my back on a snowmobile|take a toddler hiking in the winter|wear a newborn on my back|walk on thin ice
+    winter walks on the lake|hike in deep powder avalanche|make pickles without vinegar|make green bean pickles|space jam
+    my legs hurt when i lay down|my knee hurts when i lay on the floor|take off your pants|cut a bolt off a bike lock
+    sleep in a tent with a heater|find old shells in the field|make a hole in the wall for a wire|refinish a crib
+    cook beans in the slow cooker|a post holding up the porch roof|make a workbench minecraft|right angle triangle""".replace("\n", "|").split("|"),
+)
+def test_words_near_a_phrase_offer_nothing(query):
+    assert offered(query.strip()) == set()
