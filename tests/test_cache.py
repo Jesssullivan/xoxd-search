@@ -285,7 +285,7 @@ def test_sql_uses_halfvec_cosine_and_no_384_vector():
 
 def test_migration_files_move_to_bge_m3_halfvec_hnsw():
     migs = migrate.load()
-    assert [m.version for m in migs] == [1, 2, 3, 4]
+    assert [m.version for m in migs] == [1, 2, 3, 4, 5]
     # Check the statements, not the comment that explains the old column.
     m2 = re.sub(r"--[^\n]*", "", migs[1].sql)
     assert "DROP COLUMN IF EXISTS query_embedding" in m2
@@ -310,6 +310,18 @@ def test_migration_4_adds_the_time_range_and_engine_filters():
     assert "DROP" not in m4
     assert "time_range = %(time_range)s" in cache.SEMANTIC_SQL
     assert "engines = %(engines)s" in cache.SEMANTIC_SQL
+
+
+def test_migration_5_adds_the_local_index_and_outlives_a_missing_pg_trgm():
+    sql = migrate.load()[4].sql
+    m5 = re.sub(r"--[^\n]*", "", sql)
+    assert "CREATE TABLE local_docs" in m5 and "CREATE TABLE local_source_state" in m5
+    assert "embedding halfvec(1024)" in m5
+    assert re.search(r"USING hnsw \(embedding halfvec_cosine_ops\) WITH \(m = 16, ef_construction = 64\)", m5)
+    assert "searxng_cache" not in m5 and "DROP" not in m5
+    block = m5[m5.index("DO $$") :]
+    assert "pg_trgm" not in m5[: m5.index("DO $$")]
+    assert re.search(r"CREATE EXTENSION IF NOT EXISTS pg_trgm;.*EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING", block, re.S)
 
 
 # The sha256 of each merged migration. An applied file is never edited.
@@ -371,10 +383,10 @@ def test_typeahead_vector_failures_and_backlog_never_fail_a_store():
 def test_migrate_applies_once_under_the_lock_and_refuses_an_edited_file():
     db = FakeDB()
     with db.connection() as conn:
-        assert migrate.apply(conn) == [1, 2, 3, 4]
+        assert migrate.apply(conn) == [1, 2, 3, 4, 5]
         assert migrate.apply(conn) == []
     assert db.locks == ["lock", "unlock", "lock", "unlock"]
-    assert set(db.ledger) == {1, 2, 3, 4}
+    assert set(db.ledger) == {1, 2, 3, 4, 5}
 
     edited = [migrate.Migration(m.version, m.name, m.sql + "\n-- edit") for m in migrate.load()]
     with db.connection() as conn, pytest.raises(migrate.MigrationError):

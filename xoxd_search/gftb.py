@@ -8,10 +8,11 @@ pages that https://greatfallstoolbus.org/sitemap.xml lists.
 - Every request goes to ``HOST`` on port 443 over TLS. The connection target
   is that constant. A URL from the sitemap or a ``Location`` header only
   gives the path, after :func:`canonical` accepted it.
-- ``members.greatfallstoolbus.org`` holds private pages. It is refused by
-  exact host on every path, as is every other host, a URL with userinfo or
-  an explicit port, and a host with a trailing dot or a character outside
-  ASCII letters, digits, dots and hyphens.
+- ``members.greatfallstoolbus.org`` also holds private pages. This crawler
+  refuses it by exact host on every path, as it does every other host, a URL
+  with userinfo or an explicit port, and a host with a trailing dot or a
+  character outside ASCII letters, digits, dots and hyphens. The two public
+  feeds of that host have a reader of their own, ``toolbus.py``.
 - A refresh fetches the sitemap and each page it lists, at most
   ``XOXD_GFTB_MAX_PAGES`` pages (default ``config.GFTB_MAX_PAGES``, never
   over ``config.GFTB_MAX_PAGES_CEILING``), ``MAX_PAGE_BYTES`` a page, ``MAX_REDIRECTS``
@@ -62,7 +63,8 @@ log.setLevel(logging.INFO)
 HOST = "greatfallstoolbus.org"
 ORIGIN = "https://" + HOST
 SITEMAP_URL = ORIGIN + "/sitemap.xml"
-# Private member pages. Never fetched and never a result, on any path.
+# The members site. This crawler never fetches it and never gives it as a
+# result, on any path. toolbus.py reads its two public feeds.
 REFUSED_HOSTS = frozenset({"members." + HOST})
 
 USER_AGENT = "xoxd-search-gftb/1 (+https://search.xoxd.ai)"
@@ -264,11 +266,11 @@ def _left(deadline: float) -> float:
     return left
 
 
-def _open(deadline: float, watchdog: _Watchdog) -> socket.socket:
-    """A connected socket to ``_TARGET``, after the TLS handshake when it
-    speaks TLS. The lookup, the connect and the handshake all run under the
+def _open(name: str, target: tuple[str, int, bool], deadline: float, watchdog: _Watchdog) -> socket.socket:
+    """A connected socket to ``target``, after the TLS handshake for ``name``
+    when it speaks TLS. The lookup, the connect and the handshake all run under the
     deadline, and every socket is watched before it first waits."""
-    host, port, tls = _TARGET
+    host, port, tls = target
     err: OSError | None = None
     sock: socket.socket | None = None
     for family, kind, proto, _, addr in _resolve(host, port, deadline):
@@ -288,7 +290,7 @@ def _open(deadline: float, watchdog: _Watchdog) -> socket.socket:
         raise err or OSError("no address")
     if not tls:
         return sock
-    wrapped = ssl.create_default_context().wrap_socket(sock, server_hostname=HOST, do_handshake_on_connect=False)
+    wrapped = ssl.create_default_context().wrap_socket(sock, server_hostname=name, do_handshake_on_connect=False)
     watchdog.watch(wrapped)
     wrapped.settimeout(_left(deadline))
     wrapped.do_handshake()
@@ -296,7 +298,20 @@ def _open(deadline: float, watchdog: _Watchdog) -> socket.socket:
 
 
 def https_get(path: str, timeout: float, max_bytes: int) -> Response:
-    """GET ``path`` from ``HOST`` on port 443.
+    """GET ``path`` from ``HOST`` on port 443, as :func:`request` does."""
+    return request(HOST, _TARGET, path, timeout, max_bytes)
+
+
+def request(
+    name: str,
+    target: tuple[str, int, bool],
+    path: str,
+    timeout: float,
+    max_bytes: int,
+    accept: str = "text/html,application/xml;q=0.9,*/*;q=0.1",
+) -> Response:
+    """GET ``path`` of the host ``name`` from the address ``target``. The
+    caller fixes both: neither comes from a page, a feed or a redirect.
 
     One deadline, ``timeout`` seconds from the call, covers the DNS lookup,
     the connect, the TLS handshake, the request and the whole reply. A
@@ -312,18 +327,18 @@ def https_get(path: str, timeout: float, max_bytes: int) -> Response:
     conn: http.client.HTTPConnection | None = None
     sock: socket.socket | None = None
     try:
-        sock = _open(deadline, watchdog)
+        sock = _open(name, target, deadline, watchdog)
         sock.settimeout(_left(deadline))
-        conn = http.client.HTTPConnection(HOST, 443)
+        conn = http.client.HTTPConnection(name, 443)
         # http.client does not dial a connection that already has a socket.
         conn.sock = sock
         conn.request(
             "GET",
             path,
             headers={
-                "Host": HOST,
+                "Host": name,
                 "User-Agent": USER_AGENT,
-                "Accept": "text/html,application/xml;q=0.9,*/*;q=0.1",
+                "Accept": accept,
                 "Accept-Encoding": "identity",
             },
         )

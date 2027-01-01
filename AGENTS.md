@@ -77,6 +77,8 @@ GF's linux executor has no `python3` on PATH. `.bazelrc` and every row set
 or py_binary starts the hermetic interpreter. `//tests:lanes_test` fails a row
 without it. It also fails when a test is in no row, in two rows or outside
 `//tests:all`, so a new test joins the suite and one row in the same change.
+A row holds at most 32 targets, or GF refuses the plan. `tests-local` holds
+the tests of the Tool Bus tools and the local search, `tests` the others.
 
 ## Image publication
 
@@ -90,6 +92,12 @@ layers or the base differs from the pins in `image/BUILD.bazel`.
 
 - Base index: `sha256:57d64e9839127a753276bc3064cef4ed2e7ef3dde4bfce5cf48cd046edd8c694`
 - Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
+
+Times are shown on `xoxd_search/zone.py`, which reads the system's time zone
+data. The base has it: `usr/share/zoneinfo/America/New_York` is in its first
+layer, `sha256:8dc45396...`, read on January 1, 2027. The tests take it from
+the `tzdata` wheel. With neither, the module does not import and the service
+does not start, so look for that file before a base change.
 
 A base change moves the index digest in `MODULE.bazel`, the base label and
 `base_manifest` in `image/BUILD.bazel` and these two lines, the layer count
@@ -144,6 +152,7 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
+| `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
 The image sets `GRANIAN_WORKERS=2`, `GRANIAN_BLOCKING_THREADS=16` and
@@ -591,9 +600,11 @@ with that plugin on (`PER_VISITOR_PLUGINS`). Such a search counts as
 ### Great Falls Tool Bus site search
 
 Jess chose "Site search via search.xoxd.ai" for greatfallstoolbus.org
-(Linear TIN-3814, `2c94aef3`). The engine `gftb` answers only from the pages
-that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
-`xoxd_search/gftb.py`, and `searx/engines/gftb.py` is the overlay adapter.
+(Linear TIN-3814, `2c94aef3`). The engine `gftb` answers from the pages
+that `https://greatfallstoolbus.org/sitemap.xml` lists, and from the club's
+tools and notices. This section is about the pages, `xoxd_search/gftb.py`. See
+"Tools and notices" for the rest. `searx/engines/gftb.py` is the
+overlay adapter.
 
 - The stable request is `GET /search?q=<text>&engines=gftb`. `!gftb` works
   too. An explicit `engines` list loads a disabled engine
@@ -603,8 +614,8 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
   sent before. The club pages answer a site search box. Mixed into every
   general search they would outrank the web for any word the site uses. A
   visitor can still turn it on in preferences.
-- `members.greatfallstoolbus.org` is private. It is refused by exact host on
-  every path. Every request dials `greatfallstoolbus.org:443` itself, and a
+- `members.greatfallstoolbus.org` holds private and public pages.
+  The page crawler refuses it by exact host on every path. Every request dials `greatfallstoolbus.org:443` itself, and a
   sitemap entry or a redirect only gives a path after `gftb.canonical`
   accepts it. Userinfo, a port, a trailing dot, another scheme and any other
   host are refused.
@@ -645,6 +656,143 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
 - The crawler sends its requests one after another with no pause between
   them, and it does not read `robots.txt`.
 
+### Tools and notices
+
+Jess asked for tool search to be integrated (TIN-8889). The members site
+publishes its public tool list and its notices as two JSON feeds.
+`xoxd_search/toolbus.py` reads them, `xoxd_search/match.py` matches and
+`xoxd_search/local.py` ranks. The engine, `/widget/gftb/search` and
+`/gftb-search` all return tools from the same copy.
+
+- Two paths of `members.greatfallstoolbus.org` are ever requested:
+  `/tools/cards.json` and `/notices.json`, by exact match. Every other path of
+  that host is refused before a connection opens. No redirect is followed.
+  The site's `robots.txt` allowed every path when read by hand on January 1
+  2027. The service does not read that file.
+- The one tool list is on the members site (Jess, `7e1a79cd`, "Members
+  pages"). Each tool links to its page there. This service makes no tool page.
+- Kept of a tool: name, category, use, description, availability line and
+  link. Kept of a notice: title, text, day, link and the place and times of
+  its event. Any other key is dropped as the feed is read.
+- A text is cut to 4,000 characters, then each sentence with an email address,
+  a telephone number, a Tool ID, a street address or a storage place is
+  dropped (`toolbus.without_contacts`). It works by pattern and drops too much
+  rather than too little. An address without a number or a street word, or a
+  neighbor's bare name, is not recognized. A notice's title and its event's
+  place may hold a street address. They are still held to the rest.
+- Each Granian worker reads both feeds at start and then every 5 to 6 minutes,
+  or 2 to 3 after a failure, with 8 seconds and 1 MiB a feed. A feed that
+  fails keeps its last good copy. After 30 minutes without a read the results
+  stop saying whether a tool is available. A notice goes after its day.
+- The matcher is a port of the members site's `src/lib/tools/search.ts`, and
+  `//tests:toolbus_test` runs that file's table of queries. `local.py` first
+  drops words around the tool, such as "borrow", "near me" and "Lewiston", and
+  a slip such as "borow". A query with a word left over needs a sure match on
+  the name, so a general search does not list tools by chance.
+- "and" and the other joining words are never in the index. In the label
+  "Build and fix" the word made "land for rent" list 23 of 25 tools.
+- The matcher stops after 0.1 seconds, or 0.8 of a shorter deadline, and
+  ranks what it has read. It reads the words of names first.
+- An event's text says its day, time and place, on the club's clock.
+- `local.lookup(query, lang, limit, deadline_s)` is the one interface to local
+  results. `strong` is true when an item scores `local.STRONG` or more: it
+  answers the query itself. "drill" is strong. "apache drill" is not. A word
+  that means much else (`local.GENERAL`), such as "router", "square" or
+  "metal", is not strong alone. It is when the query is the tool's own name or
+  asks to borrow: "dry bag", "borrow a router". A new
+  source is a provider in its own file and one line in `local.PROVIDERS`.
+- `gftb` stays `disabled: true` in the general search. Turning it on there
+  would switch the result cache off for every search (`SITE_ENGINES`).
+- The club site's own footer search (gftb-site `src/lib/site-search.ts`) drops
+  any result that is not on `greatfallstoolbus.org`. It shows no tool in place
+  until that file accepts the members tool address. With nothing else found it
+  opens the search page, which lists the tool.
+- `//tests:toolbus_test` and `//tests:local_test` hold all of this on recorded
+  feeds.
+
+### Local index
+
+The stored half of the local search (TIN-8889): tools, events, notices and
+news of Lewiston-Auburn in the cache database, kept fresh outside the web
+processes. `xoxd_search/local_index.py` is the provider
+`local_index:stored_items` of `local.lookup`.
+
+- Migration 0005 makes `local_docs` and `local_source_state`. It adds pg_trgm
+  when it may. When it may not, it raises a WARNING that says so and the code
+  answers by full text and neighbours. `python -m xoxd_search.migrate` prints
+  the warning.
+- `xoxd_search/sources/registry.py` lists every source with its terms, robots
+  rule, interval, stale time, contact and licence note. Each reader is one
+  function. A source that is off names its reason and is never asked. Auburn,
+  both libraries and the LA Metro Chamber are off: each needs a check or a
+  permission first.
+- News keeps the headline, an excerpt of at most 200 characters and the link.
+  No author, picture, full text or model summary is stored. Obituaries, death
+  notices, letters and police logs are skipped. Mail addresses, phone numbers
+  and bare links are cut from every text.
+- `sources/fetch.py` reads each host's `robots.txt` on every run and asks
+  nothing it closes to `xoxd-search-local`. A robots file that cannot be read
+  closes the host for that run. It keeps the file's crawl delay, at most 30
+  seconds. It follows redirects on the same host only.
+- The members host is read through `toolbus.feed_body` alone, so the rule of
+  "Tools and notices" holds here too: the two exact feed paths, no redirect
+  and no other request. That host's `robots.txt` is not read.
+- A feed with rows and no usable one is a failure. Its last good rows stay and
+  the status names it. News dated more than an hour ahead is not usable.
+- `embed` in the registry says whose text may go to the embedder. The City of
+  Lewiston closes its feed path to named AI crawlers, so its text stays out.
+  The Sun Journal's stays out too. The registry says why.
+- `python -m xoxd_search.ingest` runs the due readers once. A failed source
+  keeps its last good rows until they expire. Exit 0: a due source answered or
+  none was due. Exit 1: every due source failed. Exit 2: no database.
+  `--status` prints the run state, `--dry-run` needs no database, `--force`
+  ignores the intervals and `--source NAME` picks one.
+- `GET /local/status.json` gives each source's last success, item count,
+  failures and `stale`. `ok` is false when a source that is on is stale.
+  `failing` names each source whose last read failed. It
+  answers 503 when the state cannot be read.
+- Rights: the web role needs SELECT on the two tables. The ingest role needs
+  SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
+- Three legs, joined by reciprocal rank: full text, trigrams over the title
+  for a misspelling and bge-m3 neighbours. The neighbours are asked only when
+  words gave no sure match and the query names this area, asks for events or
+  news or asks to borrow, in what is left of the deadline. Any other search
+  never asks the embedder. They share the caller row's one slot with searches,
+  so a busy embedder costs that leg alone. A neighbour alone never reaches `local.STRONG`.
+- `strong` follows the rules of `local.py` and `match.py`, by the same
+  functions as the copy in memory. Job words, a trigram and a neighbour find
+  an item and never make it strong. A headline is strong only when the query
+  says "news" or names this area.
+- The deadline holds when the database says nothing: a watchdog shuts the
+  connection's socket, and the index rests for 30 seconds. It rests too when
+  the pool gives no connection within a wait of 0.05 seconds or more.
+- `local.lookup` asks memory first, gives each provider but the last at
+  most 0.6 of the time left and keeps back a fifth of the deadline. So the tools in memory
+  reach the page in time while the database is stopped.
+- Every statement leaves out expired rows and events that have ended.
+- "LA events" and "news" have no word to match. They list the next events or
+  the newest news, with every source in turn. "this
+  weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
+  that names days gets those days, and when nothing is on then the next
+  events, none of them strong. `local_index.days_asked` gives a caller the
+  days. "live music" and "concerts" list the events with a word for music in
+  the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
+  "lewiston" and "auburn" are put right. Government meetings come after public
+  events, in a list and in a word search, unless the query says "meeting",
+  "council" or the like. "the weekend" alone
+  lists events and is not strong.
+- News goes by place first: headlines with the city that was asked for, then
+  either city, then a town of `local_index.NEARBY`, then those that name one
+  of them in the excerpt, then the rest. `NEARBY` is a short list reviewed by
+  hand. Poland, Durham, Leeds and Wales are not in it, since each is as often
+  another place.
+- `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
+  saw. The words are this repository's, matched and never shown.
+- `//tests:local_pg_test` runs the SQL on a real PostgreSQL when
+  `XOXD_TEST_PG_URL` is set, and is skipped in GF's rows. Run it by hand after
+  any change to the SQL. `//tests:local_index_test`, `//tests:ingest_test` and
+  `//tests:local_sources_test` need no database.
+
 ### Site search widget
 
 Jess asked for tool search on the club's site, "perhraps even a dedicated
@@ -663,8 +811,9 @@ these two lines, the stylesheet in its head and the form where the box goes:
   on the origin of the form's `action` and lists the pages under the form.
   The list is a polite live region with a status line, each result a link.
   Escape clears it. When the request fails the form posts as above.
-- The JSON holds pages of the gftb index alone, at most 10, each URL passed
-  by the host rule again. It sets no cookie and `Cache-Control: no-store`.
+- The JSON holds the club's pages, tools and notices, at most 10, each URL
+  passed by the host rules again. `kind` says which one a result is: `page`,
+  `tool`, `notice` or `event`. It sets no cookie and `Cache-Control: no-store`.
   The route logs nothing and stores no cache row. The script sends no
   cookie and no referrer, keeps nothing in storage and asks no other host.
   The stylesheet loads no file and styles only its own classes.
@@ -693,7 +842,7 @@ these two lines, the stylesheet in its head and the form where the box goes:
 
 `<xoxd-gftb-search>` is the dedicated widget: one script,
 `xoxd_search/widget/gftb-search.js`, that draws its own box and list in a
-shadow root. It reads the same `/widget/gftb/search` JSON, unchanged. The
+shadow root. It reads the same `/widget/gftb/search` JSON. The
 two files above stay byte for byte for the pages that embed them. A page
 needs these two lines where the box goes:
 
@@ -845,9 +994,9 @@ stylesheet in `xoxd_search/tool_page/`.
   disallows `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=`
   query, so engines may read the page. The repository serves no sitemap of its
   own.
-- It says what it searches: the club's public pages that its sitemap lists,
-  read about once a day. It says it does not search the members site and
-  lists no tool, and links the members Tools page (Jess, TIN-8889
+- It says what it searches: the club's tools and notices, read every few
+  minutes, and its public pages, read about once a day. It says each tool
+  opens on the members site and links the Tools page there (Jess, TIN-8889
   `7e1a79cd`, "Members pages"). It makes no claim about what the service
   keeps.
 - It holds the `<xoxd-gftb-search>` element around a plain form. With

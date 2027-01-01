@@ -363,6 +363,30 @@ pytest_test(
 )
 
 pytest_test(
+    name = "toolbus_test",
+    size = "small",
+    src = "test_toolbus.py",
+    data = [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
+    name = "local_test",
+    size = "small",
+    src = "test_local.py",
+    data = [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+        "//third_party:searxng/searx/engines/gftb.py",
+        "//third_party:searxng/searx/settings.yml",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
     name = "lanes_test",
     size = "small",
     src = "test_lanes.py",
@@ -449,6 +473,48 @@ pytest_test(
     deps = ["//xoxd_search"],
 )
 
+pytest_test(
+    name = "ingest_test",
+    size = "small",
+    src = "test_ingest.py",
+    data = ["fixtures/local/dla-events.json"],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
+    name = "local_index_test",
+    size = "small",
+    src = "test_local_index.py",
+    data = [
+        "fixtures/toolbus-cards.json",
+        "//third_party:searxng/searx/webapp.py",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+# Skipped without XOXD_TEST_PG_URL and psycopg, which GF's rows do not have.
+pytest_test(
+    name = "local_pg_test",
+    size = "small",
+    src = "test_local_pg.py",
+    data = glob(["fixtures/local/*"]) + [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
+    name = "local_sources_test",
+    size = "small",
+    src = "test_local_sources.py",
+    data = glob(["fixtures/local/*"]) + [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+    ],
+    deps = ["//xoxd_search"],
+)
+
 test_suite(
     name = "all",
     tests = [
@@ -462,11 +528,16 @@ test_suite(
         ":extensions_test",
         ":gftb_test",
         ":image_test",
+        ":ingest_test",
         ":justfile_test",
         ":lanes_test",
         ":latency_test",
         ":local_block_test",
         ":named_engines_test",
+        ":local_index_test",
+        ":local_pg_test",
+        ":local_sources_test",
+        ":local_test",
         ":onion_test",
         ":settings_test",
         ":site_identity_test",
@@ -479,6 +550,7 @@ test_suite(
         ":suggest_test",
         ":theme_test",
         ":timing_test",
+        ":toolbus_test",
         ":tool_page_test",
         ":ux_test",
         ":valkey_test",

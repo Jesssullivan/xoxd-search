@@ -1,0 +1,40 @@
+<?xml version="1.0"?><rss version="2.0" xmlns:calendarEvent="https://www.lewistonmaine.gov/Calendar.aspx"><channel>
+	<title>Lewiston, ME - Calendar</title>
+	<link>https://www.lewistonmaine.gov/Calendar.aspx</link>
+	<lastBuildDate>Fri, 01 Jan 2027 01:00:21 -0500</lastBuildDate>
+	<description>Lewiston, ME - Get the latest events</description>
+	<language>en-us</language>
+	<item>
+		<title>Inauguration for Elected Officials</title>
+		<link>https://www.lewistonmaine.gov/Calendar.aspx?EID=3144</link>
+		<pubDate>Wed, 23 Dec 2026 08:49:02 -0500</pubDate>
+		<description>&lt;strong&gt;Event date:&lt;/strong&gt; January 4, 2027 &lt;br&gt;&lt;strong&gt;Event Time: &lt;/strong&gt;07:30 PM - 11:59 PM&lt;br&gt;&lt;strong&gt;Location:&lt;/strong&gt; &lt;br&gt;The Clarion Hotel&lt;br&gt;490 Pleasant Street&lt;br&gt;Lewiston, ME 04240&lt;br&gt;&lt;strong&gt;Description:&lt;/strong&gt;&lt;br&gt;Will be held at The Clarion Hotel, 490 Pleasant Street, Lewiston.</description>
+		<calendarEvent:EventDates> January 4, 2027 </calendarEvent:EventDates>
+		<calendarEvent:EventTimes>07:30 PM - 11:59 PM</calendarEvent:EventTimes>
+		<calendarEvent:Location>The Clarion Hotel&lt;br&gt;490 Pleasant StreetLewiston, ME 04240</calendarEvent:Location>
+		
+		<guid isPermaLink="false">https://www.lewistonmaine.gov/Calendar.aspx?EID=3144/639336089420000000</guid>
+	</item>
+	<item>
+		<title>Public Safety Committee Meeting #7</title>
+		<link>https://www.lewistonmaine.gov/Calendar.aspx?EID=3118</link>
+		<pubDate>Tue, 01 Sep 2026 09:01:25 -0500</pubDate>
+		<description>&lt;strong&gt;Event date:&lt;/strong&gt; January 5, 2027 &lt;br&gt;&lt;strong&gt;Event Time: &lt;/strong&gt;03:00 PM - 04:00 PM&lt;br&gt;&lt;strong&gt;Location:&lt;/strong&gt; &lt;br&gt;27 Pine Street&lt;br&gt;Lewiston, ME 04240</description>
+		<calendarEvent:EventDates> January 5, 2027 </calendarEvent:EventDates>
+		<calendarEvent:EventTimes>03:00 PM - 04:00 PM</calendarEvent:EventTimes>
+		<calendarEvent:Location>27 Pine StreetLewiston, ME 04240</calendarEvent:Location>
+		
+		<guid isPermaLink="false">https://www.lewistonmaine.gov/Calendar.aspx?EID=3118/639238500850000000</guid>
+	</item>
+	<item>
+		<title>City Council Workshop &amp; Meeting</title>
+		<link>https://www.lewistonmaine.gov/Calendar.aspx?EID=3142</link>
+		<pubDate>Thu, 31 Dec 2026 16:08:24 -0500</pubDate>
+		<description>&lt;strong&gt;Event date:&lt;/strong&gt; January 5, 2027 &lt;br&gt;&lt;strong&gt;Event Time: &lt;/strong&gt;06:00 PM - 11:59 PM&lt;br&gt;&lt;strong&gt;Location:&lt;/strong&gt; &lt;br&gt;27 Pine Street&lt;br&gt;Lewiston, ME 04240&lt;br&gt;&lt;strong&gt;Description:&lt;/strong&gt;&lt;br&gt;Will be held at City Hall, 27 Pine Street, Lewiston 1st Floor in the City Council Chambers. This Workshop and Meeting will be broadcast LIVE over Spectrum Cable TV Government Access Channel 7 and streamed LIVE through the city&#39;s YouTube channel http://www.lewistonmaine.gov/YouTube. Archived copies of this meeting will be available immediately after broadcast on the City YouTube Channel.  Rebroadcasts over Spectrum Cable TV Government Access Channel 7 occurs daily at 7:00 AM, Noon and 7:00 PM until the next LIVE Workshop or Meeting occurs.</description>
+		<calendarEvent:EventDates> January 5, 2027 </calendarEvent:EventDates>
+		<calendarEvent:EventTimes>06:00 PM - 11:59 PM</calendarEvent:EventTimes>
+		<calendarEvent:Location>27 Pine StreetLewiston, ME 04240</calendarEvent:Location>
+		
+		<guid isPermaLink="false">https://www.lewistonmaine.gov/Calendar.aspx?EID=3142/639343265040000000</guid>
+	</item>
+	</channel></rss>

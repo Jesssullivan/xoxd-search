@@ -35,7 +35,9 @@ GFTB_MAX_PAGES_CEILING = 1000
 # The one origin whose pages may read the site search widget's JSON
 # (xoxd_search/widget.py, XOXD_GFTB_WIDGET_ORIGIN): the club's public site.
 GFTB_WIDGET_ORIGIN = "https://greatfallstoolbus.org"
-# Private member pages. Never an allowed origin.
+# The members site. It holds private pages, so it is never an allowed origin and
+# the page crawler never reads it. toolbus.py reads its two public feeds,
+# /tools/cards.json and /notices.json, and no other path.
 GFTB_REFUSED_HOSTS = frozenset({"members.greatfallstoolbus.org"})
 
 

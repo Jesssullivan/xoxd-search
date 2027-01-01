@@ -103,6 +103,10 @@ def main() -> int:  # pragma: no cover - operator entry point
 
     logging.basicConfig(level=logging.INFO)
     with psycopg.connect(os.environ["SEARXNG_PG_CACHE_URL"], autocommit=True) as conn:
+        # A migration says with RAISE WARNING what it could not set up.
+        conn.add_notice_handler(
+            lambda d: log.warning("%s", d.message_primary) if d.severity_nonlocalized == "WARNING" else None
+        )
         applied = apply(conn)
     print(f"applied: {applied or 'none'}")
     return 0

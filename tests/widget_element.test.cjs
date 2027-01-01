@@ -197,9 +197,9 @@ test("results are listed with words and cut to the limit", async () => {
   const v = s.last();
   assert.equal(v.state, "results");
   assert.equal(v.results.length, 3);
-  assert.equal(core.describe(v), "3 pages found.");
+  assert.equal(core.describe(v), "3 results found.");
   assert.deepEqual(plain(v.results[0]), { url: "https://greatfallstoolbus.org/p0/", title: "Page 0", content: "About page 0" });
-  assert.equal(core.describe({ state: "results", results: page(1) }), "1 page found.");
+  assert.equal(core.describe({ state: "results", results: page(1) }), "1 result found.");
 });
 
 test("the limit is 1 to 10, default 5", () => {
@@ -220,7 +220,7 @@ test("no result says so with the query", async () => {
   s.f.calls[0].resolve(reply({ query: "anvil", ready: true, results: [] }));
   await settle();
   assert.equal(s.last().state, "empty");
-  assert.equal(core.describe(s.last()), "No page matches “anvil”.");
+  assert.equal(core.describe(s.last()), "Nothing matches “anvil”.");
 });
 
 test("before the first crawl it says the index is loading", async () => {
@@ -230,6 +230,24 @@ test("before the first crawl it says the index is loading", async () => {
   await settle();
   assert.equal(s.last().state, "notready");
   assert.equal(core.describe(s.last()), "The site index is still loading. Try again in a minute.");
+});
+
+test("a tool found before the first crawl is listed", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  const tool = { url: "https://members.greatfallstoolbus.org/tools/drill", title: "Drill", content: "Tool to borrow.", kind: "tool" };
+  s.f.calls[0].resolve(reply({ query: "drill", ready: false, results: [tool] }));
+  await settle();
+  assert.equal(s.last().state, "results");
+  assert.deepEqual(plain(s.last().results), [{ url: tool.url, title: "Drill", content: "Tool to borrow." }]);
+  assert.equal(core.describe(s.last()), "1 result found.");
+});
+
+test("before the first crawl a reply with no usable link still says the index is loading", () => {
+  const bad = [{ url: "javascript:alert(1)", title: "bad", content: "" }];
+  assert.equal(core.viewOf({ ready: false, results: bad }, "drill", 5).state, "notready");
+  assert.equal(core.viewOf({ ready: true, results: bad }, "drill", 5).state, "empty");
+  assert.equal(core.viewOf(null, "drill", 5).state, "notready");
 });
 
 test("a link that is not https never reaches the list", async () => {
@@ -555,7 +573,7 @@ test("a result that has focus is never removed: the typed search waits until foc
   await e.answer(1, 2);
   assert.equal(e.links().length, 2);
   assert.equal(e.dom.active, e.input);
-  assert.deepEqual(e.dom.status, ["Searching…", "2 pages found."]);
+  assert.deepEqual(e.dom.status, ["Searching…", "2 results found."]);
 });
 
 test("a visit to the results with nothing typed since asks nothing", async () => {
@@ -577,5 +595,5 @@ test("every state has words, and loading states are not empty", () => {
     assert.ok(core.describe({ state, query: "q" }).length > 5, state);
   }
   // A query that looks like a pattern is shown as typed.
-  assert.equal(core.describe({ state: "empty", query: "$& {query}" }), "No page matches “$& {query}”.");
+  assert.equal(core.describe({ state: "empty", query: "$& {query}" }), "Nothing matches “$& {query}”.");
 });

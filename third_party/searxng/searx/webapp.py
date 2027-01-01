@@ -128,6 +128,7 @@ from xoxd_search import named_engines as xoxd_named_engines
 from xoxd_search import place as xoxd_places
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
+from xoxd_search import local_index as xoxd_local_index
 from searx import favicons
 
 from searx.valkeydb import initialize as valkey_initialize
@@ -1121,7 +1122,7 @@ def xoxd_widget_demo():
 # change meaning gets a new path. tests/test_widget.py pins it (TIN-8889).
 @app.route('/widget/gftb/search', methods=['GET', 'OPTIONS'])
 def xoxd_widget_search():
-    """The widget's JSON: pages of the gftb index alone, with CORS for
+    """The widget's JSON: the club's pages, tools and notices, with CORS for
     XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row. An
     address over the limit gets 429 with the same headers
     (searx.limiter.widget_allowed)."""
@@ -1155,6 +1156,14 @@ def xoxd_gftb_search_style():
     """The stylesheet of the site search page."""
     body, mimetype, headers = xoxd_tool_page.style()
     return Response(response=body, status=200, mimetype=mimetype, headers=headers)
+
+
+@app.route(xoxd_local_index.STATUS_PATH, methods=['GET'])
+def xoxd_local_status():
+    """When each source of the local index last answered
+    (xoxd_search/local_index.py, TIN-8889)."""
+    status, body, headers = xoxd_local_index.status_reply()
+    return Response(response=body, status=status, mimetype='application/json', headers=headers)
 
 
 @app.route('/autocompleter', methods=['GET'])

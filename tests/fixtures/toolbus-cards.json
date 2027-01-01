@@ -1,0 +1,366 @@
+{
+ "tools": [
+  {
+   "slug": "1-4-trimmer-router",
+   "name": "1/4\" Trimmer Router",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "4-piece-canning-supply",
+   "name": "4-Piece Canning Supply",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "cook",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "baby-carrier-pack",
+   "name": "Baby carrier pack",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "camp",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "backpacking-tent",
+   "name": "Backpacking Tent",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "camp",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "carpenter-square",
+   "name": "Carpenter square",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "circular-saw",
+   "name": "Circular Saw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "circular-saw-2",
+   "name": "Circular saw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "circular-saw-3",
+   "name": "Circular saw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "crock-pot",
+   "name": "Crock pot",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "cook",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "dewalt-cordless-drill-18v",
+   "name": "DeWalt Cordless Drill (18v)",
+   "category": "power_tools",
+   "categoryLabel": "Power tools",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": {
+    "src": "https://members.greatfallstoolbus.org/tools/photo/2897da87064163fc8fec99b2b68076c441f6572acbda6cf3d32a8537b2f9aa87/480.jpg",
+    "srcset": "https://members.greatfallstoolbus.org/tools/photo/2897da87064163fc8fec99b2b68076c441f6572acbda6cf3d32a8537b2f9aa87/480.jpg 480w, https://members.greatfallstoolbus.org/tools/photo/2897da87064163fc8fec99b2b68076c441f6572acbda6cf3d32a8537b2f9aa87/960.jpg 960w",
+    "width": 480,
+    "height": 320,
+    "alt": "Intake Photo"
+   }
+  },
+  {
+   "slug": "dry-bag",
+   "name": "Dry bag",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "camp",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "external-frame-backpack",
+   "name": "External frame Backpack",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "camp",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "hand-saw",
+   "name": "Hand saw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "jigsaw",
+   "name": "Jigsaw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "karaoke-machine",
+   "name": "Karaoke machine",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "play",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "knee-pads",
+   "name": "Knee Pads",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "laser-level",
+   "name": "Laser Level",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "metal-detector",
+   "name": "Metal Detector",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "play",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "pex-expansion-tool",
+   "name": "PEX Expansion Tool",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "palm-sander",
+   "name": "Palm sander",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "power-sander",
+   "name": "Power Sander",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "rotosaw",
+   "name": "Rotosaw",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "sawzall",
+   "name": "Sawzall",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "build",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  },
+  {
+   "slug": "sewing-machine",
+   "name": "Sewing machine",
+   "category": "sewing_textiles",
+   "categoryLabel": "Sewing and textiles",
+   "use": "sew",
+   "description": "A Singer Heavy Duty Sterling Edition sewing machine and the kit that travels with it: the Singer foot pedal, a Singer maintenance kit, large fabric shears, small fabric snips, mini ripper snips, a seam ripper kit, a green 45 mm rotary cutter, T-pins and a set of heavy-duty bonded nylon thread.",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": {
+    "src": "https://members.greatfallstoolbus.org/tools/photo/4b352669052cb4bdf479e2e84a010af2df99bda00d4e0c65abf3aa1ca1e49ffa/480.jpg",
+    "srcset": "https://members.greatfallstoolbus.org/tools/photo/4b352669052cb4bdf479e2e84a010af2df99bda00d4e0c65abf3aa1ca1e49ffa/480.jpg 480w, https://members.greatfallstoolbus.org/tools/photo/4b352669052cb4bdf479e2e84a010af2df99bda00d4e0c65abf3aa1ca1e49ffa/960.jpg 960w",
+    "width": 480,
+    "height": 320,
+    "alt": "A black Singer Heavy Duty Sterling Edition sewing machine on a white table, seen from the front, with its stitch chart and selection buttons on the right."
+   }
+  },
+  {
+   "slug": "snowshoes",
+   "name": "Snowshoes",
+   "category": "other",
+   "categoryLabel": "Other",
+   "use": "camp",
+   "description": "",
+   "comesWith": [],
+   "availability": {
+    "status": "available",
+    "text": "Available"
+   },
+   "photo": null
+  }
+ ]
+}
