@@ -1,29 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Measure the floor and the margin of tools by meaning (TIN-8889).
+"""Measure the two numbers of tools by meaning (TIN-8889).
 
     python tests/relevance/near_grid.py texts > texts.jsonl
     python tests/relevance/near_grid.py grid vectors.jsonl
-    python tests/relevance/near_grid.py held vectors.jsonl --floor F --margin M
+    python tests/relevance/near_grid.py blind vectors.jsonl --queries rows.jsonl --floor F --gap G
+    python tests/relevance/near_grid.py pack vectors.jsonl
+    python tests/relevance/near_grid.py keep vectors.jsonl --queries rows.jsonl --out rows.vec
 
-``texts`` prints one JSON row for each text to embed, built by the code that
-runs live. ``vectors.jsonl`` is the same rows, each with a ``vector``: the
-answer of bge-m3 (``bge-m3-q8_0``) for the row's ``text``, 1024 numbers of
-length 1. Embed ``text`` byte for byte, one text a call, with no prefix and no
-instruction:
+``texts`` prints one JSON row for each text to embed: the examples and the
+counter-examples of ``xoxd_search/tool_examples.json``, then the test queries.
+``vectors.jsonl`` is the same rows, each with a ``vector``: the answer of bge-m3
+(``bge-m3-q8_0``) for the row's ``text``, 1024 numbers of length 1. Embed
+``text`` byte for byte, one text a call, with no prefix and no instruction. A
+query's text is what the engines are asked, its spaces collapsed. Case and
+accents stay.
 
-- A query: what the engines are asked, its spaces collapsed. Case and accents
-  stay.
-- A tool: ``title. other names, jobs and words, use, category description``,
-  cut to 1,000 characters, by ``ingest.embed_text``.
-
-A change to ``sources/jobs.py`` changes the tools' texts. ``grid`` and ``held``
-then refuse an old file of vectors and say which text is missing.
+After a change to the examples ``grid``, ``blind`` and ``pack`` refuse an old
+file of vectors and say which text is missing.
 
 Only searches that reach the vector are asked for: the word rules open the
-block for the others, or ``sources/unsafe.py`` keeps them out. ``grid`` scores
-half of the needs and half of the others, picked by a hash, and proposes the point that finds
-the most needs with no false block. ``held`` scores the other half at one
-point. Run it once, with the point that ``grid`` proposed.
+block for the others, or ``sources/unsafe.py`` keeps them out.
+
+``grid`` scores every open row: ``tools.jsonl``, ``queries.jsonl`` and
+``fresh.jsonl``. All of them have been tuned on. It then chooses the point
+without one kind of tool and scores the rows of that kind, for each kind in
+turn, and prints the sum: a fairer guess than the best cell. ``blind`` scores
+rows that nobody has tuned on, at one point. Run it once. ``pack`` writes
+``xoxd_search/tool_examples.vec``, the file the image ships. Every score uses
+the numbers of that file. ``keep`` stores the vectors of a spent set for a test,
+two bytes a value: ``blind.jsonl`` and ``blind.vec``, which ``test_relevance.py``
+holds the released numbers to. An example with the same words as a query is left
+out for that query.
+
+Only the languages of ``--langs``, English alone by default, can open the block,
+as with ``XOXD_LOCAL_TOOL_LANGS``.
 
 - found: a fitting tool is in the first 3 of the block.
 - wrong: the block opens for a need and no fitting tool is in its first 3.
@@ -36,8 +46,11 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import re
+import struct
 import sys
 import typing as t
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).absolute().parent
@@ -47,23 +60,40 @@ for folder in (HERE.parents[1], HERE):
 
 import score  # noqa: E402  pylint: disable=wrong-import-position
 
-from xoxd_search import ingest, local, local_block, local_index, place, toolbus  # noqa: E402  pylint: disable=wrong-import-position
+from xoxd_search import local, local_block, place, tool_examples, toolbus  # noqa: E402  pylint: disable=wrong-import-position
 from xoxd_search.embed import check_vector, normalize_query  # noqa: E402  pylint: disable=wrong-import-position
-from xoxd_search.sources.registry import BY_NAME  # noqa: E402  pylint: disable=wrong-import-position
-from xoxd_search.sources.toolbus import read_tools  # noqa: E402  pylint: disable=wrong-import-position
 
 CARDS = HERE.parent / "fixtures/toolbus-cards.json"
-FLOORS = [at / 100 for at in range(30, 81, 2)]
-MARGINS = [at / 100 for at in range(2, 31, 2)]
+SPACE = "bge-m3-q8_0"
+FLOORS = [at / 100 for at in range(60, 82, 2)]
+GAPS = [at / 100 for at in range(1, 15)]
+# A block that should not be there costs as much as this many found.
+COST = 4
 Row = dict[str, t.Any]
+Point = tuple[float, float]
+
+
+class Seen(t.NamedTuple):
+    """What the rule makes of one query, before the floor and the gap."""
+
+    row: Row
+    result: str
+    score: float
+    lead: float
+    # The kind of tool a need is for. A row that needs none has a number.
+    fold: str
 
 
 def tools(cards: Path = CARDS) -> list[Row]:
-    """The listed tools in the order of the feed, with the text of each."""
-    docs = read_tools(BY_NAME["toolbus-tools"], lambda _: cards.read_bytes(), dt.datetime.now(dt.timezone.utc))
+    """The name and the address of each listed tool in the order of the feed."""
+    listed = toolbus.usable(toolbus.feed_rows(cards.read_bytes(), "tools"), toolbus.parse_tool, toolbus.MAX_TOOLS)
+    return [{"title": tool.name, "url": tool.url} for tool in listed]
+
+
+def example_rows() -> list[Row]:
     return [
-        {"kind": "tool", "title": d.title, "url": d.url, "text": ingest.embed_text(d.title, d.match_terms, d.text)}
-        for d in docs
+        {"kind": "example" if e.kind else "counter", "tool": e.kind, "lang": e.lang, "text": e.text}
+        for e in tool_examples.examples()
     ]
 
 
@@ -71,7 +101,7 @@ def all_queries() -> list[Row]:
     """The everyday words for tools, and the older rows for a tool or for
     nothing local."""
     old = [row for row in score.load() if not row["local"] or row["kinds"] == ["tool"]]
-    return [*score.load(score.QUERIES.with_name("tools.jsonl")), *old]
+    return [*score.load(score.QUERIES.with_name("tools.jsonl")), *old, *score.load(score.QUERIES.with_name("fresh.jsonl"))]
 
 
 def sort_out(rows: list[Row], cards: Path = CARDS) -> tuple[list[Row], list[Row], list[Row]]:
@@ -94,53 +124,73 @@ def sort_out(rows: list[Row], cards: Path = CARDS) -> tuple[list[Row], list[Row]
     return reach, by_words, kept_out
 
 
-def halves(reach: list[Row]) -> tuple[list[Row], list[Row]]:
-    """The rows to tune on and the rows held back: of the needs and of the
-    others every second one, in the order of a hash of the text."""
-    open_rows, held = [], []
-    for local_ in (True, False):
-        some = [row for row in reach if row["local"] is local_]
-        some.sort(key=lambda row: hashlib.sha256(row["text"].encode()).digest())
-        open_rows += some[::2]
-        held += some[1::2]
-    return open_rows, held
+def same_words(text: str) -> frozenset[str]:
+    return frozenset(re.findall(r"\w+", unicodedata.normalize("NFKD", text.casefold())))
 
 
-def nearness(reach: list[Row], listed: list[Row], vectors: dict[str, list[float]]) -> list[tuple[Row, list[float]]]:
-    """Each query with its cosine similarity to every tool."""
-    return [
-        (row, [sum(a * b for a, b in zip(vectors[row["text"]], vectors[tool["text"]])) for tool in listed])
-        for row in reach
-    ]
+def look(
+    rows: list[Row],
+    vectors: dict[str, list[float]],
+    packed: tool_examples.Vectors,
+    listed: list[Row],
+    langs: tuple[str, ...] = ("en",),
+) -> list[Seen]:
+    """Each query with the kind the live rule finds nearest."""
+    places, kinds = tool_examples._listed(tuple(tool["title"] for tool in listed), langs)
+    said = [same_words(example.text) for example in tool_examples.examples()]
 
-
-def count(near: list[tuple[Row, list[float]]], listed: list[Row], floor: float, margin: float) -> dict[str, list[str]]:
-    """The queries found, wrong and false at one point, by the live rule."""
-    out: dict[str, list[str]] = {"found": [], "wrong": [], "false": []}
-    for row, values in near:
+    def fits(kind: str, row: Row) -> bool:
         block: dict[str, local.LocalItem] = {}
-        for at in local_index.ahead(values, floor, margin):
-            tool = listed[at]
+        for tool in (listed[at] for at in places[kind]):
             block.setdefault(tool["title"].casefold(), local.LocalItem("toolbus", "tool", tool["title"], tool["url"]))
-        if not block:
-            continue
-        if not row["local"]:
-            out["false"].append(row["q"])
+        return any(score.right(item, row) for item in list(block.values())[:3])
+
+    out = []
+    for row in rows:
+        own = same_words(row["text"])
+        near = packed.near(vectors[row["text"]]) or []
+        near = [-1.0 if words == own else value for value, words in zip(near, said)]
+        kind, value, lead = tool_examples.best(near, kinds)
+        if kind == tool_examples.NONE or not tool_examples.may_open(row["text"], "all", langs):
+            result = "shut"
+        elif not row["local"]:
+            result = "false"
         else:
-            out["found" if any(score.right(i, row) for i in list(block.values())[:3]) else "wrong"].append(row["q"])
+            result = "found" if fits(kind, row) else "wrong"
+        its = next((name for name in places if places[name] and fits(name, row)), "") if row["local"] else ""
+        fold = its or str(int(hashlib.sha256(row["text"].encode()).hexdigest(), 16) % 20)
+        out.append(Seen(row, result, value, lead, fold))
     return out
 
 
-def proposed(near: list[tuple[Row, list[float]]], listed: list[Row]) -> tuple[float, float] | None:
-    """The point with no false block that finds the most, then is wrong the
-    least, then is the strictest. None when no point finds anything."""
-    best = None
-    for floor in FLOORS:
-        for margin in MARGINS:
-            got = count(near, listed, floor, margin)
-            if got["found"] and not got["false"]:
-                best = max(best or (0, 0, 0.0, 0.0), (len(got["found"]), -len(got["wrong"]), margin, floor))
-    return (best[3], best[2]) if best else None
+def count(seen: list[Seen], point: Point) -> dict[str, list[str]]:
+    """The queries found, wrong and false at one point."""
+    out: dict[str, list[str]] = {"found": [], "wrong": [], "false": []}
+    for one in seen:
+        if one.result in out and one.score >= point[0] and one.lead >= point[1]:
+            out[one.result].append(one.row["q"])
+    return out
+
+
+def proposed(seen: list[Seen]) -> Point:
+    """The point that finds the most when each wrong or false block costs
+    ``COST`` found, then the strictest: gap, then floor."""
+
+    def worth(point: Point) -> tuple[int, float, float]:
+        got = count(seen, point)
+        return len(got["found"]) - COST * (len(got["wrong"]) + len(got["false"])), point[1], point[0]
+
+    return max(((floor, gap) for floor in FLOORS for gap in GAPS), key=worth)
+
+
+def without_its_kind(seen: list[Seen]) -> dict[str, list[str]]:
+    """Each row at the point chosen without the rows of its kind."""
+    out: dict[str, list[str]] = {"found": [], "wrong": [], "false": []}
+    for fold in sorted({one.fold for one in seen}):
+        point = proposed([one for one in seen if one.fold != fold])
+        for name, rows in count([one for one in seen if one.fold == fold], point).items():
+            out[name] += rows
+    return out
 
 
 def read_vectors(path: Path, wanted: t.Iterable[str]) -> dict[str, list[float]]:
@@ -155,47 +205,87 @@ def read_vectors(path: Path, wanted: t.Iterable[str]) -> dict[str, list[float]]:
     return vectors
 
 
+def report(name: str, got: dict[str, list[str]]) -> None:
+    print(f"{name}: {'/'.join(str(len(rows)) for rows in got.values())} found/wrong/false")
+    for result, rows in got.items():
+        print(f"  {result} {len(rows)}:", "; ".join(rows) or "none")
+
+
+def keep(texts: list[str], vectors: dict[str, list[float]]) -> bytes:
+    """One line of JSON with the texts, then a 16 bit float for each value."""
+    body = b"".join(struct.pack("<1024e", *vectors[text]) for text in texts)
+    return json.dumps({"space": SPACE, "texts": texts}, ensure_ascii=False).encode() + b"\n" + body
+
+
+def kept(data: bytes) -> dict[str, list[float]]:
+    """The vectors of :func:`keep` by text."""
+    head, _, body = data.partition(b"\n")
+    texts = json.loads(head)["texts"]
+    return {text: check_vector(row, 1024) for text, row in zip(texts, struct.iter_unpack("<1024e", body), strict=True)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("act", choices=("texts", "grid", "held"))
+    parser.add_argument("act", choices=("texts", "grid", "blind", "pack", "keep"))
     parser.add_argument("vectors", type=Path, nargs="?")
     parser.add_argument("--cards", type=Path, default=CARDS, help="a saved copy of the public tool feed")
+    parser.add_argument("--queries", type=Path, help="the rows that blind scores and keep stores")
     parser.add_argument("--floor", type=float)
-    parser.add_argument("--margin", type=float)
+    parser.add_argument("--gap", type=float)
+    parser.add_argument("--langs", type=tool_examples.parse_langs, default=("en",), help="may open the block")
+    parser.add_argument("--out", type=Path, default=tool_examples.VECTORS, help="where pack or keep writes")
     args = parser.parse_args(argv)
-    listed = tools(args.cards)
-    reach, by_words, kept_out = sort_out(all_queries(), args.cards)
+    examples = example_rows()
+    wanted = [row["text"] for row in examples]
+    if args.act != "texts" and args.vectors is None:
+        parser.error(f"{args.act} needs a file of vectors")
+    if args.act == "blind" and None in (args.queries, args.floor, args.gap):
+        parser.error("blind needs --queries, --floor and --gap")
+    if args.act == "pack":
+        args.out.write_bytes(tool_examples.pack(read_vectors(args.vectors, wanted), SPACE))
+        print(f"{args.out.name}: {len(examples)} vectors")
+        return 0
+    if args.act == "keep" and (args.queries is None or args.out == tool_examples.VECTORS):
+        parser.error("keep needs --queries and --out")
+    rows = score.load(args.queries) if args.act in ("blind", "keep") else all_queries()
+    reach, by_words, kept_out = sort_out(rows, args.cards)
+    if args.act == "keep":
+        texts = [row["text"] for row in reach]
+        args.out.write_bytes(keep(texts, read_vectors(args.vectors, texts)))
+        print(f"{args.out.name}: {len(texts)} vectors")
+        return 0
     if args.act == "texts":
-        for row in [*listed, *({"kind": "query", "text": row["text"]} for row in reach)]:
+        known = set(wanted)
+        for row in reach:
+            # Some queries of another person are examples too.
+            if row["text"] not in known:
+                known.add(row["text"])
+                examples.append({"kind": "query", "text": row["text"]})
+        for row in examples:
             print(json.dumps(row, ensure_ascii=False))
         return 0
-    if args.vectors is None or (args.act == "held" and None in (args.floor, args.margin)):
-        parser.error("grid needs a file of vectors, and held needs --floor and --margin too")
-    vectors = read_vectors(args.vectors, [row["text"] for row in [*listed, *reach]])
-    half = halves(reach)[args.act == "held"]
-    near = nearness(half, listed, vectors)
-    needs = sum(row["local"] for row in half)
-    print(f"{args.act}: {needs} needs, {len(half) - needs} that must show nothing, {len(listed)} tools")
+    vectors = read_vectors(args.vectors, [*wanted, *(row["text"] for row in reach)])
+    packed = tool_examples.Vectors(tool_examples.pack(vectors, SPACE), SPACE)
+    seen = look(reach, vectors, packed, tools(args.cards), args.langs)
+    needs = sum(row["local"] for row in reach)
+    other = sum(row["local"] and not tool_examples.may_open(row["text"], "all", args.langs) for row in reach)
+    print(f"{args.act}: {needs} needs, {len(reach) - needs} that must show nothing, {len(examples)} examples")
+    print(f"only {', '.join(args.langs)} may open the block: {other} of the needs read as another language")
     print(
-        f"not asked: {len(by_words)} answered by words,"
+        f"not asked: {len(by_words)} answered by words, {sum(not r['local'] for r in by_words)} of them must show nothing,"
         f" {len(kept_out)} kept out, {sum(r['local'] for r in kept_out)} of them needs"
     )
-    if args.act == "grid":
-        print("each cell is found/wrong/false, a line is a floor and a column a margin")
-        print("floor " + " ".join(f"{margin:>8.2f}" for margin in MARGINS))
-        for floor in FLOORS:
-            cells = (count(near, listed, floor, margin) for margin in MARGINS)
-            print(f"{floor:5.2f} " + " ".join(f"{len(c['found'])}/{len(c['wrong'])}/{len(c['false'])}".rjust(8) for c in cells))
-        point = proposed(near, listed)
-        if point is None:
-            print("no point finds a need without a false block")
-            return 1
-        print(f"proposed: --floor {point[0]:.2f} --margin {point[1]:.2f}")
-        floor, margin = point
-    else:
-        floor, margin = args.floor, args.margin
-    for name, found in count(near, listed, floor, margin).items():
-        print(f"{name} {len(found)}:", "; ".join(found) or "none")
+    if args.act == "blind":
+        report(f"floor {args.floor:.2f}, gap {args.gap:.2f}", count(seen, (args.floor, args.gap)))
+        return 0
+    print("each cell is found/wrong/false, a line is a floor and a column a gap")
+    print("     " + " ".join(f"{gap:>8.2f}" for gap in GAPS))
+    for floor in FLOORS:
+        line = (count(seen, (floor, gap)).values() for gap in GAPS)
+        print(f"{floor:.2f} " + " ".join("/".join(str(len(rows)) for rows in cell).rjust(8) for cell in line))
+    report("each kind at the point chosen without it", without_its_kind(seen))
+    point = proposed(seen)
+    report(f"proposed: --floor {point[0]:.2f} --gap {point[1]:.2f}", count(seen, point))
     return 0
 
 

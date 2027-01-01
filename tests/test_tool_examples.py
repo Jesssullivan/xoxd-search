@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tools by meaning: the example searches, the vote and the file of vectors
+(TIN-8889). Most vectors here are made up. tests/relevance/near_grid.py measures
+the real ones."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import time
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from xoxd_search import tool_examples as te
+from xoxd_search.sources.unsafe import unsafe
+
+ROOT = Path(__file__).absolute().parents[1]
+NAMES = [card["name"] for card in json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]]
+TABLE = json.loads(te.TEXTS.read_text(encoding="utf-8"))
+# Nobody lists one yet.
+UNLISTED = {"tablesaw", "wrench", "vacuum", "ladder"}
+
+
+def test_each_kind_has_examples_in_six_languages_and_each_draft_says_so():
+    for group in [*TABLE["kinds"].values(), *TABLE["counter"].values()]:
+        assert all(len(group[lang]) >= 1 for lang in te.LANGS)
+    assert {TABLE["review"][lang] for lang in te.LANGS if lang != "en"} == {"needs a native reader"}
+    texts = [example.text for example in te.examples()]
+    assert len(set(map(str.casefold, texts))) == len(texts) and all(text == " ".join(text.split()) for text in texts)
+    counted = Counter(example.kind for example in te.examples())
+    assert counted[te.NONE] > 300 and set(counted) == {te.NONE, *TABLE["kinds"]}
+
+
+def test_no_example_asks_for_a_job_that_the_deny_list_keeps_out():
+    assert [e.text for e in te.examples() if e.kind and unsafe(e.text)] == []
+
+
+def test_each_kind_names_listed_tools_best_first():
+    assert {kind for kind in TABLE["kinds"] if not te.fitting(kind, NAMES)} == UNLISTED
+
+    def named(kind):
+        return [NAMES[at] for at in te.fitting(kind, NAMES)]
+
+    assert named("hang") == ["DeWalt Cordless Drill (18v)", "Laser Level"]
+    assert named("camping") == ["Backpacking Tent", "External frame Backpack"]
+    assert named("saw")[:2] == ["Circular Saw", "Circular saw"] and "Sawzall" not in named("saw")
+    # Canning stays with the words: the deny list keeps food preserving out.
+    assert {name for kind in TABLE["kinds"] for name in named(kind)} == set(NAMES) - {"4-Piece Canning Supply"}
+
+
+KINDS = ["saw", "saw", "saw", "drill", "drill", te.NONE, te.NONE]
+
+
+@pytest.mark.parametrize(
+    "near, kind",
+    [
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.5, 0.5], "saw"),
+        ([0.7, 0.1, 0.8, 0.1, 0.1, 0.5, 0.5], "saw"),  # any two of them
+        ([0.9, 0.2, 0.1, 0.1, 0.1, 0.3, 0.3], None),  # one example alone is chance
+        ([0.7, 0.6, 0.6, 0.1, 0.1, 0.1, 0.1], None),  # under the floor
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.7, 0.7], None),  # the counter-examples are too near
+        ([0.8, 0.7, 0.1, 0.1, 0.1, 0.9, 0.2], "saw"),  # one counter-example alone is chance too
+        ([0.8, 0.7, 0.1, 0.7, 0.7, 0.1, 0.1], None),  # so is another kind
+        ([0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9], None),
+    ],
+)
+def test_the_vote(near, kind):
+    assert te.vote(near, KINDS, 0.7, 0.1) == kind
+
+
+def test_the_lead_is_over_the_next_kind():
+    assert te.best([0.8, 0.6, 0.1, 0.5, 0.7, 0.2, 0.2], KINDS) == ("saw", pytest.approx(0.7), pytest.approx(0.1))
+    assert te.best([0.9, 0.3], [None, te.NONE])[0] == te.NONE and te.best([], [])[0] == te.NONE
+
+
+def test_a_kind_nobody_lists_counts_against():
+    near = [0.9 if e.kind == "wrench" else 0.7 if e.kind == "drill" else 0.1 for e in te.examples()]
+    assert te.chosen(near, NAMES, 0.5, 0.1) == []
+    assert te.chosen(near, [*NAMES, "Socket set"], 0.5, 0.1) == [len(NAMES)]
+
+
+def test_only_the_languages_that_may_open_vote():
+    def near(lang):
+        return [0.9 if (e.kind, e.lang) == ("drill", lang) else 0.1 for e in te.examples()]
+
+    drill = NAMES.index("DeWalt Cordless Drill (18v)")
+    assert te.chosen(near("en"), NAMES, 0.5, 0.1) == [drill]
+    assert te.chosen(near("es"), NAMES, 0.5, 0.1) == []
+    assert te.chosen(near("es"), NAMES, 0.5, 0.1, ("en", "es")) == [drill]
+    # A counter-example in any language keeps the block shut.
+    shut = [0.95 if (e.kind, e.lang) == (te.NONE, "so") else value for e, value in zip(te.examples(), near("en"))]
+    assert te.chosen(shut, NAMES, 0.5, 0.1) == []
+
+
+@pytest.mark.parametrize(
+    "query, lang, langs, opens",
+    [
+        ("put up shelves", "all", ("en",), True),
+        ("zyzzyva gadget", "auto", ("en",), True),  # words that no example has
+        ("put up shelves", "en-US", ("en",), True),
+        ("put up shelves", "fr-CA", ("en",), False),
+        ("cortar tablas", "all", ("en",), False),
+        ("cortar tablas", "all", ("en", "es"), True),
+        ("a week of camping in the woods", "all", ("en",), True),  # "week" is in a French example
+        ("karaoke para fiesta", "all", ("en",), False),
+        ("qalabka alwaaxa", "all", ("en", "es"), False),
+        ("étagère", "all", ("en",), False),
+        ("منشار", "all", ("en",), False),
+    ],
+)
+def test_which_searches_may_open_the_block(query, lang, langs, opens):
+    assert te.may_open(query, lang, langs) is opens
+
+
+def test_the_setting_for_languages():
+    assert te.parse_langs(" en, es,en") == ("en", "es")
+    for bad in ("", "de", "en,de"):
+        with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_LANGS"):
+            te.parse_langs(bad)
+
+
+def one_axis_each():
+    return {e.text: [1.0 if at == row % 1024 else 0.0 for at in range(1024)] for row, e in enumerate(te.examples())}
+
+
+def test_the_file_of_vectors_and_what_it_refuses(monkeypatch, tmp_path):
+    data = te.pack(one_axis_each(), "space-a")
+    packed = te.Vectors(data, "space-a")
+    near = packed.near([0.6, 0.8, *([0.0] * 1022)])
+    assert len(near) == len(te.examples())
+    assert near[:3] == pytest.approx([0.6, 0.8, 0.0], abs=4e-3) and near[1024] == near[0]
+    assert packed.near([1.0, *([0.0] * 1023)], until=time.monotonic()) is None
+    with pytest.raises(ValueError, match="space-a"):
+        te.Vectors(data, "space-b")
+    with pytest.raises(ValueError, match="cut short"):
+        te.Vectors(data[:-1], "space-a")
+    monkeypatch.setattr(te, "VECTORS", tmp_path / "v.vec")
+    te.load.cache_clear()
+    with pytest.raises(ValueError, match="does not have"):
+        te.load("space-a")
+    (tmp_path / "v.vec").write_bytes(data)
+    assert te.load("space-a").near([1.0, *([0.0] * 1023)])[0] == pytest.approx(1.0, abs=1e-3)
+    te.load.cache_clear()
+    monkeypatch.setattr(te, "texts_sha256", lambda: "other")
+    with pytest.raises(ValueError, match="embed them again"):
+        te.Vectors(data, "space-a")
+
+
+def test_the_shipped_vectors_are_of_these_texts():
+    te.Vectors(te.VECTORS.read_bytes(), "bge-m3-q8_0")
+
+
+def test_the_columns_give_the_products_of_the_rows():
+    """Also with the greatest values, where a slot of a column is fullest."""
+    draw = random.Random(8889)
+
+    def unit(values):
+        size = math.sqrt(sum(value * value for value in values))
+        return [value / size for value in values]
+
+    made = {e.text: unit([draw.gauss(0, 1) for _ in range(1024)]) for e in te.examples()}
+    first, second = list(made)[:2]
+    made[first], made[second] = unit([1.0] * 1024), unit([-1.0] * 1024)
+    packed = te.Vectors(te.pack(made, "space-a"), "space-a")
+    for query in (made[first], made[second], unit([draw.gauss(0, 1) for _ in range(1024)])):
+        exact = [math.sumprod(query, row) for row in made.values()]
+        assert packed.near(query) == pytest.approx(exact, abs=0.006)

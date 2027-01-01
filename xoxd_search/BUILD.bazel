@@ -1,5 +1,11 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 
+# The vectors of tool_examples.json. None until they are made and measured.
+_TOOL_VECTORS = glob(
+    ["tool_examples.vec"],
+    allow_empty = True,
+)
+
 # Imports nothing from searx; the overlay adapters in third_party/searxng call it.
 py_library(
     name = "xoxd_search",
@@ -11,9 +17,10 @@ py_library(
         "migrations/*.sql",
         "tool_page/*",
         "widget/*",
-    ]) + [
+    ]) + _TOOL_VECTORS + [
         "local_intents.json",
         "local_seed.json",
+        "tool_examples.json",
         "waitlist-bounds.json",
     ],
     visibility = ["//visibility:public"],
@@ -27,9 +34,10 @@ filegroup(
         "sources/*.py",
         "tool_page/*",
         "widget/*",
-    ]) + [
+    ]) + _TOOL_VECTORS + [
         "local_intents.json",
         "local_seed.json",
+        "tool_examples.json",
         "waitlist-bounds.json",
     ],
     visibility = ["//visibility:public"],
