@@ -1,0 +1,134 @@
+[
+ {
+  "title": "City Council Workshop",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2",
+   "4"
+  ],
+  "start": "2025-09-15T17:30:00",
+  "url": "",
+  "location": "Council Chambers",
+  "image": "",
+  "rid": "40",
+  "id": "40",
+  "desc": "%3Cp%3EMeetings%20are%20typically%20held%20on%20the%20first%20and%20third%20Mondays%20of%20every%20month%2C%207%3A00PM%2C%2060%20Court%20Street%20in%20Auburn%2C%20second%20floor%2C%20council%20chambers.%3Cbr%20%2F%3EIf%20the%20council%20has%20a%20workshop%2C%20that%20meeting%20will%20start%20at%205%3A30PM.%26nbsp%3B%3C%2Fp%3E%0A%3Cp%3EWatch%20our%20meetings%20-%20live%20or%20previously%20recorded%20-%20on%20our%26nbsp%3B%3Cstrong%3E%3Ca%20rel%3D%22noopener%22%20href%3D%22https%3A%2F%2Fwww.youtube.com%2Fchannel%2FUCn4hg3vz0ftbcLee4mz-1Dw%22%20target%3D%22_blank%22%3EYOUTUBE%20CHANNEL%3C%2Fa%3E%",
+  "color": "#3787d8",
+  "end": "2025-09-15T19:00:36",
+  "duration": "01:30",
+  "options": ""
+ },
+ {
+  "title": "Auburn City Council Workshop & Meeting",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2",
+   "4"
+  ],
+  "start": "2025-10-06T17:30:00",
+  "url": "",
+  "location": "Auburn Hall, Council Chambers, 2nd floor",
+  "image": "",
+  "rid": "48",
+  "id": "48",
+  "desc": "",
+  "rrule": "DTSTART:20251006T173000\nRDATE:20251006T173000\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYSETPOS=1;BYDAY=MO\nEXDATE:20260907T173000\nEXDATE:20270705T173000\nEXDATE:20270906T173000",
+  "color": "#3787d8",
+  "end": "2025-10-06T20:00:00",
+  "duration": "02:30",
+  "options": ""
+ },
+ {
+  "title": "Planning Board Meeting",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2"
+  ],
+  "start": "2027-01-12T18:00:00",
+  "url": "",
+  "location": "Auburn Hall, Council Chambers, 2nd floor",
+  "image": "",
+  "rid": "277",
+  "id": "277",
+  "desc": "",
+  "color": "#3787d8",
+  "end": "2027-01-12T20:00:00",
+  "duration": "02:00",
+  "options": ""
+ },
+ {
+  "title": "Planning Board Meeting",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2"
+  ],
+  "start": "2027-02-09T18:00:00",
+  "url": "",
+  "location": "Auburn Hall, Council Chambers, 2nd floor",
+  "image": "",
+  "rid": "278",
+  "id": "278",
+  "desc": "",
+  "color": "#3787d8",
+  "end": "2027-02-09T20:00:00",
+  "duration": "02:00",
+  "options": ""
+ },
+ {
+  "title": "Community Forest Working Group (LACFB)",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2"
+  ],
+  "start": "2027-01-21T18:00:00",
+  "url": "",
+  "location": "Auburn Hall,&nbsp; 60 Court St, Conference Room 204",
+  "image": "",
+  "rid": "299",
+  "id": "299",
+  "desc": "",
+  "rrule": "DTSTART:20270121T180000\nRDATE:20270121T180000\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYSETPOS=3;BYDAY=TH;UNTIL=20271216T000000",
+  "color": "#3787d8",
+  "end": "2027-01-21T20:00:00",
+  "duration": "02:00",
+  "options": ""
+ },
+ {
+  "title": "Homelessness Committee",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2"
+  ],
+  "start": "2027-01-19T09:30:00",
+  "url": "",
+  "location": "Auburn Resource Center, 121 Mill Street, ARC Conference Room",
+  "image": "",
+  "rid": "310",
+  "id": "310",
+  "desc": "",
+  "rrule": "DTSTART:20270119T093000\nRDATE:20270119T093000\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYSETPOS=3;BYDAY=TU;UNTIL=20270317T000000",
+  "color": "#3787d8",
+  "end": "2027-01-19T11:00:00",
+  "duration": "01:30",
+  "options": ""
+ },
+ {
+  "title": "Auburn City Council Workshop & Meeting",
+  "primary_calendar_name": "Government Meetings",
+  "calendar_displays": [
+   "2",
+   "4"
+  ],
+  "start": "2027-01-19T17:30:00",
+  "url": "",
+  "location": "Council Chambers",
+  "image": "",
+  "rid": "317",
+  "id": "317",
+  "desc": "",
+  "color": "#3787d8",
+  "end": "2027-01-19T20:00:00",
+  "duration": "02:30",
+  "options": ""
+ }
+]

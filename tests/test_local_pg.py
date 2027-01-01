@@ -33,9 +33,9 @@ except ImportError:
 # then exits 5, and Bazel reads that as a failure.
 pytestmark = pytest.mark.skipif(not URL or psycopg is None, reason="XOXD_TEST_PG_URL or psycopg is missing")
 
-from xoxd_search import ingest, migrate, runtime  # noqa: E402
+from xoxd_search import ingest, migrate, runtime, zone  # noqa: E402
 from xoxd_search.local import STRONG  # noqa: E402
-from xoxd_search.local_index import LocalIndex, bounded  # noqa: E402
+from xoxd_search.local_index import LocalIndex, bounded, is_meeting  # noqa: E402
 from xoxd_search.sources import SourceError  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
@@ -52,8 +52,12 @@ FILES = {
         "dla-events": "local/dla-events.json",
         "lewiston-calendar": "local/lewiston-calendar.xml",
         "lewiston-news": "local/lewiston-news.xml",
+        "lewiston-alerts": "local/lewiston-alerts.xml",
+        "auburn": "local/auburn-calendar.json",
+        "lewiston-library": "local/lewiston-library.json",
         "sunjournal": "local/sunjournal.xml",
         "mainepublic": "local/mainepublic.xml",
+        "maine-morning-star": "local/morningstar.xml",
     }.items()
 }
 
@@ -157,8 +161,23 @@ def test_no_ordinary_search_is_strong(db):
 
 def test_meetings_come_after_public_events(db):
     items = found(db, "LA events")
-    assert items[-1].title == "City Council Workshop & Meeting" and "Meeting" in items[-2].title
-    assert items[0].starts_at < items[1].starts_at and items[1].starts_at > items[-1].starts_at
+    meetings = [is_meeting(i.title) for i in items]
+    assert meetings == sorted(meetings) and meetings[-1]
+    public = [i.starts_at for i in items if not is_meeting(i.title)]
+    assert len(public) >= 2 and public == sorted(public) and items[-1].starts_at < public[-1]
+
+
+@pytest.mark.parametrize(
+    "query, strong",
+    [
+        ("school-age storytime", True), ("storytime lewiston", False), ("library closed", True), ("haiku workshop", True),
+        ("martin luther king jr day", False), ("homelessness committee", True), ("community forest", False),
+        ("community forest working group", True), ("community forest lewiston", True),
+    ],
+)
+def test_everyday_titles_answer_strongly_only_when_they_are_meant(db, query, strong):
+    items = found(db, query)
+    assert items and (items[0].score >= STRONG) is strong
 
 
 def _add(conn, source, kind, title, url, text="", starts=None, ends=None, published=None, expires="now() + interval '40 days'"):
@@ -197,9 +216,120 @@ def test_the_days_a_query_names_are_kept_to(db):
         _add(db, "dla-events", "event", "Band tomorrow", "near", starts=day.format("1 day 19 hours"))
         _add(db, "dla-events", "event", "All day tomorrow", "all", starts=day.format("1 day"), expires=day.format("2 days"))
         _add(db, "dla-events", "event", "Two days on", "two", starts=day.format("2 days 9 hours"))
-        assert [i.title for i in found(db, "events tomorrow")] == ["All day tomorrow", "Band tomorrow"]
-        assert [i.title for i in found(db, "concerts tomorrow")] == ["Band tomorrow"]
-        assert all(i.score >= STRONG for i in found(db, "evnts tomorow"))
+        items = found(db, "events tomorrow")
+        assert [i.title for i in items] == ["All day tomorrow", "Band tomorrow", "Two days on", "Concert next month"]
+        assert [i.score >= STRONG for i in items] == [True, True, False, False]
+        assert [i.title for i in found(db, "concerts tomorrow")] == ["Band tomorrow", "Concert next month"]
+        assert found(db, "evnts tomorow")[0].score >= STRONG
+
+
+CITY_ROWS = [
+    # source, kind, title, days from now
+    ("auburn", "event", "Auburn School Committee", 5), ("auburn", "event", "Parks & Recreation Advisory Board", 6),
+    ("auburn", "event", "Planning Board Meeting", 9), ("lewiston-calendar", "event", "Planning Board Meeting", 2),
+    ("auburn", "event", "Auburn City Council Workshop & Meeting", 7),
+    ("lewiston-calendar", "event", "City Council Workshop & Meeting", 1),
+    ("lewiston-library", "event", "Library book club", 1), ("lewiston-library", "event", "Library crafts", 2),
+    ("lewiston-library", "event", "Teen Video Games", 3), ("auburn", "event", "Conservation Working Group", 4),
+]
+
+
+@pytest.fixture
+def cities(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for n, (source, kind, title, days) in enumerate(CITY_ROWS):
+            _add(db, source, kind, title, f"c{n}", starts=f"now() + interval '{days} days'")
+        yield db
+
+
+@pytest.mark.parametrize(
+    "query, source",
+    [
+        ("lewiston school committee", None), ("parks and recreation lewiston", None), ("auburn public library events", None),
+        ("auburn public library", None), ("auburn city council", "auburn"), ("auburn planning board", "auburn"),
+        ("auburn school committee", "auburn"), ("lewiston city council", "lewiston-calendar"),
+        ("lewiston planning board", "lewiston-calendar"),
+    ],
+)
+def test_an_item_of_the_other_city_never_answers(cities, query, source):
+    items = found(cities, query)
+    strong = {i.source for i in items if i.score >= STRONG}
+    assert strong == ({source} if source else set())
+    assert source is None or items[0].source == source
+
+
+def test_a_list_for_one_city_starts_with_its_own(cities):
+    for query, own in (("auburn events", {"auburn"}), ("lewiston events", {"lewiston-calendar", "lewiston-library"})):
+        items = LocalIndex(Pool(cities)).items(query, 20, 5.0)
+        mine = [i.source in own for i in items]
+        assert mine == sorted(mine, reverse=True) and [i.score >= STRONG for i in items] == mine, query
+    assert found(cities, "auburn events this weekend")[0].source == "auburn"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["video games for teens", "teen video games", "video games near me", "auburn video games", "video game events",
+     "working group", "conservation groups near me"],
+)
+def test_everyday_words_open_no_block(cities, query):
+    assert all(i.score < STRONG for i in found(cities, query))
+
+
+def test_named_titles_still_answer(cities):
+    for query in ("conservation working group", "planning board"):
+        assert found(cities, query)[0].score >= STRONG, query
+
+
+def test_each_day_of_a_series_answers_and_a_list_shows_it_once(db):
+    day = "(date_trunc('day', now() AT TIME ZONE 'America/New_York') + interval '{} days 10 hours') AT TIME ZONE 'America/New_York'"
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for n in range(1, 50):
+            _add(db, "lewiston-library", "event", "Preschool Playdates", f"p#{n}", starts=day.format(7 * n))
+        _add(db, "dla-events", "event", "Band night", "band", starts=day.format(300))
+        assert [i.title for i in found(db, "events")] == ["Preschool Playdates", "Band night"]
+        (one,) = found(db, "preschool playdates")
+        assert one.url.endswith("p#1")
+        on = dt.datetime.now(zone.EASTERN).date() + dt.timedelta(days=21)
+        items = found(db, f"events {on:%B} {on.day}")
+        assert items[0].url.endswith("p#3") and items[0].score >= STRONG
+        vec = "[1" + ",0" * 1023 + "]"
+        db.execute(f"UPDATE local_docs SET embedding = '{vec}', embed_model = 'bge-m3-q8_0'")
+        assert {i.title for i in found(db, "toddlers near me", embedder=Near())} == {"Preschool Playdates", "Band night"}
+
+
+def test_closings_answer_soonest_first(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for days, title in (
+            (200, "Library CLOSED"), (17, "Library CLOSED for Staff Day"), (0, "Library CLOSED for a holiday of many names"),
+            (60, "Library CLOSED for Snow Day"),
+        ):
+            _add(db, "lewiston-library", "notice", title, f"n{days}", starts=f"now() + interval '{days} days'")
+        items = found(db, "library closed")
+        assert [i.url[-3:].strip("/n") for i in items] == ["0", "17", "60", "200"] and items[0].score >= STRONG
+        scores = [i.score for i in items]
+        assert scores == sorted(scores, reverse=True)
+
+
+def test_the_days_of_one_event_share_one_call_and_one_vector(db):
+    class Gateway(Near):
+        calls = 0
+
+        def embed(self, text):
+            Gateway.calls += 1
+            return super().embed(text)
+
+    embed = lambda: ingest.embed_pending(db, Gateway(), "s", ["lewiston-library"], pause=lambda s: None)  # noqa: E731
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for n in range(3):
+            _add(db, "lewiston-library", "event", "Storytime", f"s#{n}", starts=f"now() + interval '{n + 1} days'")
+        assert embed() == 1 and Gateway.calls == 1
+        _add(db, "lewiston-library", "event", "Storytime", "s#9", starts="now() + interval '9 days'")
+        assert embed() == 0 and Gateway.calls == 1
+        assert db.execute("SELECT count(*) FROM local_docs WHERE embedding IS NULL").fetchone() == (0,)
 
 
 def test_a_stopped_server_process_cannot_hold_a_lookup(db):
@@ -251,9 +381,9 @@ def test_a_loose_match_is_there_and_not_strong(db):
 
 
 def test_a_short_list_holds_every_calendar(db):
-    items = LocalIndex(Pool(db)).items("events", 2, 5.0)
-    assert {i.source for i in items} == {"dla-events", "lewiston-calendar"}
-    assert items[0].starts_at < items[1].starts_at
+    items = LocalIndex(Pool(db)).items("events", 3, 5.0)
+    assert {i.source for i in items} == {"dla-events", "lewiston-calendar", "lewiston-library"}
+    assert items[0].starts_at < items[1].starts_at < items[2].starts_at
 
 
 @pytest.mark.parametrize("change", ["expires_at = now()", "ends_at = now() - interval '1 minute'"])
@@ -266,8 +396,13 @@ def test_expired_and_past_rows_are_never_shown(db, change):
 
 
 class Near:
+    refused = False
+
     def embed(self, text):
         return [1.0] + [0.0] * 1023
+
+    def embed_result(self, text):
+        return self.embed(text), None
 
 
 def test_neighbours_of_the_same_space_within_the_floor(db):
@@ -304,8 +439,9 @@ def test_ingest_keeps_embeds_replaces_and_reports(db):
 
     with db.transaction(force_rollback=True):
         embed = {"embedder": Gateway(), "space": "bge-m3-q8_0"}
-        assert run(get, **embed) == 0 and count("embedding IS NOT NULL") == 25 == Gateway.calls
-        assert run(get, **embed) == 0 and Gateway.calls == 25  # unchanged rows keep their vectors
+        # Two cards say the same and share one vector.
+        assert run(get, **embed) == 0 and count("embedding IS NOT NULL") == 25 and Gateway.calls == 24
+        assert run(get, **embed) == 0 and Gateway.calls == 24  # unchanged rows keep their vectors
 
         def down(url):
             raise SourceError("status 503")
@@ -329,8 +465,9 @@ def test_ingest_keeps_embeds_replaces_and_reports(db):
 
 
 def test_a_value_postgresql_refuses_fails_its_source_alone(db):
-    nul = b'{"tools": [{"slug": "a", "name": "A\\u0000B"}]}'
+    nul = b'{"tools": [{"slug": "a", "name": "A"}]}'
     with db.transaction(force_rollback=True):
+        db.execute("ALTER TABLE local_docs ADD CHECK (title <> 'A') NOT VALID")
         assert ingest.run(db, lambda url: nul, sources=[BY_NAME["toolbus-tools"]], force=True) == 1
         assert found(db, "drill")
         error = db.execute("SELECT last_error FROM local_source_state WHERE source = 'toolbus-tools'").fetchone()[0]

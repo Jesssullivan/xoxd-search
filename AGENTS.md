@@ -723,9 +723,32 @@ processes. `xoxd_search/local_index.py` is the provider
   the warning.
 - `xoxd_search/sources/registry.py` lists every source with its terms, robots
   rule, interval, stale time, contact and licence note. Each reader is one
-  function. A source that is off names its reason and is never asked. Auburn,
-  both libraries and the LA Metro Chamber are off: each needs a check or a
-  permission first.
+  function. A source that is off names its reason and is never asked. Auburn
+  Public Library, The Maine Monitor, the Bangor Daily News, maine.gov and the LA
+  Metro Chamber need a permission first. Auburn's news, parking and trash pages
+  have no feed.
+- Lewiston Public Library comes from the event list of its site's JSON API, in
+  the order of the last change, so one page holds all that is to come. The City
+  of Auburn's calendar is the JSON its public calendar page loads.
+- Each coming day of an event is a row, up to 400 days ahead and 60 days for
+  one event. `sources/series.py` reads daily, weekly, monthly and yearly rules.
+  A rule it does not read gives the first day alone. An event held every day
+  meets the cap of 60, so a day after that may say that nothing is listed. A
+  library event has one page for all its days, so each row's link ends in "#"
+  and the day. Each statement gives the first day it may of one title and
+  source, so a list shows an event once.
+- One date no calendar holds drops its row and not the source. Titles and
+  places are cut at 200 characters, and a character PostgreSQL does not store is
+  cut out.
+- A calendar title that says "closed", "cancelled" or the like is a notice, so
+  no list of events holds it. The paragraph of a library or an
+  Auburn event that has a mail address, a phone number or an extension is left
+  out whole, since a name stands beside it. So is one with a mail or phone link,
+  whose words may be the name alone.
+- The City of Lewiston's Alert Center is read every 30 minutes. An alert goes at
+  most 3 hours after the feed last held it, so a parking ban that is over does
+  not stay. The feed was empty on January 1, 2027, also while the site showed an
+  alert of April 2026. That it carries parking bans is not proven.
 - News keeps the headline, an excerpt of at most 200 characters and the link.
   No author, picture, full text or model summary is stored. Obituaries, death
   notices, letters and police logs are skipped. Mail addresses, phone numbers
@@ -741,7 +764,14 @@ processes. `xoxd_search/local_index.py` is the provider
   the status names it. News dated more than an hour ahead is not usable.
 - `embed` in the registry says whose text may go to the embedder. The City of
   Lewiston closes its feed path to named AI crawlers, so its text stays out.
-  The Sun Journal's stays out too. The registry says why.
+  The Sun Journal's and the Maine Morning Star's stay out too. The registry says
+  why. A row whose vector fails is followed by one call for a known text. When
+  that one answers, the row is skipped and the next row is asked for. A refusal
+  or a fault of the network ends the step. Both calls count toward the 60 of a
+  run. The step ends after 5 skipped rows, after 180 seconds or when the run is 400 seconds
+  old, so a half outage leaves the job inside its 480 seconds. The rows come in
+  no fixed order, so the same bad ones do not stand before all others. The days
+  of one event share one call and one vector.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
   keeps its last good rows until they expire. So does one that answers with no
   item at all. The status names it under `empty`, and it is no failure. Only a
@@ -764,7 +794,18 @@ processes. `xoxd_search/local_index.py` is the provider
 - `strong` follows the rules of `local.py` and `match.py`, by the same
   functions as the copy in memory. Job words, a trigram and a neighbour find
   an item and never make it strong. A headline is strong only when the query
-  says "news" or names this area.
+  says "news" or names this area. Titles of the library and of Auburn are
+  everyday words, such as "Teen Video Games" and "Library CLOSED for Memorial
+  Day". They are strong only when the query says the whole title, names this
+  area, asks for events or has a word for a public meeting, the library or the
+  city's offices. "video games" with "teen", "near me" or "events" is not enough,
+  and neither is "working group" alone or a "group" of another sort.
+- A query that names one of the two cities is not answered by the other. An
+  item belongs to the cities in its title, its place and its source
+  (`local_index._CITY_OF`), and one of the other city alone is never strong. A
+  list starts with the city that was named. A body of both, "LA" or "LACFB" in
+  the title, belongs to both.
+- Closings answer by date, the soonest first.
 - The deadline holds when the database says nothing: a watchdog shuts the
   connection's socket. That, any other database error and a pool that gives no
   connection count as failures in a statement that had 0.05 seconds or more.
@@ -779,8 +820,8 @@ processes. `xoxd_search/local_index.py` is the provider
 - "LA events" and "news" have no word to match. They list the next events or
   the newest news, with every source in turn. "this
   weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
-  that names days gets those days, and when nothing is on then the next
-  events, none of them strong. `local_index.days_asked` gives a caller the
+  that names days gets those days and after them the next
+  events, none of which is strong. `local_index.days_asked` gives a caller the
   days. "live music" and "concerts" list the events with a word for music in
   the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
   "lewiston" and "auburn" are put right. "lewistown" is a town of its own and
@@ -952,9 +993,14 @@ off in the preferences, and then no query is read as local either.
   the sidebar, so a phone shows them before the Wikipedia box. There the block
   shows its first 2 items and the strip one event. A long title in the strip is
   shortened at a word and wraps.
-- **Days.** A search for events that names days shows the events of those days.
-  With none it says "Nothing is listed for those days. The next events:", or
-  "for that day", and shows the next ones with their dates.
+- **Days.** A search for events that names days shows the events of those days
+  and fills the block with the next ones, under the line "The next events:". With
+  none on those days it says "Nothing is listed for those days. The next
+  events:", or "for that day". It says so only when the query asks for events of
+  any sort in both cities. For "concerts tomorrow" or "events in auburn
+  tomorrow" the line is "The next events:". A month shows at most two of each
+  source, so the calendar with the most days does not fill it.
+- **One city.** "auburn events" shows Auburn's events alone when there are any.
   `xoxd_search/day_words.py` puts the words for a day, a week or a weekend in
   the other five languages into English, so "eventos hoy" asks for "events
   today". A weekday, a date such as "january 4" and a month are read in English

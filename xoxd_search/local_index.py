@@ -19,8 +19,12 @@ that have ended, whatever the ingest job did last.
 A query that only asks what is on ("events this weekend", "LA news") has no
 word to match. It lists the coming events or the newest news instead, and so
 does one that asks for music ("live music"). A query that names days gets the
-events of those days. Only when there are none does it get the next ones, and
-none of those is strong.
+events of those days, and after them the next ones, none of which is strong.
+
+The days of one event are rows of their own. Each statement gives the first of
+them that it may, so a weekly event never fills a list. A query that names one
+of the two cities gets what belongs to that city first, and nothing that
+belongs to the other alone is strong.
 
 An item scores at ``local.STRONG`` or above by the rules of ``local.py`` and
 ``match.py``, the ones the copy in memory follows, so a stored copy never undoes
@@ -57,6 +61,7 @@ from .embed import EmbedClient, normalize_query, vector_literal
 from .gftb import _Watchdog
 from .local import STRONG, LocalItem
 from .sources import when
+from .sources.text import is_closure
 from .vectors import VectorCache
 
 log = logging.getLogger("xoxd_search.local_index")
@@ -100,7 +105,13 @@ _LIVE = """d.expires_at > now() AND (d.ends_at IS NULL OR d.ends_at > now())
   AND (%(until)s::timestamptz IS NULL OR d.starts_at IS NULL
        OR (d.starts_at < %(until)s AND COALESCE(d.ends_at,
                CASE WHEN (d.starts_at AT TIME ZONE '""" + zone.NAME + """')::time = '00:00' THEN d.expires_at
-                    ELSE d.starts_at + interval '3 hours' END) > %(since)s))"""
+                    ELSE d.starts_at + interval '3 hours' END) > %(since)s))
+  AND (%(after)s::timestamptz IS NULL OR d.starts_at >= %(after)s)"""
+# Counts the days of one event, which share a source and a title.
+_NTH = """row_number() OVER (
+    PARTITION BY d.source, d.kind,
+        CASE WHEN d.kind IN ('event', 'notice') AND d.starts_at IS NOT NULL THEN lower(d.title) ELSE d.url END
+    ORDER BY d.starts_at, d.id)"""
 
 TRGM_SQL = "SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'"
 
@@ -113,7 +124,9 @@ WITH q AS MATERIALIZED (
 ), a AS MATERIALIZED (
     SELECT count(*) AS n, string_agg(lex || rtrim(pre, ':'), ' | ')::tsquery AS hit FROM q
 )
-SELECT {_COLUMNS}, a.n, c.every, c.key, c.title
+SELECT * FROM (
+SELECT {_COLUMNS}, a.n, c.every, c.key, c.title AS named, {_NTH} AS nth,
+       ts_rank_cd(d.tsv, a.hit) AS weight, d.published_at
 FROM a CROSS JOIN local_docs d CROSS JOIN LATERAL (
     SELECT count(*) FILTER (WHERE d.tsv @@ (lex || p)::tsquery) AS every,
            count(*) FILTER (WHERE d.tsv @@ (lex || p || 'AB')::tsquery) AS key,
@@ -121,7 +134,9 @@ FROM a CROSS JOIN local_docs d CROSS JOIN LATERAL (
     FROM q, LATERAL (SELECT CASE WHEN d.kind = 'news' THEN ':' ELSE pre END AS p) AS x
 ) AS c
 WHERE a.n > 0 AND d.tsv @@ a.hit AND {_LIVE}
-ORDER BY c.title DESC, c.key DESC, c.every DESC, ts_rank_cd(d.tsv, a.hit) DESC,
+) AS d
+WHERE d.nth = 1
+ORDER BY d.named DESC, d.key DESC, d.every DESC, d.weight DESC,
          d.starts_at NULLS LAST, d.published_at DESC NULLS LAST, d.id
 LIMIT {LEG_ROWS}
 """
@@ -130,20 +145,28 @@ LIMIT {LEG_ROWS}
 # "metal music" would be half a "Metal Detector". The longest word drives the
 # index.
 TYPO_SQL = f"""
-SELECT {_COLUMNS}, c.near
+SELECT * FROM (
+SELECT {_COLUMNS}, c.near, {_NTH} AS nth
 FROM local_docs d CROSS JOIN LATERAL (
     SELECT min(strict_word_similarity(w, d.title)) AS near FROM unnest(string_to_array(%(q)s, ' ')) AS w
 ) AS c
 WHERE d.title %%>> %(longest)s AND c.near > {TYPO_FLOOR} AND d.kind <> 'news' AND {_LIVE}
-ORDER BY c.near DESC, d.id
+) AS d
+WHERE d.nth = 1
+ORDER BY d.near DESC, d.id
 LIMIT {LEG_ROWS}
 """
 
+# Every live row is measured. There are some hundreds, and a walk of the vector
+# index would end among the days of one event.
 NEAR_SQL = f"""
-SELECT {_COLUMNS}, d.embedding <=> %(vec)s::halfvec AS distance
+SELECT * FROM (
+SELECT {_COLUMNS}, d.embedding <=> %(vec)s::halfvec AS distance, {_NTH} AS nth
 FROM local_docs d
 WHERE d.embedding IS NOT NULL AND d.embed_model = %(model)s AND {_LIVE}
-ORDER BY d.embedding <=> %(vec)s::halfvec
+) AS d
+WHERE d.nth = 1
+ORDER BY d.distance, d.id
 LIMIT {NEAR_ROWS}
 """
 
@@ -151,7 +174,7 @@ LIMIT {NEAR_ROWS}
 # ask what is on mean them, so they come after everything else unless the query
 # has such a word itself.
 MEETING = (
-    r"\m(meetings?|(sub)?committees?|councils?|commissions?|task force|board of"
+    r"\m(meetings?|(sub)?committees?|councils?|commissions?|task force|working group|board of"
     r"|(school|planning|zoning|finance|appeals|advisory|library) board)\M"
 )
 # Headlines near first. The two cities, without the university in Alabama.
@@ -164,10 +187,20 @@ NEARBY = (
     r"|central maine (medical|healthcare)|st\.? mary's (hospital|regional))\M|\min (turner|greene)\M"
 )
 AREA = "|".join([*CITIES.values(), NEARBY])
-# A source whose every headline is about one city.
-_CITY_OF = {"lewiston-news": "lewiston"}
+# The city of a source that is about one.
+_CITY_OF = {
+    "lewiston-news": "lewiston",
+    "lewiston-alerts": "lewiston",
+    "lewiston-calendar": "lewiston",
+    "lewiston-library": "lewiston",
+    "dla-events": "lewiston",
+    "auburn": "auburn",
+}
+# Bodies of the two cities together, such as the LA community forest board.
+JOINT = r"\m(l-?a|lacfb)\M"
+# What tells the city of an item. The place of a headline is its newspaper's.
 _ABOUT = " ".join(
-    ["d.title || CASE d.source", *(f"WHEN '{name}' THEN ' {city}'" for name, city in _CITY_OF.items()), "ELSE '' END"]
+    ["d.title || CASE WHEN d.kind = 'news' THEN '' ELSE ' ' || d.place END || CASE d.source", *(f"WHEN '{name}' THEN ' {city}'" for name, city in _CITY_OF.items()), "ELSE '' END"]
 )
 # Words in a title that say an event is music.
 MUSIC_TITLE = (
@@ -177,7 +210,8 @@ MUSIC_TITLE = (
 
 # The next items of every source in turn, so one busy calendar does not push
 # the others off a short list. They are then shown in order of time, meetings
-# last. News goes by place first: the city that was asked for, either city, a
+# last. When one city was asked for, what belongs to the other alone comes after
+# all that. News goes by place first: the city that was asked for, either city, a
 # town nearby, one of them in the excerpt, the rest of Maine.
 LIST_SQL = f"""
 SELECT * FROM (
@@ -187,18 +221,21 @@ SELECT * FROM (
     ) AS turn
     FROM (
         SELECT {_COLUMNS}, d.published_at, d.kind = 'event' AND d.title ~* '{MEETING}' AS meeting,
-               CASE WHEN d.kind <> 'news' THEN 0
+               CASE WHEN d.kind <> 'news' THEN ({_ABOUT} ~* %(cities)s AND NOT {_ABOUT} ~* %(city)s
+                         AND d.title !~* '{JOINT}')::int
                     WHEN {_ABOUT} ~* %(city)s THEN 0
                     WHEN {_ABOUT} ~* %(cities)s THEN 1
                     WHEN d.title ~* %(nearby)s THEN 2
                     WHEN d.text ~* %(cities)s OR d.text ~* %(nearby)s THEN 3
-                    ELSE 4 END AS far
+                    ELSE 4 END AS far,
+               {_NTH} AS nth
         FROM local_docs d
         WHERE {_LIVE}
           AND (%(music)s::text IS NULL OR d.title ~* %(music)s OR d.text ~* '\\m(concerts?|live music)\\M')
     ) AS e
+    WHERE e.nth = 1
 ) AS d
-ORDER BY d.meeting, d.far, d.turn, d.starts_at NULLS LAST, d.published_at DESC NULLS LAST, d.id
+ORDER BY d.far, d.meeting, d.turn, d.starts_at NULLS LAST, d.published_at DESC NULLS LAST, d.id
 LIMIT %(limit)s
 """
 
@@ -209,11 +246,24 @@ def _python(pattern: str) -> re.Pattern[str]:
 
 _IS_MEETING = _python(MEETING)
 _IS_NEAR = _python(AREA)
+_IS_JOINT = _python(JOINT)
+_IS_CITY = {city: _python(pattern) for city, pattern in CITIES.items()}
 
 
 def is_meeting(title: str) -> bool:
     """Whether a title is that of a government meeting."""
     return bool(_IS_MEETING.search(title))
+
+
+def other_city(cities: t.Sequence[str], item: t.Any) -> bool:
+    """Whether an item belongs to the city that the query did not name, and to
+    that one alone. ``cities`` are those it named. The same test as ``far`` in
+    ``LIST_SQL``. A tool and a link belong to no city."""
+    if len(cities) != 1 or item.kind not in ("event", "notice", "news") or _IS_JOINT.search(str(item.title)):
+        return False
+    about = [item.title, _CITY_OF.get(item.source, ""), "" if item.kind == "news" else item.place or ""]
+    found = {city for city, pattern in _IS_CITY.items() if pattern.search(" ".join(map(str, about)))}
+    return bool(found) and cities[0] not in found
 
 
 # --- what the query asks ------------------------------------------------------
@@ -401,6 +451,13 @@ def days_asked(query: str, now: dt.datetime) -> tuple[dt.datetime, dt.datetime] 
     return (since, until) if since and until else None
 
 
+def asks_for_all(query: str, now: dt.datetime) -> bool:
+    """Whether ``query`` asks for events of any sort in both cities. Only then
+    does an empty answer say that no source lists anything."""
+    ask = read_query(query, now)
+    return ask.kind == "event" and not ask.words and not ask.music and len(ask.cities) == len(CITIES)
+
+
 def one_day(days: tuple[dt.datetime, dt.datetime]) -> bool:
     """Whether the interval lies in one Eastern day."""
     return when.to_local(days[0]).date() == when.to_local(days[1] - dt.timedelta(seconds=1)).date()
@@ -492,6 +549,34 @@ def _same_thing(words: str, title: str) -> bool:
     return bool(names) and _singular(words.split()[-1]) == _singular(names[-1])
 
 
+# Their titles are everyday words: "Teen Video Games", "Library CLOSED for
+# Memorial Day", "Parks & Recreation Advisory Board".
+_EVERYDAY = frozenset({"auburn", "lewiston-library"})
+_LOCAL_HINTS = frozenset({"library", "offices"})
+# Of those titles, the words that most often ask for something to play or buy.
+_GAMING = frozenset({"video", "game", "teen"})
+
+
+def _meant_here(ask: Ask, words: list[str], title: str) -> bool:
+    """May a title of ``_EVERYDAY`` answer this query? When the query says the
+    whole title, names this area, asks for events or has a word for a public
+    meeting, the library or the city's offices. "video games" has none. Of
+    "working group", either word alone or both with no subject name none."""
+    plain = {_singular(w) for w in words}
+    whole = set(words).issuperset(match.query_tokens(title))
+    if _GAMING.issuperset(plain) and not (ask.near and whole):
+        return False
+    if "group" in plain and ("working" not in plain or plain == {"working", "group"}):
+        return False
+    return (
+        ask.near
+        or ask.kind == "event"
+        or not _LOCAL_HINTS.isdisjoint(words)
+        or is_meeting(ask.words)
+        or whole
+    )
+
+
 def _keep(words: str, row: tuple) -> bool:
     """Is one row of the full text leg worth showing?"""
     kind, title = row[2], row[3]
@@ -512,7 +597,8 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
       and is not strong.
     - An event or a notice: ``local.is_strong_notice`` over its title. Or the
       query says "events" and names this area, and each word is a sure match
-      in the title or the place: "jazz events in Lewiston".
+      in the title or the place: "jazz events in Lewiston". An item of
+      ``_EVERYDAY`` needs more: see :func:`_meant_here`.
     - News: the same rule over the headline, and the query must say "news" or
       name this area. Two everyday words share a headline too often.
     """
@@ -544,7 +630,8 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
                 and all(m is not None and m.sure for m in hit.matches)
                 and any(local.tells(word) for word in words)
             )
-        if good:
+            good = good and (hit.item[1] not in _EVERYDAY or _meant_here(ask, words, hit.item[3]))
+        if good and not other_city(ask.cities, _item(hit.item, 0.0)):
             strong.add(hit.item[0])
     return strong
 
@@ -696,7 +783,7 @@ class LocalIndex:
     def items(self, query: str, limit: int, deadline_s: float) -> list[LocalItem]:
         deadline = self._clock() + deadline_s
         ask = read_query(query, self._now())
-        params = {"q": ask.words, "kind": ask.kind, "since": ask.since, "until": ask.until}
+        params = {"q": ask.words, "kind": ask.kind, "since": ask.since, "until": ask.until, "after": None}
         if limit < 1:
             return []
         if not ask.words:
@@ -739,8 +826,15 @@ class LocalIndex:
                 hit.fused *= 0.15
             elif kind == "news" and not _IS_NEAR.search(title):
                 hit.fused *= 0.5
-        ranked = sorted(hits.values(), key=lambda h: (-h.score, h.row[0]))[:limit]
-        return [_item(h.row, h.score) for h in ranked]
+            if other_city(ask.cities, _item(hit.row, 0.0)):
+                hit.fused *= 0.15
+        ranked = sorted(hits.values(), key=lambda h: (-h.score, h.row[0]))
+        # Closings answer by date, the first one on top.
+        at = [n for n, h in enumerate(ranked) if h.strong and h.row[2] == "notice" and h.row[7] and is_closure(h.row[3])]
+        scores = [h.score for h in ranked]
+        for n, hit in zip(at, sorted((ranked[n] for n in at), key=lambda h: h.row[7])):
+            ranked[n] = hit
+        return [_item(h.row, score) for h, score in zip(ranked[:limit], scores)]
 
     def _listing(self, ask: Ask, params: dict[str, t.Any], limit: int, deadline: float) -> list[LocalItem]:
         if ask.kind is None:
@@ -753,19 +847,29 @@ class LocalIndex:
             "cities": "|".join(CITIES.values()),
             "nearby": NEARBY,
         }
-        rows = self._run(LIST_SQL, params, deadline)
+        rows = self._run(LIST_SQL, params, deadline) or []
         # "the weekend" and "tonight" alone may mean a song or a show.
         low, span = SURE if ask.named else LOOSE
-        if rows == [] and ask.until is not None:
-            # Nothing on those days: the next ones, each with its date.
-            rows = self._run(LIST_SQL, {**params, "since": None, "until": None}, deadline)
-            low, span = LOOSE
         if ask.kind == "news":
-            rows = sorted(rows or [], key=lambda row: row[9], reverse=True)
+            rows.sort(key=lambda row: row[9], reverse=True)
             rows.sort(key=lambda row: row[11])
-        else:
-            rows = sorted(rows or [], key=lambda row: (row[10], row[7]))
-        return [_item(row, low + span * (1 - at / len(rows))) for at, row in enumerate(rows)]
+            return [_item(row, low + span * (1 - at / len(rows))) for at, row in enumerate(rows)]
+
+        def in_order(some: list[tuple]) -> list[tuple]:
+            return sorted(some, key=lambda row: (row[11], row[10], row[7]))
+
+        sure = in_order([row for row in rows if not row[11]])
+        rest = in_order([row for row in rows if row[11]])
+        if ask.until is not None and (not sure or len(rows) < limit):
+            # The next ones, each with its date. They follow those days, or
+            # today when there is nothing on them.
+            later = self._run(LIST_SQL, {**params, "since": None, "until": None, "after": ask.until if sure else None}, deadline)
+            listed = {(row[1], row[3]) for row in rows}
+            rest = in_order([*(row for row in later or [] if (row[1], row[3]) not in listed), *rest])
+        low_rest, span_rest = LOOSE
+        out = [_item(row, low + span * (1 - at / len(sure))) for at, row in enumerate(sure)]
+        out += [_item(row, low_rest + span_rest * (1 - at / len(rest))) for at, row in enumerate(rest)]
+        return out[:limit]
 
 
 # --- the process's index ------------------------------------------------------

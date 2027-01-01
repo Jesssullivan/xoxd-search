@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from xoxd_search import ingest  # noqa: E402
+from xoxd_search import embed, ingest  # noqa: E402
 from xoxd_search.sources import Doc, Source, SourceError  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
@@ -69,6 +69,13 @@ class Conn:
 
     def given(self, sql):
         return [p for s, p in self.calls if s == sql]
+
+
+def test_what_cannot_be_stored_is_cut_out_and_a_long_title_is_cut():
+    odd = doc("A\0B \ud800" + "word " * 100, place="Hall " * 100, text="x\0")
+    (got,) = ingest.read_source(source("a", [odd]), lambda u: b"", NOW)
+    assert got.title.startswith("AB word") and len(got.title) <= ingest.TITLE_CHARS and got.title.endswith("word...")
+    assert len(got.place) <= ingest.PLACE_CHARS and got.text == "x"
 
 
 def run(conn, sources, **kw):
@@ -166,20 +173,121 @@ def test_news_that_left_the_feed_stays():
 
 
 class Embedder:
-    def __init__(self, good):
-        self.good, self.texts = good, []
+    """Answers each text but those of ``bad``, until ``good`` calls are done."""
 
-    def embed(self, text):
+    refused = False
+
+    def __init__(self, good=1000, bad=(), reason=embed.SKIP_FAILED):
+        self.good, self.bad, self.reason, self.texts = good, bad, reason, []
+
+    def embed_result(self, text):
         self.texts.append(text)
-        return [1.0] + [0.0] * 1023 if len(self.texts) <= self.good else None
+        if len(self.texts) > self.good:
+            return None, self.reason
+        if text.split(".")[0] in self.bad:
+            return None, embed.SKIP_FAILED
+        return [1.0] + [0.0] * 1023, None
 
 
-def test_embedding_asks_for_allowed_sources_and_stops_at_the_first_refusal():
-    conn, gateway = Conn(), Embedder(good=1)
+def embedded(conn):
+    return [p["id"] for p in conn.given(ingest.EMBEDDED_SQL)]
+
+
+def test_embedding_asks_for_allowed_sources_and_stops_at_a_refusal():
+    conn, gateway = Conn(), Embedder(good=1, reason=embed.SKIP_REFUSED)
     code, _ = run(conn, [source("a", embed=True), source("b")], embedder=gateway, space="bge-m3-q8_0")
     assert code == 0  # words still answer
     assert conn.given(ingest.UNEMBEDDED_SQL)[0]["sources"] == ["a"]
-    assert len(gateway.texts) == 2 and [p["id"] for p in conn.given(ingest.EMBEDDED_SQL)] == [0]
+    assert len(gateway.texts) == 2 and embedded(conn) == [0]
+
+
+def test_a_row_that_fails_alone_holds_back_no_other():
+    conn, gateway = Conn(), Embedder(bad=("t0",))
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [1, 2] and gateway.texts[1] == ingest.EMBED_PROBE
+
+
+def test_a_fault_of_the_network_ends_the_step():
+    conn, gateway = Conn(), Embedder(good=1)
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    # The row, then the known text. Row 2 is not asked for.
+    assert embedded(conn) == [0] and len(gateway.texts) == 3 and gateway.texts[-1] == ingest.EMBED_PROBE
+
+
+def test_a_503_ends_the_step_with_no_further_call():
+    conn, gateway = Conn(), Embedder(good=1)
+    gateway.refused = True
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [0] and len(gateway.texts) == 2
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class Slow(Embedder):
+    """Every row times out and the known text is answered at once."""
+
+    def __init__(self, clock):
+        super().__init__()
+        self.clock = clock
+
+    def embed_result(self, text):
+        self.texts.append(text)
+        if text == ingest.EMBED_PROBE:
+            return [1.0] + [0.0] * 1023, None
+        self.clock.now += ingest.EMBED_TIMEOUT
+        return None, embed.SKIP_FAILED
+
+
+def many(monkeypatch, count):
+    rows = [(i, f"t{i}", "", "", f"sha{i}") for i in range(count)]
+    given = Conn.execute
+
+    def execute(self, sql, params=None):
+        reply = given(self, sql, params)
+        if sql == ingest.UNEMBEDDED_SQL:
+            reply.fetchall = staticmethod(lambda: rows)
+        return reply
+
+    monkeypatch.setattr(Conn, "execute", execute)
+
+
+def test_a_half_outage_ends_the_step_after_a_few_rows(monkeypatch):
+    many(monkeypatch, 60)
+    conn, clock = Conn(), Clock()
+    gateway = Slow(clock)
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s", clock=clock)
+    assert embedded(conn) == [] and len(gateway.texts) == 2 * ingest.MAX_SKIPPED and clock.now <= 50
+
+
+def test_the_step_and_the_run_have_a_time_limit(monkeypatch):
+    many(monkeypatch, 60)
+    monkeypatch.setattr(ingest, "MAX_SKIPPED", 1000)
+    clock = Clock()
+    run(Conn(), [source("a", embed=True)], embedder=Slow(clock), space="s", clock=clock)
+    assert ingest.EMBED_SECONDS <= clock.now <= ingest.EMBED_SECONDS + ingest.EMBED_TIMEOUT
+    # Sources that took most of the run leave the step what is left.
+    clock = Clock()
+
+    def slow(src, get, now):
+        clock.now += ingest.RUN_SECONDS - 15
+        return [doc()]
+
+    late = dataclasses.replace(source("a", embed=True), read=slow)
+    run(Conn(), [late], embedder=Slow(clock), space="s", clock=clock)
+    assert clock.now <= ingest.RUN_SECONDS + ingest.EMBED_TIMEOUT < 480
+
+
+def test_known_texts_count_toward_the_calls_of_a_run(monkeypatch):
+    monkeypatch.setattr(ingest, "MAX_EMBEDS", 2)
+    conn, gateway = Conn(), Embedder(bad=("t0",))
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [] and len(gateway.texts) == 2
 
 
 def test_status_names_last_success_staleness_and_why_a_source_is_off():

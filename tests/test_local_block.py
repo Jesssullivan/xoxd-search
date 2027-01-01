@@ -120,7 +120,39 @@ def test_days_with_no_event_say_so_and_offer_the_next_ones():
     assert view["note"] == "Nothing is listed for those days. The next events:" and all(i["date"] for i in view["items"])
     assert '<p class="xoxd-local-note">Nothing is listed for those days.' in html(view)
     view = build(ask, Source(**{ask: Answer([MEETING, LATER, SUNDAY, SOON], True)}))
-    assert titles(view) == ["Art walk", "Skate day"] and view["note"] == ""
+    assert titles(view) == ["Art walk", "Skate day", "Ice festival", "City Council Workshop & Meeting"] and view["note"] == ""
+    # The next ones stand under a line of their own.
+    assert [i.get("line") for i in view["items"]] == [None, None, "The next events:", None]
+    page = html(view)
+    assert page.count("The next events:") == 1 and page.index("Skate day") < page.index("The next events:") < page.index("Ice festival")
+
+
+def test_the_line_says_nothing_is_listed_only_for_events_of_any_sort_in_both_cities():
+    for ask in ("concerts tomorrow", "events in auburn tomorrow"):
+        view = build(ask, Source(**{place.read(ask, "en").local_query: Answer([LATER], False)}))
+        assert titles(view) == ["Ice festival"] and view["note"] == "The next events:"
+
+
+def test_the_city_a_query_names_leads_its_list():
+    council = dataclasses.replace(MEETING, title="Auburn City Council", url="https://a.example.org/", source="auburn", starts_at="2027-01-20T18:00:00-05:00")
+    story = dataclasses.replace(SOON, title="Storytime", source="lewiston-library")
+    both = Answer([story, council], True)
+    for ask, first in (("auburn events", "Auburn City Council"), ("lewiston events", "Storytime"), ("events auburn january 8", "Auburn City Council")):
+        view = build(ask, Source(**{place.read(ask, "en").local_query: both}))
+        assert titles(view) == [first], ask
+    # With none of its own, the other city's are better than none.
+    assert titles(build("auburn events", Source(**{"auburn events": Answer([story], False)}))) == ["Storytime"]
+
+
+def test_a_month_shows_two_of_each_calendar():
+    library = [
+        Item("event", f"Craft {n}", f"https://l.example.org/{n}", source="lewiston-library", starts_at=f"2027-02-0{n}T10:00:00-05:00") for n in range(1, 7)
+    ]
+    concert = Item("event", "Concert", "https://d.example.org/", source="dla-events", starts_at="2027-02-13T19:00:00-05:00")
+    for ask in ("events in february", "february events"):
+        view = build(ask, Source(**{ask: Answer([*library, concert], True)}))
+        assert titles(view) == ["Craft 1", "Craft 2", "Concert"]
+        assert titles(build(ask, Source(**{ask: Answer(library, True)}))) == ["Craft 1", "Craft 2", "Craft 3", "Craft 4"]
 
 
 @pytest.mark.parametrize(
@@ -147,15 +179,15 @@ def test_a_day_with_nothing_says_so_in_every_language(query, locale, asked, note
     assert view["note"].startswith(note) and bool(view["note"]) is bool(note)
 
 
-def test_the_events_of_a_weekday_are_shown_alone():
+def test_the_events_of_a_weekday_come_first():
     view = build("events on friday", Source(**{"events on friday": Answer([LATER, SOON], True)}))
-    assert titles(view) == ["Art walk"] and view["note"] == ""
+    assert titles(view) == ["Art walk", "Ice festival"] and view["items"][1]["line"] == "The next events:" and view["note"] == ""
 
 
 @pytest.mark.parametrize("query", ["events this friday", "events friday night", "events this friday night"])
 def test_this_friday_and_friday_night_open_the_block(query):
     view = build(query, Source(**{query: Answer([LATER, SOON], True)}))
-    assert view["mode"] == "block" and titles(view) == ["Art walk"] and view["note"] == ""
+    assert view["mode"] == "block" and titles(view) == ["Art walk", "Ice festival"] and view["note"] == ""
 
 
 @pytest.mark.parametrize(

@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 # busy host takes longer than the limit under test.
 from xoxd_search import ingest, local, local_index as li, runtime, toolbus  # noqa: E402, F401
 from xoxd_search.sources import jobs  # noqa: E402
+from xoxd_search.sources.registry import SOURCES  # noqa: E402
 
 UTC = dt.timezone.utc
 # Friday, January 1, 2027, 1:00 in the morning in Lewiston.
@@ -681,7 +682,7 @@ def test_status_reply_is_the_ingest_status(monkeypatch):
     monkeypatch.setattr(runtime, "pool", Pool)
     code, body, headers = li.status_reply()
     reply = json.loads(body)
-    assert code == 200 and len(reply["sources"]) == 11 and reply["failing"] == [] and headers["Cache-Control"] == "public, max-age=60"
+    assert code == 200 and len(reply["sources"]) == len(SOURCES) and reply["failing"] == [] and headers["Cache-Control"] == "public, max-age=60"
     webapp = (ROOT / "third_party/searxng/searx/webapp.py").read_text(encoding="utf-8")
     assert "@app.route(xoxd_local_index.STATUS_PATH, methods=['GET'])\ndef xoxd_local_status():" in webapp
 
