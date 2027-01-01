@@ -80,9 +80,13 @@ MIN_LEG_SECONDS = 0.01
 # The server's own limit ends a statement this much before the watchdog does:
 # a canceled statement leaves the connection usable.
 SERVER_MARGIN = 0.02
-# After a database error, or a wait of POOL_SECONDS or more that gave no
-# connection, the index is not asked for this long.
+# A missing table rests the index for ERROR_PAUSE. Any other database error, or
+# a wait that gave no connection, may be one slow moment of a healthy server.
+# In a leg of less than POOL_SECONDS it is not counted. Two in a row rest the
+# index for FIRST_PAUSE, and each further one for twice as long, up to
+# ERROR_PAUSE.
 ERROR_PAUSE = 30.0
+FIRST_PAUSE = 2.0
 POOL_SECONDS = 0.05
 # A missing pg_trgm is looked for again after this long.
 TRGM_RECHECK = 300.0
@@ -234,15 +238,21 @@ ALONE = frozenset("community public new top all more calendar schedule list".spl
 NEAR_WORDS = frozenset("lewiston auburn near nearby local downtown".split())
 # These ask for a concert, "live music" too. "music" alone asks for a song.
 CONCERT_WORDS = frozenset("concert concerts gig gigs".split())
+# A gig is a job too, so alone it lists the concerts and is not strong.
+GIG_WORDS = frozenset("gig gigs".split())
 MUSIC_WORDS = CONCERT_WORDS | {"live", "music"}
-# A slip in one of these is still that word: "evnts", "weeknd". With each
-# stands nothing that is another word one slip away.
+# A slip in one of these is still that word: "evnts", "wekend". Words and names
+# that are themselves and one slip away are in _OTHER_WORDS: Lewistown is a town
+# in Montana and in Pennsylvania.
 _MISSPELT = tuple("events event weekend tonight tomorrow lewiston auburn concerts concert".split())
 _ALSO = {"tonite": "tonight", "2nite": "tonight", "tmrw": "tomorrow", "todays": "today"}
 _OTHER_WORDS = frozenset(
     "advents concept concepts concern concerns concerto concertos concret concrete conceit conceits consort consorts"
-    " convert converts evens evert everts evens eventing levinston weekends".split()
+    " convert converts evens evert everts evens eventing levinston weekends"
+    " concent concents concerta evant lewisson lewistown weekender weeknd".split()
 )
+# The singer, unless the words beside it say that it is the weekend.
+_SINGER = "weeknd"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -298,11 +308,24 @@ def _meant(word: str) -> str:
     return next((w for w in _MISSPELT if w[0] == word[0] and match.edit_distance(word, w, 1) <= 1), word)
 
 
+def put_right(words: t.Iterable[str]) -> list[str]:
+    """The words of one query, in lower case, with slips in the words for
+    events, days and the two cities put right. "weeknd" is the weekend after
+    "this" or "next", or in a query for events where no "the" stands before
+    it: "events this weeknd", but not "the weeknd news"."""
+    out = [_meant(word) for word in words]
+    events = bool(EVENT_WORDS.intersection(out) or _THINGS_TO_DO.search(" ".join(out)))
+    for at, word in enumerate(out):
+        before = out[at - 1] if at else ""
+        if word == _SINGER and (before in ("this", "next") or (events and before != "the")):
+            out[at] = "weekend"
+    return out
+
+
 def read_words(query: str) -> list[str]:
-    """The words of ``query``, misspelled words for events, days and the two
-    cities put right."""
+    """The words of ``query``, put right."""
     asked = _THINGS_TO_DO.sub(" events ", normalize_query(query)[:200])
-    return [_meant(w.casefold()) for w in _WORD.findall(asked)]
+    return put_right(w.casefold() for w in _WORD.findall(asked))
 
 
 def days_asked(query: str, now: dt.datetime) -> tuple[dt.datetime, dt.datetime] | None:
@@ -333,8 +356,12 @@ def read_query(query: str, now: dt.datetime) -> Ask:
         "music" in left and ("live" in left or kind == "event" or until is not None)
     )
     music = music and kind != "news" and MUSIC_WORDS.issuperset(left)
+    if music and "tool" in words:
+        # The band. The word is filler everywhere else.
+        music, left = False, ["tool", *left]
     if music:
-        kind, named, left = "event", True, []
+        named = named or until is not None or not GIG_WORDS.issuperset(left)
+        kind, left = "event", []
     if named and ALONE.issuperset(left):
         left = []
     # "concert tonight" names its own word, so a notice may answer it too.
@@ -498,13 +525,18 @@ class LocalIndex:
         self._trgm: bool | None = None
         self._trgm_at = 0.0
         self._off_until = 0.0
+        # Failures in a row, and when the last of them was seen.
+        self._failures = 0
+        self._failed_at = float("-inf")
+        self._lock = threading.Lock()
         # The embed client itself refuses a call past its in-flight cap.
         self._embeds = concurrent.futures.ThreadPoolExecutor(2, thread_name_prefix="xoxd-local-embed")
 
     def _run(self, sql: str, params: dict[str, t.Any], deadline: float) -> list[tuple] | None:
         """The rows of one leg inside the deadline, or None on any failure."""
-        left = deadline - self._clock()
-        if left < MIN_LEG_SECONDS or self._clock() < self._off_until:
+        started = self._clock()
+        left = deadline - started
+        if left < MIN_LEG_SECONDS or started < self._off_until:
             return None
         try:
             with bounded(self.pool, left) as conn:
@@ -512,18 +544,40 @@ class LocalIndex:
                     conn.execute(
                         "SELECT set_config('pg_trgm.strict_word_similarity_threshold', %s, true)", (str(TYPO_FLOOR),)
                     )
-                return conn.execute(sql, params).fetchall()
+                rows = conn.execute(sql, params).fetchall()
+            self._failures = 0
+            return rows
         except Exception as exc:  # pylint: disable=broad-except
             name = exc.__class__.__name__
             if sql == TYPO_SQL and name.startswith("Undefined"):
                 # Installed, but not where this role looks for functions.
                 self._trgm, self._trgm_at = False, self._clock()
-            elif name != "QueryCanceled" and not (name == "PoolTimeout" and left < POOL_SECONDS):
-                # No table yet, no database or one that says nothing: do not
-                # ask, and do not wait, on every search.
-                self._off_until = self._clock() + ERROR_PAUSE
-                log.warning("local index off for %.0f seconds: %s", ERROR_PAUSE, name)
+            elif name == "QueryCanceled":
+                self._failures = 0  # slow, and the server itself said so
+            elif name.startswith("Undefined"):
+                self._rest(ERROR_PAUSE, name)  # no table yet
+            elif left >= POOL_SECONDS:  # a shorter wait says nothing
+                self._failed(started, name)
             return None
+
+    def _failed(self, started: float, name: str) -> None:
+        """Count one failure of a leg that began at ``started``. Legs that were
+        under way together fail together, and that is one failure: a single
+        stall must not take the events and the news off every page."""
+        with self._lock:
+            if started < self._failed_at:
+                return
+            self._failures += 1
+            self._failed_at = self._clock()
+            failures = self._failures
+        if failures > 1:
+            # No database, or one that says nothing: do not ask, and do not
+            # wait, on every search.
+            self._rest(min(FIRST_PAUSE * 2 ** min(failures - 2, 10), ERROR_PAUSE), name)
+
+    def _rest(self, seconds: float, name: str) -> None:
+        self._off_until = self._clock() + seconds
+        log.warning("local index off for %.0f seconds: %s", seconds, name)
 
     def _has_trgm(self, deadline: float) -> bool:
         if self._trgm or (self._trgm is False and self._clock() - self._trgm_at < TRGM_RECHECK):

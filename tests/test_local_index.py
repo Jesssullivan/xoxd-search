@@ -132,6 +132,19 @@ def index(rows=None, embedder=None, trgm=True, **kw):
         ("evnts in lewiston", "", "event"),
         ("events this weeknd lewiston", "", "event"),
         ("events tonite", "", "event"),
+        ("events weeknd", "", "event"),
+        ("things to do weeknd", "", "event"),
+        ("concerts this weeknd", "", "event"),
+        ("the weeknd news", "weeknd", "news"),
+        ("the weeknd events", "weeknd", "event"),
+        ("the weeknd", "weeknd", None),
+        ("weeknd concert", "weeknd concert", None),
+        ("lewistown news", "lewistown", "news"),
+        ("lewistown events", "lewistown", "event"),
+        ("gig", "", "event"),
+        ("gigs near me", "", "event"),
+        ("tool concert", "tool concert", None),
+        ("tool concert tonight", "tool concert", None),
         ("evens", "evens", None),
         ("concept tonight", "concept", None),
         ("concrete", "concrete", None),
@@ -252,6 +265,34 @@ def test_when_an_event_a_notice_or_a_headline_is_strong():
     assert not strong_titles("school fire", fire) and not strong_titles("fire news", fire)
 
 
+@pytest.mark.parametrize("query", ["the weeknd news", "weeknd news", "lewistown news", "lewistown events", "lewistown school news"])
+def test_a_name_one_slip_from_a_local_word_makes_nothing_strong(query):
+    at = NOW + dt.timedelta(days=1)
+    rows = [
+        row(1, 2, 2, 2, 2, kind="news", title="Lewiston school plans a weekend of repairs"),
+        row(2, 2, 2, 2, 2, kind="event", title="Lewiston school weekend", starts=at),
+    ]
+    listed = [(*r[:9], NOW, False, 0, 1) for r in rows]
+    items = index({li.WORDS_SQL: rows, li.TYPO_SQL: rows, li.LIST_SQL: listed}).items(query, 5, 1.0)
+    assert all(i.score < local.STRONG for i in items)
+
+
+def test_lewistown_is_no_place_of_ours_for_the_copy_in_memory():
+    words, filler = local.tool_words("hand saw lewistown", toolbus.match.Index(()))
+    assert words == ["hand", "saw", "lewistown"] and filler == set()
+    assert local.tool_words("hand saw lewistn", toolbus.match.Index(()))[0] == ["hand", "saw"]
+
+
+@pytest.mark.parametrize(
+    "query, strong",
+    [("gig", False), ("gigs near me", False), ("gigs tonight", True), ("live gigs", True), ("concerts near me", True)],
+)
+def test_a_gig_alone_may_be_a_job(query, strong):
+    event = row(1, None, False, 0, 1, kind="event", title="Jazz night", starts=NOW + dt.timedelta(hours=18))
+    (item,) = index({li.LIST_SQL: [event]}).items(query, 5, 1.0)
+    assert (item.score >= local.STRONG) is strong
+
+
 def test_an_item_two_legs_agree_on_leads_and_scores_split_at_strong():
     ix = index({
         li.WORDS_SQL: [row(1, 1, 1, 1, 1, title="Cordless drill"), row(2, 1, 1, 1, 1, title="Drill"), row(3, 1, 1, 0, 0, title="Bits")],
@@ -352,6 +393,11 @@ def test_no_time_left_asks_nothing():
 class Silent(Pool):
     """A server that is stopped: a statement waits until the socket ends."""
 
+    @contextlib.contextmanager
+    def connection(self, timeout):
+        self.near, self.far = socket.socketpair()  # a closed one is not given again
+        yield self
+
     def execute(self, sql, params=None):
         self.near.recv(1)
         raise OSError("server closed the connection")
@@ -362,6 +408,7 @@ def test_a_server_that_says_nothing_cannot_hold_a_lookup(monkeypatch):
     started = time.monotonic()
     assert ix.items("drill", 5, 0.2) == []
     assert time.monotonic() - started < 0.5 and ix.pool.closed == 1
+    assert ix.items("drill", 5, 0.2) == [] and ix.pool.closed == 2
     started = time.monotonic()
     assert ix.items("drill", 5, 0.2) == [] and time.monotonic() - started < 0.1  # paused
     monkeypatch.setattr(li, "STATUS_SECONDS", 0.2)
@@ -390,12 +437,57 @@ class Stopped(Pool):
 def test_a_pool_that_gives_no_connection_rests_the_index():
     at = [100.0]
     ix = li.LocalIndex(Stopped(), now=lambda: NOW, clock=lambda: at[0])
-    assert ix.items("drill", 5, 0.1) == ix.items("drill", 5, 0.1) == [] and ix.pool.waits == 1
-    at[0] += li.ERROR_PAUSE
-    assert ix.items("drill", 5, 0.1) == [] and ix.pool.waits == 2
+    for _ in range(5):
+        assert ix.items("drill", 5, 0.1) == []
+    assert ix.pool.waits == 2
+    # One wait for each rest after that, and each rest twice as long.
+    for waits, rest in enumerate((2, 4, 8, 16, 30, 30), 3):
+        assert ix._off_until - at[0] == rest
+        at[0] += rest
+        for _ in range(3):
+            assert ix.items("drill", 5, 0.1) == []
+        assert ix.pool.waits == waits
     # Too short a wait says nothing about the server.
     ix = li.LocalIndex(Stopped(), now=lambda: NOW, clock=lambda: at[0])
     assert ix.items("drill", 5, 0.02) == [] and ix._off_until == 0.0
+
+
+class Stalls(Pool):
+    """A healthy server that says nothing while ``stalled``."""
+
+    stalled = True
+
+    def execute(self, sql, params=None):
+        if self.stalled:
+            raise OSError("the connection is lost")
+        return super().execute(sql, params)
+
+
+def test_one_failure_does_not_rest_the_index_and_an_answer_starts_again():
+    ix = li.LocalIndex(Stalls({li.LIST_SQL: [row(1, None, False, 0, 1, kind="event", starts=NOW)]}), now=lambda: NOW)
+    for _ in range(3):
+        ix.pool.stalled = True
+        assert ix.items("events", 5, 1.0) == []
+        ix.pool.stalled = False
+        assert len(ix.items("events", 5, 1.0)) == 1
+
+
+def test_lookups_cut_by_one_stall_count_as_one_failure():
+    both = threading.Barrier(4)
+
+    class Together(Stalls):
+        def execute(self, sql, params=None):
+            if self.stalled:
+                both.wait(10)
+            return super().execute(sql, params)
+
+    ix = li.LocalIndex(Together(), now=lambda: NOW)
+    threads = [threading.Thread(target=ix.items, args=("events", 5, 30.0)) for _ in range(4)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert ix._failures == 1 and ix._off_until == 0.0
 
 
 def test_the_tools_in_memory_show_in_time_with_the_database_stopped(monkeypatch):
@@ -411,7 +503,7 @@ def test_the_tools_in_memory_show_in_time_with_the_database_stopped(monkeypatch)
         answer = local.lookup("borrow a drill", deadline_s=0.5)
         assert time.monotonic() - started < 0.5
         assert answer.strong and answer.items[0].title.startswith("DeWalt")
-    assert stopped.pool.waits == 1
+    assert stopped.pool.waits == 2
 
 
 # --- lists ------------------------------------------------------------------------------
