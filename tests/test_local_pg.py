@@ -218,6 +218,22 @@ def test_a_stopped_server_process_cannot_hold_a_lookup(db):
             os.kill(pid, signal.SIGCONT)
 
 
+def test_one_cut_connection_rests_nothing(db):
+    """The next lookup takes another connection of the pool and answers."""
+    lost = connect(dbname=db.info.dbname)
+    lost.close()
+    pool = Pool(lost)
+    index = LocalIndex(pool)
+    assert index.items("dri", 5, 5.0) == []
+    pool.conn = db
+    assert index.items("drill", 5, 5.0)
+
+
+@pytest.mark.parametrize("query", ["the weeknd news", "lewistown news", "lewistown events", "gig", "gigs near me", "tool concert"])
+def test_a_name_or_a_gig_is_not_strong(db, query):
+    assert all(i.score < STRONG for i in found(db, query))
+
+
 def test_a_slow_statement_leaves_the_connection_usable(db):
     with pytest.raises(psycopg.errors.QueryCanceled), bounded(Pool(db), 0.2) as conn:
         conn.execute("SELECT pg_sleep(2)")

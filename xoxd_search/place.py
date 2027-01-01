@@ -28,7 +28,7 @@ import typing as t
 import unicodedata
 from pathlib import Path
 
-from .local_index import meant
+from .local_index import put_right
 
 PLACE = "Lewiston-Auburn"
 # What the engines are asked. "Maine" keeps Idaho and New York out.
@@ -295,7 +295,7 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
     la = _la(query, base)
     text = la[1] if la else query
     # Slips in "events", "weekend" and the like are read, and sent as typed.
-    found, _words = cover(" ".join(meant(word) for word in fold(text).split()))
+    found, _words = cover(" ".join(put_right(fold(text).split())))
     first = _first_intent(found)
     whole = bool(found) and None not in found and first is not None
     if first is None or not (whole or la):

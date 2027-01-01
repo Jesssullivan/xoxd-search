@@ -764,8 +764,12 @@ processes. `xoxd_search/local_index.py` is the provider
   an item and never make it strong. A headline is strong only when the query
   says "news" or names this area.
 - The deadline holds when the database says nothing: a watchdog shuts the
-  connection's socket, and the index rests for 30 seconds. It rests too when
-  the pool gives no connection within a wait of 0.05 seconds or more.
+  connection's socket. That, any other database error and a pool that gives no
+  connection count as failures in a statement that had 0.05 seconds or more.
+  One alone changes nothing, and lookups that were under way together count as
+  one. Two in a row rest the index for 2 seconds and each further one for
+  twice as long, up to 30. An answer starts the count again. A missing table
+  rests it for 30 seconds at once.
 - `local.lookup` asks memory first, gives each provider but the last at
   most 0.6 of the time left and keeps back a fifth of the deadline. So the tools in memory
   reach the page in time while the database is stopped.
@@ -777,7 +781,10 @@ processes. `xoxd_search/local_index.py` is the provider
   events, none of them strong. `local_index.days_asked` gives a caller the
   days. "live music" and "concerts" list the events with a word for music in
   the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
-  "lewiston" and "auburn" are put right. Government meetings come after public
+  "lewiston" and "auburn" are put right. "lewistown" is a town of its own and
+  stays. "weeknd" is the singer, unless "this" or "next" stands before it or the
+  query asks for events. "gig" alone is not strong, and "tool concert" is the
+  band. Government meetings come after public
   events, in a list and in a word search, unless the query says "meeting",
   "council" or the like. "the weekend" alone
   lists events and is not strong.

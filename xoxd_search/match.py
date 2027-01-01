@@ -54,11 +54,14 @@ NAME_EXACT_BONUS = 3.0
 
 JOINING_WORDS = frozenset("a an and or the of for to with in on my".split())
 # Everyday words one slip or a few letters from the word for a tool: "dill"
-# and "drill", "wench" and "wrench". They are never a sure match of another word.
+# and "drill", "wench" and "wrench". Names one slip from a word of this area
+# are here too. They are never a sure match of another word.
 REAL_WORDS = frozenset(
     (
         "bower clam clap cord croc defector dill hater heather plan plane planet planner route sand sandier sandler"
         " saner saunder slander snow stander swing wench"
+        # Towns in Montana and Pennsylvania, and the singer.
+        " lewistown weeknd"
     ).split()
 )
 
