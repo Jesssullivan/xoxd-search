@@ -150,6 +150,8 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_FEEDBACK_ORIGIN` | Where the feedback form posts, default `https://forms.xoxd.ai`. A local test points it at a fake |
 | `XOXD_GFTB_MAX_PAGES` | Pages one site search crawl reads from the club's sitemap, default 200. 1 to 1000; any other value stops the crawl and logs why. See "Great Falls Tool Bus site search" |
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
+| `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
+| `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
@@ -741,14 +743,16 @@ processes. `xoxd_search/local_index.py` is the provider
   Lewiston closes its feed path to named AI crawlers, so its text stays out.
   The Sun Journal's stays out too. The registry says why.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
-  keeps its last good rows until they expire. Exit 0: a due source answered or
+  keeps its last good rows until they expire. So does one that answers with no
+  item at all. The status names it under `empty`, and it is no failure. Only a
+  source with `min_items` fails, at the second empty answer in a row. Exit 0: a due source answered or
   none was due. Exit 1: every due source failed. Exit 2: no database.
   `--status` prints the run state, `--dry-run` needs no database, `--force`
   ignores the intervals and `--source NAME` picks one.
 - `GET /local/status.json` gives each source's last success, item count,
   failures and `stale`. `ok` is false when a source that is on is stale.
-  `failing` names each source whose last read failed. It
-  answers 503 when the state cannot be read.
+  `failing` names each source whose last read failed and `empty` each one whose
+  last answer held no current item. It answers 503 when the state cannot be read.
 - Rights: the web role needs SELECT on the two tables. The ingest role needs
   SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
 - Three legs, joined by reciprocal rank: full text, trigrams over the title
@@ -924,6 +928,92 @@ query, so its sums and conversions would be wrong. Plugin and answerer
 answers are never stored. Plugins answer again on every hit, and `self_info`
 answers with the visitor's address. A query whose first word names an
 answerer (`random`, `avg` and the rest) reads no row.
+
+### Near you in Lewiston-Auburn
+
+Jess, January 1 2027, on a search with no local match: "Small local strip".
+TIN-8889. One setting, `XOXD_LOCAL`, turns all of it off. A deploy whose
+settings list their own plugins must name `searx.plugins.xoxd_local.SXNGPlugin`.
+Without it only the local suggestions are on. A visitor can turn the plugin
+off in the preferences, and then no query is read as local either.
+
+- **Items.** They come from `xoxd_search.local.lookup(query, lang, limit,
+  deadline_s)`. Without that module, when it raises and when it is late, the
+  page has no block and no strip. `xoxd_search/local_block.py` holds the time
+  limit, the words and the choice of block or strip.
+- **Block or strip.** A strong match shows up to 4 items above the web
+  results. A search for events or news as such takes any item of that kind. A
+  query that names another place is not looked up at all. It, a bang and the tabs other than general and
+  news get the strip: up to 2 events and the link to borrow tools. An onion
+  search gets nothing, and so do page 2 and the JSON. An event that is over or
+  has no date is shown nowhere. One that names no hour, a start at midnight,
+  shows its day. Block and strip have one order: the soonest first, and
+  government meetings after all others. Both stand in a row of their own before
+  the sidebar, so a phone shows them before the Wikipedia box. There the block
+  shows its first 2 items and the strip one event. A long title in the strip is
+  shortened at a word and wraps.
+- **Days.** A search for events that names days shows the events of those days.
+  With none it says "Nothing is listed for those days. The next events:", or
+  "for that day", and shows the next ones with their dates.
+  `xoxd_search/day_words.py` puts the words for a day, a week or a weekend in
+  the other five languages into English, so "eventos hoy" asks for "events
+  today". A weekday, a date such as "january 4" and a month are read in English
+  only, and only beside a word for events. "friday" alone is a film, and "black
+  friday" and "first friday" are names. "next" before a weekday is the week
+  after this one. "this friday" is the next one to come and "friday night"
+  starts at 5 PM.
+- **The past.** "march 2020 events" and "concerts september 2019" ask for
+  history: when the year makes every date of a search for events past, it goes
+  out as typed and its page shows the strip. So do a date after "events of" and
+  the dates of `day_words._REMEMBERED`, such as "september 11 events", when no
+  year is named and the query does not name this area.
+- **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
+  query must start with a verb of `xoxd_search/sources/jobs.py` and every other
+  word must be a job word of the same tool, so "cutting board", "plywood" and
+  "cut hair" show none.
+- **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
+  page for a search such as "chamber of commerce", until the Chamber gives a
+  feed.
+- **Places to run.** Result pages have 4 lookups at a time in each process and
+  the typeahead has 4 of its own, so typing never takes those of a page.
+- **Named engines.** A search with an `engines` field, such as the Tool Bus
+  site search, goes out as typed. Every search link of its page carries the
+  field again (`xoxd_search/named_engines.py`), and a category only when the
+  form named one: SearXNG adds the engines of a named category to the named
+  engines. A category tab has a form of its own and leaves the named engines.
+  A first page with no result says so in our own words and links the same
+  search on the whole web.
+- **The cache.** SearXNG keeps its plugins in a set, so their order differs by
+  process. `searx/plugins/xoxd_local.py` therefore works from `after_close`, on
+  a hit and on a miss. It never touches the result container, so no local item
+  and no local order is ever stored.
+- **Place sense.** `xoxd_search/place.py` reads the query before the search
+  starts. "LA events" asks the engines for "events Lewiston Auburn Maine", and
+  a query made only of the words in `local_intents.json` gets "Lewiston Maine"
+  added. The cache key holds the text the engines got. The box keeps the typed
+  text, and the page links "Search Los Angeles instead" or "Search everywhere
+  instead" (`place=any`). A query with a quote or a search operator goes out as
+  typed. Lower case "la" is an article in four languages, so it counts only
+  beside an English word of the list: "la events" is local and "la pizza" is
+  not. "LA" beside a Los Angeles place or "Unified" is Los Angeles.
+  "lisbon maine" and "lisbon falls" are near, "lisbon" alone is the capital and
+  "lewistown" is another town.
+  "L/A" and the word "Maine" are always this place. After a lower case "la"
+  only a listed word, such as a month or "hours", keeps the query local.
+- **Order.** When the query names no other place, results about Lewiston in
+  Idaho or New York go below the last Maine result. "Lewiston Tribune" and
+  "Lewiston-Porter" name the other two. The webapp orders a copy
+  after the cache has stored its row.
+- **Suggestions.** `local_seed.json` and local titles come first
+  (`xoxd_search/local_suggest.py`). Neither holds a visitor's query.
+- **Words.** Every line that is not English in `local_intents.json`,
+  `local_seed.json`, `day_words.py`, `local_block.STRINGS` and the query set is a model draft
+  marked `needs native review`. Somali `war` is left out of the list, because a
+  search for the English word would then be read as local news.
+- **Measure.** `python tests/relevance/score.py` scores the installed source
+  against `tests/relevance/queries.jsonl`: a right item in the top 3, nDCG at
+  10 and the share of other queries that get a local block. Run it before and
+  after a change to a source or its ranking.
 
 ### Site search page
 

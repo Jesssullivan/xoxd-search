@@ -8,6 +8,9 @@ PostgreSQL advisory lock sends the second one home.
 - A source that answers has its rows replaced in one transaction. News rows
   stay until they expire, because a feed shows only the newest.
 - A source that fails keeps its last good rows until they expire.
+- So does one that answers with no item at all. The status names it under
+  ``empty``. That is no failure, unless the source must always have items
+  (``min_items``) and gives none a second time in a row.
 - ``local_source_state`` holds one row per source: last attempt, last success,
   items, failures in a row and the last error.
 - New and changed rows of the sources that allow it get a bge-m3 vector, at
@@ -101,6 +104,10 @@ def content_sha256(doc: Doc) -> str:
     return hashlib.sha256("\n".join((doc.title, doc.match_terms, doc.text)).encode()).hexdigest()
 
 
+class NoItems(SourceError):
+    """A source that must always have items answered with none."""
+
+
 def read_source(src: Source, get: t.Callable[[str], bytes], now: dt.datetime) -> list[Doc]:
     """The live items of one source, the first of each address. Any trouble is
     a :class:`SourceError` whose text may be shown to anyone."""
@@ -111,6 +118,8 @@ def read_source(src: Source, get: t.Callable[[str], bytes], now: dt.datetime) ->
         raise
     except Exception as exc:  # pylint: disable=broad-except
         raise SourceError(f"reader failed ({exc.__class__.__name__})") from exc
+    if not docs and src.min_items:
+        raise NoItems(f"0 items, expected {src.min_items} or more")
     if len(docs) < src.min_items:
         raise SourceError(f"{len(docs)} items, expected {src.min_items} or more")
     live: dict[str, Doc] = {}
@@ -121,12 +130,14 @@ def read_source(src: Source, get: t.Callable[[str], bytes], now: dt.datetime) ->
 
 
 def store(conn: t.Any, src: Source, docs: list[Doc], now: dt.datetime) -> None:
+    """Put the items in. Rows that left the feed go, but an empty answer may be
+    a fault of the site, so it takes none away: they go when they expire."""
     with conn.transaction():
         for doc in docs:
             row = dataclasses.asdict(doc)
             row.update(source=src.name, now=now, licence_note=src.licence_note, sha=content_sha256(doc))
             conn.execute(UPSERT_SQL, row)
-        if not src.accumulate:
+        if docs and not src.accumulate:
             conn.execute(GONE_SQL, (src.name, now))
         conn.execute(SUCCESS_SQL, {"source": src.name, "now": now, "items": len(docs)})
 
@@ -167,7 +178,9 @@ def run(
         log.warning("another run holds the lock")
         return 0
     try:
-        last = {row[0]: row[1] for row in conn.execute(STATE_SQL).fetchall()}
+        state = conn.execute(STATE_SQL).fetchall()
+        last = {row[0]: row[1] for row in state}
+        had_items = {row[0] for row in state if row[3]}
         on = [s for s in sources if s.enabled]
         asked = failed = 0
         for src in on:
@@ -176,7 +189,12 @@ def run(
                 continue
             asked += 1
             try:
-                docs = read_source(src, get, at)
+                try:
+                    docs = read_source(src, get, at)
+                except NoItems:
+                    if src.name not in had_items:
+                        raise
+                    docs = []
                 try:
                     store(conn, src, docs, at)
                 except Exception as exc:  # pylint: disable=broad-except
@@ -184,7 +202,10 @@ def run(
                         raise
                     # One value PostgreSQL refuses fails its source alone.
                     raise SourceError(f"rows not stored ({exc.__class__.__name__})") from exc
-                log.info("%s: %d items", src.name, len(docs))
+                if docs:
+                    log.info("%s: %d items", src.name, len(docs))
+                else:
+                    log.warning("%s answered with no item, rows it had stay until they expire", src.name)
             except SourceError as exc:
                 failed += 1
                 conn.execute(FAILURE_SQL, {"source": src.name, "now": at, "error": str(exc)})
@@ -201,7 +222,9 @@ def run(
 def status(conn: t.Any, now: dt.datetime, sources: t.Iterable[Source] = SOURCES) -> dict[str, t.Any]:
     """The run state of every source, for people and alerts. ``ok`` is false
     when a source that is on has no success inside its ``stale_after``.
-    ``failing`` names each source whose last read failed, stale or not."""
+    ``failing`` names each source whose last read failed, stale or not.
+    ``empty`` names each one whose last answer held no current item. Rows it had before
+    stay until they expire."""
     state = {row[0]: row[1:] for row in conn.execute(STATE_SQL).fetchall()}
 
     def iso(value: dt.datetime | None) -> str | None:
@@ -218,6 +241,7 @@ def status(conn: t.Any, now: dt.datetime, sources: t.Iterable[Source] = SOURCES)
                 items=items,
                 failures=failures,
                 error=error,
+                empty=success is not None and not failures and not items,
                 stale=success is None or now - success > src.stale_after,
             )
         else:
@@ -227,6 +251,7 @@ def status(conn: t.Any, now: dt.datetime, sources: t.Iterable[Source] = SOURCES)
         "generated_at": iso(now),
         "ok": not any(r.get("stale") for r in out),
         "failing": [r["source"] for r in out if r.get("failures")],
+        "empty": [r["source"] for r in out if r.get("empty")],
         "sources": out,
     }
 

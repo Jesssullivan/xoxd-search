@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Typeahead from cached queries, their vector neighbours and SearXNG autocomplete.
+"""Typeahead from local words, cached queries, their vector neighbours and SearXNG
+autocomplete.
 
-``GET /suggest?q=`` answers from three sources, in this order:
+``GET /suggest?q=`` answers from four sources, in this order:
 
+0. local words: the reviewed list ``local_seed.json``, the typed text with its
+   last word completed to Lewiston or Auburn, Maine, and the titles of local
+   tools, events and places (``xoxd_search.local_suggest``). No visitor's
+   query is among them. ``XOXD_LOCAL=false`` turns them off;
 1. cached queries that start with the typed text, most hit first;
 2. SearXNG's own autocomplete backend (only when the caller asks for it, as
    ``/autocompleter`` does; ``/suggest`` stays local and fast);
@@ -34,6 +39,7 @@ import typing as t
 from .clients import ClientCounter
 from .config import Config
 from .embed import EmbedClient, normalize_query, vector_literal
+from .local_suggest import Lookup, seeds, titles
 
 log = logging.getLogger("xoxd_search.suggest")
 
@@ -127,11 +133,14 @@ class Suggester:
         embedder: EmbedClient | None = None,
         clients: ClientCounter | None = None,
         suggest_embedder: EmbedClient | None = None,
+        local_lookup: Lookup | None = None,
     ):
         self.cfg = cfg
         self.pool = pool
         self.valkey = valkey
         self.embedder = embedder
+        # xoxd_search.local.lookup, or None: no local titles.
+        self.local_lookup = local_lookup
         # The typeahead's own small space. None: neighbours use ``embedder``.
         self.suggest_embedder = suggest_embedder
         if clients is None and valkey is not None:
@@ -243,6 +252,13 @@ class Suggester:
         lexical = {"prefix": _POOL.submit(self._prefix, text, language, safesearch)}
         if upstream is not None:
             lexical["upstream"] = _POOL.submit(upstream, text, language)
+        local: list[str] = []
+        if self.cfg.local_enabled:
+            local = seeds(text)
+            if self.local_lookup is not None:
+                lexical["local"] = _POOL.submit(
+                    titles, self.local_lookup, text, language, self.cfg.local_timeout, self.cfg.suggest_cache_ttl
+                )
         near = _NEIGHBOUR_POOL.submit(self._neighbours, text, safesearch)
 
         # One deadline for every source together, not one wait per source in
@@ -283,6 +299,8 @@ class Suggester:
 
         items = merge(
             text,
+            local,
+            got.get("local", []),
             got["prefix"],
             got.get("upstream", []),
             got["neighbours"],

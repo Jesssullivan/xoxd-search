@@ -8,7 +8,7 @@
       <div class="search_box">
         <input id="q" name="q" type="text" enterkeyhint="search" placeholder="{{ _('Search for...') }}" tabindex="1" autocomplete="off" autocapitalize="none" spellcheck="false" autocorrect="off" dir="auto" value="{{ q or '' }}">
         <button id="clear_search" type="reset" aria-label="{{ _('clear') }}" class="hide_if_nojs"><span>{{ icon_big('close') }}</span><span class="show_if_nojs">{{ _('clear') }}</span></button>
-        <button id="send_search" type="submit" {%- if search_on_category_select -%}name="category_{{ selected_categories[0]|replace(' ', '_') }}"{%- endif -%} aria-label="{{ _('search') }}"><span class="hide_if_nojs">{{ icon_big('search') }}</span><span class="show_if_nojs">{{ _('search') }}</span></button>
+        <button id="send_search" type="submit" {%- if search_on_category_select and not xoxd_engines -%}name="category_{{ selected_categories[0]|replace(' ', '_') }}"{%- endif -%} aria-label="{{ _('search') }}"><span class="hide_if_nojs">{{ icon_big('search') }}</span><span class="show_if_nojs">{{ _('search') }}</span></button>
         <div class="autocomplete hide_if_nojs"><ul></ul></div>
       </div>
       <p id="xoxd-busy-line" class="xoxd-busy-line" data-text=""></p>
@@ -23,4 +23,17 @@
   </div>
   <input type="hidden" name="theme" value="{{ theme }}" >
   {% if timeout_limit %}<input type="hidden" name="timeout_limit" value="{{ timeout_limit|e }}" >{% endif %}
+  {% if xoxd_engines %}<input type="hidden" name="engines" value="{{ xoxd_engines|e }}">{% for category in selected_categories %}<input type="hidden" name="category_{{ category }}" value="1">{% endfor %}{% endif %}
 </form>
+{#- xoxd-search (TIN-8889): on a page of named engines a tab is the way out to
+    that category. Its button belongs to this form, which has no engines field:
+    SearXNG would add the named engines to the tab's own. -#}
+{% if xoxd_engines and search_on_category_select %}
+<form id="xoxd-tabs" method="{{ method }}" action="{{ url_for('search') }}" hidden>
+  <input type="hidden" name="q" value="{{ q|e }}">
+  <input type="hidden" name="language" value="{{ current_language }}">
+  <input type="hidden" name="time_range" value="{{ time_range }}">
+  <input type="hidden" name="safesearch" value="{{ safesearch }}">
+  <input type="hidden" name="theme" value="{{ theme }}">
+</form>
+{% endif %}

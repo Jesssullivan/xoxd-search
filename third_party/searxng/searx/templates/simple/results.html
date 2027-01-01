@@ -6,6 +6,9 @@
             <input type="hidden" name="engine_data-{{ engine_name }}-{{ k|e }}" value="{{ v|e }}">
         {% endfor %}
     {% endfor %}
+    {#- xoxd-search (TIN-8889): named engines and "Search everywhere instead" hold on the next pages. -#}
+    {% if xoxd_engines %}<input type="hidden" name="engines" value="{{ xoxd_engines|e }}">{% endif %}
+    {% if xoxd_place_param %}<input type="hidden" name="place" value="any">{% endif %}
 {%- endmacro %}
 {% block title %}{% if query_in_title %}{{- q|e }} - {% endif %}{% endblock %}
 {#- No RSS <link rel="alternate"> in the head (TIN-9053): its address held
@@ -24,6 +27,12 @@
 
   {%- if answers -%}
     {%- include 'simple/elements/answers.html' -%}
+  {%- endif %}
+
+  {#- xoxd-search (TIN-8889): before the sidebar, so a phone shows what is near
+      before the Wikipedia box. -#}
+  {%- if xoxd_place_note or xoxd_local %}
+    <div id="xoxd-local-area">{% include 'simple/elements/xoxd_local.html' %}</div>
   {%- endif %}
 
     <div id="sidebar">
@@ -74,7 +83,11 @@
         {% if result.close_group and not only_template %}</div>{% endif %}
     {% endfor %}
     {% if not results and not answers %}
+        {% if xoxd_engines and pageno == 1 %}
+        {% include 'simple/elements/xoxd_no_results.html' %}
+        {% else %}
         {% include 'simple/messages/no_results.html' %}
+        {% endif %}
     {% endif %}
 
     {# SSE Progressive Delivery: slow engine results stream in via EventSource #}

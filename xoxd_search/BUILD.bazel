@@ -11,7 +11,11 @@ py_library(
         "migrations/*.sql",
         "tool_page/*",
         "widget/*",
-    ]) + ["waitlist-bounds.json"],
+    ]) + [
+        "local_intents.json",
+        "local_seed.json",
+        "waitlist-bounds.json",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -23,6 +27,10 @@ filegroup(
         "sources/*.py",
         "tool_page/*",
         "widget/*",
-    ]) + ["waitlist-bounds.json"],
+    ]) + [
+        "local_intents.json",
+        "local_seed.json",
+        "waitlist-bounds.json",
+    ],
     visibility = ["//visibility:public"],
 )

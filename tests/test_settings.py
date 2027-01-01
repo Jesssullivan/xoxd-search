@@ -35,7 +35,7 @@ DEPLOYMENT_ENV = {
 
 # The plugins block of upstream searx/settings.yml at the pin fd29de6c55, in its
 # order. Jess, December 10 2026 (TIN-9053), on which plugins to turn on: "All
-# upstream defaults". pg_cache comes last, so it answers a cache hit after the
+# upstream defaults". pg_cache comes after them, so it answers a cache hit after the
 # other plugins' pre_search ran, and their post_search still adds answers.
 UPSTREAM_PLUGINS = {
     "searx.plugins.calculator.SXNGPlugin": True,
@@ -55,10 +55,15 @@ UPSTREAM_PLUGINS = {
 def test_default_settings_register_pg_cache_and_keep_upstream_plugins():
     data = yaml.safe_load(SETTINGS.read_text())
     plugins = data["plugins"]
-    assert list(plugins) == [*UPSTREAM_PLUGINS, "searx.plugins.pg_cache.SXNGPlugin"]
+    assert list(plugins) == [
+        *UPSTREAM_PLUGINS,
+        "searx.plugins.pg_cache.SXNGPlugin",
+        "searx.plugins.xoxd_local.SXNGPlugin",
+    ]
     assert {k: v["active"] for k, v in plugins.items()} == {
         **UPSTREAM_PLUGINS,
         "searx.plugins.pg_cache.SXNGPlugin": True,
+        "searx.plugins.xoxd_local.SXNGPlugin": True,
     }
     for fqn in plugins:
         module = fqn.split(".")[2]

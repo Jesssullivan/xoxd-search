@@ -83,6 +83,7 @@ from searx.webutils import (
 from searx.webadapter import (
     get_search_query_from_webapp,
     get_selected_categories,
+    parse_category_form,
     parse_lang,
 )
 from searx.utils import gen_useragent, dict_subset
@@ -122,6 +123,9 @@ from xoxd_search import addons as xoxd_addons
 from xoxd_search import site_meta as xoxd_site_meta
 from xoxd_search import pilot as xoxd_pilot
 from xoxd_search import gftb as xoxd_gftb
+from xoxd_search import local_block as xoxd_local_block
+from xoxd_search import named_engines as xoxd_named_engines
+from xoxd_search import place as xoxd_places
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
 from xoxd_search import local_index as xoxd_local_index
@@ -758,11 +762,34 @@ def search():
     raw_text_query = None
     result_container = None
     sse_session_id = None
+    xoxd_place = None
     try:
         search_query, raw_text_query, _, _, selected_locale = get_search_query_from_webapp(
             sxng_request.preferences, sxng_request.form
         )
+        # xoxd-search overlay (TIN-8889): "LA events" and "plumber" ask the
+        # engines about Lewiston-Auburn (xoxd_search/place.py). The cache sees
+        # the query the engines see, so a row holds what its key says. The
+        # box keeps the typed text and the page links the other reading.
+        if output_format == 'html' and xoxd_local_block.PLUGIN_ID in sxng_request.user_plugins:
+            xoxd_place = xoxd_local_block.for_search(
+                search_query.query,
+                search_query.lang,
+                search_query.categories,
+                # A form that names its engines, such as the Tool Bus site
+                # search, goes out as typed, like a bang.
+                bool(
+                    raw_text_query.specific
+                    or search_query.external_bang
+                    or xoxd_named_engines.asked(sxng_request.form)
+                ),
+                sxng_request.form.get(xoxd_places.PARAM),
+            )
+            if xoxd_place is not None:
+                search_query.query = xoxd_place.web_query
         search_obj = searx.search.SearchWithPlugins(search_query, sxng_request, sxng_request.user_plugins)
+        # The plugin xoxd_local answers the first page only.
+        search_obj.xoxd_place = xoxd_place if search_query.pageno == 1 else None
 
         # Two-phase search for HTML (fast engines first, slow engines report
         # over SSE) only when XOXD_TWO_PHASE_HTML is on. The standard search
@@ -816,6 +843,10 @@ def search():
     if search_query.redirect_to_first_result and results:
         return redirect(results[0]['url'], 302)
 
+    # Lewiston in Idaho or New York goes below Maine (xoxd_search/place.py). A
+    # new list: the container's own order is what pg_cache stored.
+    results = xoxd_places.order(results, xoxd_place)
+
     for result in results:
         if output_format == 'html':
             if 'content' in result and result['content']:
@@ -867,6 +898,18 @@ def search():
     max_response_time = engine_timings[0].total if engine_timings else None
     engine_timings_pairs = [(timing.engine, timing.total) for timing in engine_timings]
 
+    # xoxd-search overlay (TIN-8889): a page of named engines keeps them in
+    # every link, and a category only when the form named one
+    # (xoxd_search/named_engines.py).
+    selected_categories = search_query.categories
+    xoxd_engines = ''
+    if 'categories' not in sxng_request.preferences.cfg.lock:
+        xoxd_engines = xoxd_named_engines.named(sxng_request.form, engines)
+    if xoxd_engines:
+        selected_categories = []
+        for name, value in sxng_request.form.items():
+            parse_category_form(selected_categories, name, value)
+
     # search_query.lang contains the user choice (all, auto, en, ...)
     # when the user choice is "auto", search.search_query.lang contains the detected language
     # otherwise it is equals to search_query.lang
@@ -875,7 +918,9 @@ def search():
         'results.html',
         results = results,
         q=sxng_request.form['q'],
-        selected_categories = search_query.categories,
+        selected_categories = selected_categories,
+        xoxd_engines = xoxd_engines,
+        xoxd_nothing = xoxd_named_engines.nothing(sxng_request.preferences.get_value("locale")),
         pageno = search_query.pageno,
         time_range = search_query.time_range or '',
         suggestions = suggestion_urls,
@@ -902,6 +947,9 @@ def search():
         timings = engine_timings_pairs,
         max_response_time = max_response_time,
         sse_session_id = sse_session_id,
+        xoxd_local = getattr(search_obj, 'xoxd_local', None),
+        xoxd_place_note = xoxd_local_block.note(xoxd_place, sxng_request.preferences.get_value("locale")),
+        xoxd_place_param = sxng_request.form.get(xoxd_places.PARAM) == xoxd_places.ANYWHERE,
         # fmt: on
     )
 

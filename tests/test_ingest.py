@@ -132,6 +132,33 @@ def test_past_and_double_items_are_dropped_and_too_few_is_a_failure():
     assert conn.given(ingest.GONE_SQL) == []
 
 
+def test_an_empty_answer_takes_no_row_away_and_is_no_failure():
+    conn = Conn([("a", NOW - HOUR, NOW - HOUR, 5, 0, None)])
+    assert run(conn, [source("a", [])])[0] == 0
+    assert conn.given(ingest.GONE_SQL) == [] == conn.given(ingest.FAILURE_SQL)
+    assert conn.given(ingest.SUCCESS_SQL) == [{"source": "a", "now": NOW, "items": 0}]
+    assert conn.given(ingest.EXPIRED_SQL) == [(NOW,)]  # its rows still go at their own time
+    run(conn, [source("a", [doc()])], force=True)
+    assert conn.given(ingest.GONE_SQL) == [("a", NOW)]
+
+
+def test_a_source_that_must_have_items_fails_at_the_second_empty_answer():
+    had, empty = ("a", NOW - HOUR, NOW - HOUR, 5, 0, None), ("a", NOW - HOUR, NOW - HOUR, 0, 0, None)
+    first, second = Conn([had]), Conn([empty])
+    assert run(first, [source("a", [], min_items=1)])[0] == 0
+    assert first.given(ingest.FAILURE_SQL) == [] and first.given(ingest.SUCCESS_SQL)[0]["items"] == 0
+    assert run(second, [source("a", [], min_items=1)])[0] == 1
+    assert second.given(ingest.FAILURE_SQL)[0]["error"] == "0 items, expected 1 or more"
+    assert first.given(ingest.GONE_SQL) == second.given(ingest.GONE_SQL) == []
+
+
+def test_the_status_names_an_empty_source_apart_from_a_failing_one():
+    state = [("a", NOW, NOW, 0, 0, None), ("b", NOW, NOW, 3, 0, None), ("c", NOW, NOW - HOUR, 0, 1, "status 503")]
+    reply = ingest.status(Conn(state), NOW, [source(n) for n in "abcd"])
+    assert reply["empty"] == ["a"] and reply["failing"] == ["c"]
+    assert [r["empty"] for r in reply["sources"]] == [True, False, False, False]
+
+
 def test_news_that_left_the_feed_stays():
     conn = Conn()
     run(conn, [source("a", [doc()], accumulate=True)])

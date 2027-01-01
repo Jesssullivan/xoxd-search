@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The local query set and its scorer (TIN-8889). The scores of a real source
+come from ``python tests/relevance/score.py``, not from this test."""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import math
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).absolute().parent / "relevance"))
+
+import score  # noqa: E402
+
+from xoxd_search import place  # noqa: E402
+
+ROWS = score.load()
+LOCAL = [r for r in ROWS if r["local"]]
+NOW = dt.datetime(2027, 1, 6, 17, 0, tzinfo=dt.timezone.utc)
+
+
+@dataclasses.dataclass
+class Item:
+    kind: str
+    title: str
+    url: str
+    snippet: str = ""
+    place: str = ""
+    starts_at: object = None
+    ends_at: object = None
+    score: float = 1.0
+
+
+@dataclasses.dataclass
+class Answer:
+    items: list
+    strong: bool
+
+
+def test_the_set_covers_kinds_typos_and_six_languages():
+    assert len(LOCAL) >= 100 and len(ROWS) - len(LOCAL) >= 25
+    assert len({r["q"] for r in ROWS}) == len(ROWS)
+    assert set(Counter(r["lang"] for r in LOCAL)) == {"en", "so", "fr", "pt", "ar", "es"}
+    assert sum(bool(r.get("typo")) for r in LOCAL) >= 15
+    assert {k for r in LOCAL for k in r["kinds"]} == {"tool", "event", "business", "news", "page", "notice"}
+
+
+def test_every_row_that_is_not_english_waits_for_a_native_reader():
+    for row in ROWS:
+        assert (row.get("review") == "needs native review") is (row["lang"] != "en"), row["q"]
+
+
+@pytest.mark.parametrize("row", ROWS, ids=lambda r: r["q"])
+def test_the_place_module_reads_each_row_as_the_set_says(row):
+    got = place.read(row["q"], row["lang"])
+    if row["local"]:
+        assert got.intent == row.get("intent") and not got.elsewhere
+    else:
+        assert got.intent is None and got.reading is None and got.web_query == row["q"]
+
+
+def test_ndcg_by_hand():
+    assert score.ndcg([True], 1) == 1
+    assert score.ndcg([False, True], 1) == pytest.approx(1 / math.log2(3))
+    assert score.ndcg([True, True], 1) == 1  # no more than the full answer
+    assert score.ndcg([True], 3) == pytest.approx(1 / (1 + 1 / math.log2(3) + 0.5))
+    assert score.ndcg([], 2) == 0
+    assert score.ndcg([False] * 10 + [True], 1) == 0
+
+
+ROWS_SMALL = [
+    {"q": "drill", "lang": "en", "local": True, "kinds": ["tool"], "words": ["drill"], "want": 1},
+    {"q": "dril", "lang": "en", "local": True, "kinds": ["tool"], "words": ["drill"], "want": 1, "typo": True},
+    {"q": "python tutorial", "lang": "en", "local": False},
+    {"q": "table of elements", "lang": "en", "local": False},
+]
+
+
+def test_the_scorer_counts_hits_ranks_and_false_blocks():
+    saw = Item("tool", "Table saw", "https://t.example.org/saw")
+    drill = Item("tool", "Cordless drill", "https://t.example.org/drill")
+    answers = {"drill": Answer([saw, drill], True), "table of elements": Answer([saw], True)}
+    got = score.score(lambda q, *_: answers.get(q, Answer([], False)), ROWS_SMALL, NOW)
+    assert got["all"] == {"queries": 2, "hit_at_3": 0.5, "ndcg_at_10": round(1 / math.log2(3) / 2, 4), "block": 0.5}
+    assert got["typo"]["hit_at_3"] == 0
+    assert got["false_block"] == {"queries": 2, "share": 0.5}
+    assert got["needs_native_review"]["queries"] == 0
+
+
+def test_a_right_item_needs_the_kind_and_a_word():
+    row = ROWS_SMALL[0]
+    assert score.right(Item("tool", "Dríll", "https://t.example.org/"), row)
+    assert not score.right(Item("page", "Drill", "https://t.example.org/"), row)
+    assert not score.right(Item("tool", "Saw", "https://t.example.org/"), row)
+
+
+def test_the_command_says_when_no_source_is_there(monkeypatch, capsys):
+    monkeypatch.setattr(score.local_block, "lookup", lambda: None)
+    assert score.main([]) == 2
+    assert "local.py" in capsys.readouterr().err

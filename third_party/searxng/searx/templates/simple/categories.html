@@ -30,10 +30,17 @@
             {%- if display_tooltip %}<div class="help">{{ _('Click on the magnifier to perform search') }}</div>{% endif -%}
         {%- else -%}
             {%- for category in categories -%}{{- '\n' -}}
+              {%- if xoxd_engines -%}
+                {#- No class "category": the page script would mark the tab and send it with the named engines. -#}
+                <button type="submit" form="xoxd-tabs" name="category_{{ category }}" value="1" class="category_button">
+                    <div class="category_name">{{- _(category) -}}</div>{{- '' -}}
+                </button>{{- '' -}}
+              {%- else -%}
                 <button type="submit" name="category_{{ category }}" class="category category_button {% if category in selected_categories %}selected{% endif %}">
                     {{- icon_big(category_icons[category]) if category in category_icons else icon_big('globe') -}}
                     <div class="category_name">{{- _(category) -}}</div>{{- '' -}}
                 </button>{{- '' -}}
+              {%- endif -%}
             {%- endfor -%}
             <input name="categories" id="selected-categories" type="hidden" />
             {{- '\n' -}}

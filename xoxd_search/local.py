@@ -31,6 +31,7 @@ import time
 import typing as t
 
 from . import gftb, match, toolbus
+from .sources import jobs
 
 log = logging.getLogger("xoxd_search.local")
 log.setLevel(logging.INFO)
@@ -80,6 +81,7 @@ Provider = t.Callable[[str, str, int, float], list[LocalItem]]
 # What is in memory comes first: nothing after it can take its time.
 PROVIDERS: list[str] = [
     "xoxd_search.local:memory_items",
+    "xoxd_search.links:link_items",
     "xoxd_search.local_index:stored_items",
 ]
 
@@ -296,6 +298,26 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[L
     return out
 
 
+def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
+    """The tools for the job a query is about, "cut plywood", by the words of
+    ``sources/jobs.py``. None is strong: nobody named a tool."""
+    job = jobs.asked(query)
+    if not job:
+        return []
+    return [
+        LocalItem(
+            SOURCE,
+            "tool",
+            tool.name,
+            tool.url,
+            _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description),
+            score=0.45,
+        )
+        for tool in (entry.item for entry in feeds.tools.entries)
+        if jobs.does(tool.name, job)
+    ]
+
+
 def _clock(at: dt.datetime) -> str:
     return f"{at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
 
@@ -371,6 +393,8 @@ def club_items(
     until = time.monotonic() + min(MATCH_SECONDS, 0.8 * deadline_s)
     # Notices first: they are few, and a long tool list cannot starve them.
     found = _notices(query, feeds, now, until) + _tools(query, feeds, now, until) + _pages(query, index, limit)
+    listed = {item.url for item in found}
+    found += [item for item in _job_tools(query, feeds, now) if item.url not in listed]
     found = [item for item in found if item.kind == "page" or toolbus.is_public_link(item.url)]
     return sorted(found, key=lambda item: -item.score)[:limit]
 
