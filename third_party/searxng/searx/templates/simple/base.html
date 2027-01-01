@@ -99,6 +99,10 @@
       {% if xoxd_links and xoxd_links.translator %}
       <li><a href="{{ xoxd_links.translator }}"{% if xoxd_links.english %} lang="en"{% endif %}>{{ xoxd_links.translator_label }}</a></li>
       {% endif %}
+      {#- The notes for AI agents (xoxd_search/agent_docs.py). Jess, TIN-8889,
+          January 1, 2027: "add clear footer or config notes somewhere". The
+          words are English on every page. -#}
+      <li><a href="{{ url_for('xoxd_agents') }}"{% if not locale_rfc5646.startswith('en') %} lang="en"{% endif %}>Use with AI agents</a></li>
       <li><a href="{{ url_for('info', pagename='about') }}">{{ _('About') }}</a></li>
     </ul>
   </footer>
