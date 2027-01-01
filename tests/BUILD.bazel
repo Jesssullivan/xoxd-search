@@ -363,6 +363,30 @@ pytest_test(
 )
 
 pytest_test(
+    name = "toolbus_test",
+    size = "small",
+    src = "test_toolbus.py",
+    data = [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
+    name = "local_test",
+    size = "small",
+    src = "test_local.py",
+    data = [
+        "fixtures/toolbus-cards.json",
+        "fixtures/toolbus-notices.json",
+        "//third_party:searxng/searx/engines/gftb.py",
+        "//third_party:searxng/searx/settings.yml",
+    ],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
     name = "lanes_test",
     size = "small",
     src = "test_lanes.py",
@@ -421,6 +445,7 @@ test_suite(
         ":justfile_test",
         ":lanes_test",
         ":latency_test",
+        ":local_test",
         ":onion_test",
         ":settings_test",
         ":site_identity_test",
@@ -431,6 +456,7 @@ test_suite(
         ":suggest_test",
         ":theme_test",
         ":timing_test",
+        ":toolbus_test",
         ":tool_page_test",
         ":ux_test",
         ":valkey_test",

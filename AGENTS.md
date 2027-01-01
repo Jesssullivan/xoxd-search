@@ -91,6 +91,12 @@ layers or the base differs from the pins in `image/BUILD.bazel`.
 - Base index: `sha256:57d64e9839127a753276bc3064cef4ed2e7ef3dde4bfce5cf48cd046edd8c694`
 - Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
 
+Times are shown on `xoxd_search/zone.py`, which reads the system's time zone
+data. The base has it: `usr/share/zoneinfo/America/New_York` is in its first
+layer, `sha256:8dc45396...`, read on January 1, 2027. The tests take it from
+the `tzdata` wheel. With neither, the module does not import and the service
+does not start, so look for that file before a base change.
+
 A base change moves the index digest in `MODULE.bazel`, the base label and
 `base_manifest` in `image/BUILD.bazel` and these two lines, the layer count
 included. GF pins the base layers in its own configuration, so that pin moves
@@ -589,9 +595,11 @@ with that plugin on (`PER_VISITOR_PLUGINS`). Such a search counts as
 ### Great Falls Tool Bus site search
 
 Jess chose "Site search via search.xoxd.ai" for greatfallstoolbus.org
-(Linear TIN-3814, `2c94aef3`). The engine `gftb` answers only from the pages
-that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
-`xoxd_search/gftb.py`, and `searx/engines/gftb.py` is the overlay adapter.
+(Linear TIN-3814, `2c94aef3`). The engine `gftb` answers from the pages
+that `https://greatfallstoolbus.org/sitemap.xml` lists, and from the club's
+tools and notices. This section is about the pages, `xoxd_search/gftb.py`. See
+"Tools and notices" for the rest. `searx/engines/gftb.py` is the
+overlay adapter.
 
 - The stable request is `GET /search?q=<text>&engines=gftb`. `!gftb` works
   too. An explicit `engines` list loads a disabled engine
@@ -601,8 +609,8 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
   sent before. The club pages answer a site search box. Mixed into every
   general search they would outrank the web for any word the site uses. A
   visitor can still turn it on in preferences.
-- `members.greatfallstoolbus.org` is private. It is refused by exact host on
-  every path. Every request dials `greatfallstoolbus.org:443` itself, and a
+- `members.greatfallstoolbus.org` holds private and public pages.
+  The page crawler refuses it by exact host on every path. Every request dials `greatfallstoolbus.org:443` itself, and a
   sitemap entry or a redirect only gives a path after `gftb.canonical`
   accepts it. Userinfo, a port, a trailing dot, another scheme and any other
   host are refused.
@@ -643,6 +651,60 @@ that `https://greatfallstoolbus.org/sitemap.xml` lists. The code is
 - The crawler sends its requests one after another with no pause between
   them, and it does not read `robots.txt`.
 
+### Tools and notices
+
+Jess asked for tool search to be integrated (TIN-8889). The members site
+publishes its public tool list and its notices as two JSON feeds.
+`xoxd_search/toolbus.py` reads them, `xoxd_search/match.py` matches and
+`xoxd_search/local.py` ranks. The engine, `/widget/gftb/search` and
+`/gftb-search` all return tools from the same copy.
+
+- Two paths of `members.greatfallstoolbus.org` are ever requested:
+  `/tools/cards.json` and `/notices.json`, by exact match. Every other path of
+  that host is refused before a connection opens. No redirect is followed.
+  The site's `robots.txt` allowed every path when read by hand on January 1
+  2027. The service does not read that file.
+- The one tool list is on the members site (Jess, `7e1a79cd`, "Members
+  pages"). Each tool links to its page there. This service makes no tool page.
+- Kept of a tool: name, category, use, description, availability line and
+  link. Kept of a notice: title, text, day, link and the place and times of
+  its event. Any other key is dropped as the feed is read.
+- A text is cut to 4,000 characters, then each sentence with an email address,
+  a telephone number, a Tool ID, a street address or a storage place is
+  dropped (`toolbus.without_contacts`). It works by pattern and drops too much
+  rather than too little. An address without a number or a street word, or a
+  neighbor's bare name, is not recognized. A notice's title and its event's
+  place may hold a street address. They are still held to the rest.
+- Each Granian worker reads both feeds at start and then every 5 to 6 minutes,
+  or 2 to 3 after a failure, with 8 seconds and 1 MiB a feed. A feed that
+  fails keeps its last good copy. After 30 minutes without a read the results
+  stop saying whether a tool is available. A notice goes after its day.
+- The matcher is a port of the members site's `src/lib/tools/search.ts`, and
+  `//tests:toolbus_test` runs that file's table of queries. `local.py` first
+  drops words around the tool, such as "borrow", "near me" and "Lewiston", and
+  a slip such as "borow". A query with a word left over needs a sure match on
+  the name, so a general search does not list tools by chance.
+- "and" and the other joining words are never in the index. In the label
+  "Build and fix" the word made "land for rent" list 23 of 25 tools.
+- The matcher stops after 0.1 seconds, or half of a shorter deadline, and
+  ranks what it has read. It reads the words of names first.
+- An event's text says its day, time and place, on the club's clock.
+- `local.lookup(query, lang, limit, deadline_s)` is the one interface to local
+  results. `strong` is true when an item scores `local.STRONG` or more: it
+  answers the query itself. "drill" is strong. "apache drill" is not. A word
+  that means much else (`local.GENERAL`), such as "router", "square" or
+  "metal", is not strong alone. It is when the query is the tool's own name or
+  asks to borrow: "dry bag", "borrow a router". A new
+  source is a provider in its own file and one line in `local.PROVIDERS`.
+- `gftb` stays `disabled: true` in the general search. Turning it on there
+  would switch the result cache off for every search (`SITE_ENGINES`).
+- The club site's own footer search (gftb-site `src/lib/site-search.ts`) drops
+  any result that is not on `greatfallstoolbus.org`. It shows no tool in place
+  until that file accepts the members tool address. With nothing else found it
+  opens the search page, which lists the tool.
+- `//tests:toolbus_test` and `//tests:local_test` hold all of this on recorded
+  feeds.
+
 ### Site search widget
 
 Jess asked for tool search on the club's site, "perhraps even a dedicated
@@ -661,8 +723,9 @@ these two lines, the stylesheet in its head and the form where the box goes:
   on the origin of the form's `action` and lists the pages under the form.
   The list is a polite live region with a status line, each result a link.
   Escape clears it. When the request fails the form posts as above.
-- The JSON holds pages of the gftb index alone, at most 10, each URL passed
-  by the host rule again. It sets no cookie and `Cache-Control: no-store`.
+- The JSON holds the club's pages, tools and notices, at most 10, each URL
+  passed by the host rules again. `kind` says which one a result is: `page`,
+  `tool`, `notice` or `event`. It sets no cookie and `Cache-Control: no-store`.
   The route logs nothing and stores no cache row. The script sends no
   cookie and no referrer, keeps nothing in storage and asks no other host.
   The stylesheet loads no file and styles only its own classes.
@@ -691,7 +754,7 @@ these two lines, the stylesheet in its head and the form where the box goes:
 
 `<xoxd-gftb-search>` is the dedicated widget: one script,
 `xoxd_search/widget/gftb-search.js`, that draws its own box and list in a
-shadow root. It reads the same `/widget/gftb/search` JSON, unchanged. The
+shadow root. It reads the same `/widget/gftb/search` JSON. The
 two files above stay byte for byte for the pages that embed them. A page
 needs these two lines where the box goes:
 
@@ -789,9 +852,9 @@ stylesheet in `xoxd_search/tool_page/`.
   disallows `/stats`, `/image_proxy`, `/preferences` and addresses with a `q=`
   query, so engines may read the page. The repository serves no sitemap of its
   own.
-- It says what it searches: the club's public pages that its sitemap lists,
-  read about once a day. It says it does not search the members site and
-  lists no tool, and links the members Tools page (Jess, TIN-8889
+- It says what it searches: the club's tools and notices, read every few
+  minutes, and its public pages, read about once a day. It says each tool
+  opens on the members site and links the Tools page there (Jess, TIN-8889
   `7e1a79cd`, "Members pages"). It makes no claim about what the service
   keeps.
 - It holds the `<xoxd-gftb-search>` element around a plain form. With

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The site search page for the Great Falls Tool Bus (TIN-8889).
 
-``PATH`` is a public page on search.xoxd.ai that searches the club's public
-pages, the ``gftb`` engine's index, and says in plain words what it searches.
-It lists no tool and copies no club page: the tools are on the members site,
-which the engine refuses by host (Jess, TIN-8889 ``7e1a79cd``, "Members
+``PATH`` is a public page on search.xoxd.ai that searches what the ``gftb``
+engine does, the club's tools, notices and public pages, and says so in plain
+words. It copies no club page and no tool page: each tool it finds links to
+the members site, the one tool list (Jess, TIN-8889 ``7e1a79cd``, "Members
 pages").
 
 The page holds the ``<xoxd-gftb-search>`` element around a plain form. With
 scripts off, or before the element's script is served, the form posts ``q``
 and ``engines=gftb`` to ``/search``. With the script, the element searches
-as the visitor types and reads ``/widget/gftb/search``, which is unchanged.
+as the visitor types and reads ``/widget/gftb/search``.
 
 It loads its own stylesheet and the element's script only, under a
 Content-Security-Policy that allows no inline code and no other host. It
@@ -44,13 +44,13 @@ LABEL = "Search the Tool Bus site"
 # header are hers already (brand.py).
 WORDS = {
     "title": "Search the Great Falls Tool Bus site",
-    "description": "Search the public pages of greatfallstoolbus.org.",
+    "description": "Search the tools, notices and public pages of the Great Falls Tool Bus.",
     "scope": (
-        "This page searches the public pages of greatfallstoolbus.org that the club lists in its sitemap. "
-        "It reads them about once a day."
+        "This page searches the tools to borrow, the notices and the public pages of the Great Falls Tool Bus. "
+        "It reads the tools and notices every few minutes and the pages about once a day."
     ),
     "tools": (
-        "It does not search the members site, so it does not list tools to borrow. The tools are at {link}."
+        "Each tool opens on the members site, where every tool is listed: {link}."
     ),
 }
 

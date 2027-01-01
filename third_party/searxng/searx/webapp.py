@@ -1074,7 +1074,7 @@ def xoxd_widget_demo():
 # change meaning gets a new path. tests/test_widget.py pins it (TIN-8889).
 @app.route('/widget/gftb/search', methods=['GET', 'OPTIONS'])
 def xoxd_widget_search():
-    """The widget's JSON: pages of the gftb index alone, with CORS for
+    """The widget's JSON: the club's pages, tools and notices, with CORS for
     XOXD_GFTB_WIDGET_ORIGIN only. No cookie, no log line, no stored row. An
     address over the limit gets 429 with the same headers
     (searx.limiter.widget_allowed)."""

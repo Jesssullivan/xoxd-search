@@ -32,14 +32,14 @@
   // page's own form. {n} is the count and {query} the text searched for.
   var WORDS = {
     button: "Search",
-    hint: "Searches the public pages of greatfallstoolbus.org.",
+    hint: "Searches the tools, notices and pages of the Great Falls Tool Bus.",
     idle: "",
     short: "Type at least 2 letters to search.",
     loading: "Searching…",
     slow: "Still searching. This is taking longer than usual.",
-    one: "1 page found.",
-    many: "{n} pages found.",
-    empty: "No page matches “{query}”.",
+    one: "1 result found.",
+    many: "{n} results found.",
+    empty: "Nothing matches “{query}”.",
     notready: "The site index is still loading. Try again in a minute.",
     error: "Search is not available right now.",
     timeout: "The search took too long and was stopped.",
@@ -82,9 +82,11 @@
     }
   }
 
-  // The view for one JSON reply: not ready, empty or results, cut to limit.
+  // The view for one JSON reply, cut to limit: the results when there are any,
+  // also while the club's pages are still being read. Without one, a reply that
+  // is not ready says so, since a page may still match.
   function viewOf(doc, query, limit) {
-    if (!doc || doc.ready !== true) return { state: "notready", query: query };
+    if (!doc) return { state: "notready", query: query };
     var raw = Array.isArray(doc.results) ? doc.results : [];
     var results = [];
     for (var i = 0; i < raw.length && results.length < limit; i++) {
@@ -96,7 +98,8 @@
         content: String(raw[i].content || ""),
       });
     }
-    return results.length ? { state: "results", query: query, results: results } : { state: "empty", query: query };
+    if (results.length) return { state: "results", query: query, results: results };
+    return { state: doc.ready === true ? "empty" : "notready", query: query };
   }
 
   // The search logic, apart from the page. env holds fetch, the timers,
