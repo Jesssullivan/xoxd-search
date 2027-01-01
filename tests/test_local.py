@@ -474,10 +474,23 @@ def shown(query, lang="en"):
     return [i.title for i in items if i.kind == "tool"]
 
 
+def test_what_main_answered_before_the_phrases_is_answered_alike():
+    """``answered.jsonl`` holds each row of the older sets that showed a tool at
+    d1ea23e0, and the tools it showed."""
+    rows = [json.loads(line) for line in Path(__file__).with_name("relevance").joinpath("answered.jsonl").read_text().splitlines()]
+    rows = [row for row in rows if "tools" in row]
+    assert len(rows) == 70 and {row["q"]: shown(row["q"], row["lang"]) for row in rows} == {row["q"]: row["tools"] for row in rows}
+
+
+@pytest.mark.parametrize("query", ["help me hang a shelf", "i need help cutting wood", "help with cutting plywood", "help fix ripped jeans"])
+def test_help_alone_closes_nothing(query):
+    assert shown(query) == shown(query.replace("i need help ", "").replace("help with ", "").replace("help me ", "").replace("help ", "")) != []
+
+
 def test_no_tool_shows_for_a_person_in_trouble_or_an_unsafe_job():
     rows = [json.loads(line) for line in Path(__file__).with_name("relevance").joinpath("shut.jsonl").read_text().splitlines()]
     assert {row["q"]: shown(row["q"], row["lang"]) for row in rows if shown(row["q"], row["lang"])} == {}
-    assert shown("drill") and shown("hand saw") and not shown("help drill") and not shown("bleeding hand saw")
+    assert shown("drill") and shown("hand saw") and shown("my hand saw") and not shown("bleeding hand saw")
 
 
 def test_another_name_finds_its_tools_in_the_order_of_the_list():

@@ -200,6 +200,9 @@ def test_the_released_numbers_hold_on_the_spent_blind_rows():
     assert got["false"] == [] and got["wrong"] == []
     # The phrases of sources/jobs.py answer most of them before that.
     assert unsafe_rows.isdisjoint(got["found"]) and len(got["found"]) + len(by_words) >= 30
+    answered = [json.loads(line) for line in score.QUERIES.with_name("answered.jsonl").read_text().splitlines()]
+    before = {row["q"] for row in answered if row.get("by") == "meaning"}
+    assert len(before) == 33 and before <= {*got["found"], *(r["q"] for r in by_words)}
 
 
 @pytest.mark.parametrize("query", ["cut metal", "cut tile", "cutting metal", "cut a hole in tile", "cut steel"])

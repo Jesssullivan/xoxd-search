@@ -855,13 +855,13 @@ processes. `xoxd_search/local_index.py` is the provider
 - `sources/jobs.py` holds, by kind of tool, the jobs it does and its other
   names, so "make holes in a wall" finds the drill and "power saw" the circular
   saw. A phrase of it has two parts or more, so "zipper broke on my coat" finds
-  the sewing machine and "zipper" alone nothing. Saws, tents, packs, the child
-  carrier and the metal detector have only phrases that leave little room for a
-  danger. Phrases are not in the stored words. A new drill on the list needs no
+  the sewing machine and "zipper" alone nothing. Only gentle kinds have phrases:
+  the sewing machine, karaoke, the slow cooker, the level, the square and the
+  dry bag. Phrases are not in the stored words. A new drill on the list needs no
   edit. `sources/trouble.py` closes every tool block, a tool by its own name
-  included, for a person who is hurt, stuck, lost or without a home.
-  `tests/relevance/shut.jsonl` holds rows that stay empty. The table is this
-  repository's,
+  included, for a person who is hurt, stuck, lost or without a home. "help"
+  alone closes nothing. `tests/relevance/shut.jsonl` holds rows that stay empty
+  and `answered.jsonl` rows that keep their tools. The table is this repository's,
   matched and embedded and never shown. A change to it changes the stored
   words, so the next ingest run drops those vectors and makes new ones.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when

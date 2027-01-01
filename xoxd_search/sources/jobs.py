@@ -106,19 +106,7 @@ _ON_A_WALL = "wall drywall"
 _STRAIGHT = _ON_A_WALL + " straight level"  # a job for the level and not the drill
 _CLOTHES = "clothes shirt pants jeans dress skirt coat jacket"
 _CLOTH = _CLOTHES + " curtain fabric quilt"
-_BOARD = "wood wooden board plank lumber 2x4 2x6"
-_MADE_OF_WOOD = "shelf shelves table tabletop bench"
 _SHELVES = "shelf shelves bookshelf bookcase"
-# Small things to build. Nothing that holds up a roof or a person.
-_PROJECTS = (
-    _said("build make", "birdhouse cornhole planter workbench bookcase bookshelf", beside=_BOARD + " plywood kid son daughter"),
-    _said("build make", "raised", "bed", beside="garden wood wooden board"),
-)
-_TO_SIZE = (
-    _said("cut chop", "decking picket 2x4 2x6 board", "length size height", beside="same fence"),
-    _said("cut chop", "4x4 picket post", "fence"),
-    _said("cut", "2x4 2x6 plywood", "ramp bench planter birdhouse", beside="wood"),
-)
 
 KINDS: tuple[Kind, ...] = (
     Kind(
@@ -130,31 +118,12 @@ KINDS: tuple[Kind, ...] = (
         r"\b(?:circular|table|miter|mitre|chop|band|scroll|reciprocating|jig|roto) ?saw\b|sawzall",
         "power saw, electric saw",
     ),
-    Kind(r"\bcircular saw\b", "skill saw, skilsaw",
-        phrases=(
-            *_PROJECTS,
-            *_TO_SIZE,
-            _said("break cut rip", "sheet", "osb plywood"),
-            _said("cut", "plywood osb board", "straight", beside="make long line"),
-        ),
-    ),
-    Kind(r"\bhand ?saw\b", "handsaw",
-        phrases=(
-            *_TO_SIZE,
-            _said("cut trim saw", "wood board dowel 2x4 plank", "no without", "power electricity", beside="hand"),
-            _said("cut trim saw", "wood board dowel 2x4 plank", "quiet", beside="apartment"),
-            _said("cut trim saw", "christmas", "tree", "stand", beside="trunk fit"),
-        ),
-    ),
+    Kind(r"\bcircular saw\b", "skill saw, skilsaw"),
+    Kind(r"\bhand ?saw\b", "handsaw"),
     Kind(
         r"\bjig ?saw\b",
         "jig saw, jigsaw, saber saw, sabre saw",
         jobs=(_job("cut cutting", "curve wood plywood", extra="circle shape hole board"),),
-        phrases=(
-            _said("cut", "circle heart letter star curve shape", "wood plywood board", beside="thin wooden"),
-            _said("cut", _SHELVES, "curve curved", beside="fit wall"),
-            _said("cut fit", "sink", "countertop", beside="hole laminate"),
-        ),
     ),
     # Not tile: that takes a bit of its own, and none is listed.
     Kind(r"\brotosaw\b", "spiral saw", jobs=(_job("cut cutting", "drywall", extra="hole opening wall"),)),
@@ -164,11 +133,6 @@ KINDS: tuple[Kind, ...] = (
         # Not metal alone: the blade for it is not the one for wood.
         jobs=(_job("cut cutting", "pipe", extra="metal"),),
         words="demolition",
-        phrases=(
-            _said("cut take", "pallet", "apart nail", beside="through fast"),
-            _said("cut", "bolt", "rusty rusted", beside="off trailer"),
-            _said("cut", "bed futon", "frame", beside="metal wooden broken apart rid up"),
-        ),
     ),
     Kind(
         r"sawzall|\b(?:hand|pole|chain) ?saw\b|\bloppers?\b|\bpruners?\b",
@@ -183,22 +147,6 @@ KINDS: tuple[Kind, ...] = (
             _job("drill screw", "wall drywall stud ceiling", extra="wood into"),
             _job("hang mount put install anchor", "shelf shelves", extra=_ON_A_WALL),
             _job("hang mount", "picture mirror cabinet tv curtain", extra=_ON_A_WALL),
-        ),
-        phrases=(
-            *_PROJECTS,
-            _said("drive", "screw", beside="deck decking wood board"),
-            _said("put drill bore", "hole", "2x4 2x6 board plank", beside="thru through bolt screw"),
-            _said("pilot", "hole", beside="drill wood oak pine maple board screw split doesnt"),
-            _said("hole", "drywall wall", "anchor", beside="make drill put"),
-            _said("install hang mount put", "towel coat curtain hat key shelf", "bar rack hook bracket rod", beside="wall"),
-            _said("install hang mount put", "blind", beside="window"),
-            _said("hang mount", "picture mirror", beside="heavy large wall"),
-            _said("attach", "leg", "table bench desk"),
-            _said("assemble", "furniture bed desk dresser table " + _SHELVES, beside="ikea frame"),
-            _said("put", "together", "furniture bed desk dresser table " + _SHELVES, beside="ikea frame"),
-            _said("fasten attach screw", "plywood board bracket", "stud", beside="wall shelf"),
-            _said("shelf", "bracket", "stud", beside="wall"),
-            _said("attach anchor fasten secure", "dresser " + _SHELVES, "wall", beside="keep leaning lean tip tipping"),
         ),
     ),
     Kind(r"\bscrewdrivers?\b", jobs=(_job("tighten loosen drive turn", "screw"),)),
@@ -216,16 +164,6 @@ KINDS: tuple[Kind, ...] = (
             ),
             _job("remove strip", "varnish polyurethane", extra="wood floor furniture table door from"),
         ),
-        phrases=(
-            # No "old" here either, and no paint. A deck's wood may be treated.
-            _said("prep sand smooth", "new bare", "pine oak maple wood wooden", beside=_MADE_OF_WOOD + " before staining stain"),
-            _said("refresh refinish sand smooth", "butcher", "block", beside="counter countertop"),
-            _said("water", "ring", "table", beside="coffee wood wooden"),
-            _said("filler", "flush smooth sand", "wood board", beside="make"),
-            _said("make", _MADE_OF_WOOD, "smooth", beside="pine oak maple wood wooden feel"),
-            _said("bumpy rough", "homemade handmade", _MADE_OF_WOOD, beside="edge"),
-            _said("take ease", "sharp", "edge", _MADE_OF_WOOD, beside="off wood wooden"),
-        ),
     ),
     Kind(
         # "router" alone is as often a box for the internet.
@@ -235,14 +173,6 @@ KINDS: tuple[Kind, ...] = (
             _job("round shape", "edge corner", "wood table board countertop shelf", "over wooden"),
             _job("rout cut cutting", "groove dado", extra="wood board"),
             _job("trim", "laminate", extra="countertop edge"),
-        ),
-        phrases=(
-            _said("decorative fancy rounded", "edge", _MADE_OF_WOOD + " wood wooden board sign", beside="make give put"),
-            _said("bevel chamfer", "wood wooden board " + _MADE_OF_WOOD, beside="put pine edge"),
-            _said("recess mortise", "hinge", beside="door"),
-            _said("carve engrave", "letter name", "wood wooden sign plaque board"),
-            _said("laminate", "overhang", beside="clean trim flush glue gluing after countertop edge"),
-            _said("take ease", "sharp", "edge", _MADE_OF_WOOD, beside="off wood wooden"),
         ),
     ),
     Kind(
@@ -285,13 +215,6 @@ KINDS: tuple[Kind, ...] = (
         "pex expander, pex tool",
         jobs=(_job("connect join install expand", "pex", extra="pipe tubing fitting water line"),),
         words="pipe plumbing water line",
-        phrases=(
-            _said("run replace connect install", "water", "line", beside="leaky leaking bathroom basement kitchen sink under"),
-            _said("connect swap replace join", "plastic", "water", "pipe tubing", beside="copper under sink"),
-            # A frozen pipe alone is to be thawed.
-            _said("pipe", "burst split", "replace fix", beside="froze frozen water"),
-            _said("plumb", "sink", beside="utility laundry bathroom kitchen"),
-        ),
     ),
     Kind(
         r"\bsewing machine\b",
@@ -326,11 +249,6 @@ KINDS: tuple[Kind, ...] = (
         "tomato tomatoes jam pickle peach fruit",
         (_job("canning preserve", "tomato tomatoes jam pickle peach fruit"),),
         "jar",
-        phrases=(
-            # Sour and sweet things only: the rest needs a pressure canner.
-            _said("make", "jam pickle", beside="strawberry blueberry raspberry peach dill jar gift give year keep"),
-            _said("jar", "peach tomato", "seal store", beside="too many garden how"),
-        ),
     ),
     Kind(
         r"\bcrock ?pot\b|\bslow cooker\b",
@@ -346,24 +264,11 @@ KINDS: tuple[Kind, ...] = (
             _said("make cook", "soup stew chili", "people crowd", beside="large"),
         ),
     ),
-    Kind(r"\btent\b", "camping tent, camp tent, hiking tent", words="camping campsite sleep outdoors shelter",
-        phrases=(
-            # No word for winter, a stove or tonight: those need more than a tent.
-            _said("camping", "gear", "two three four first own", beside="time person people"),
-            # Nor "sleep" alone: that may be a person with no home.
-            _said("camp", "backyard campground", beside="kid weekend"),
-            _said("shelter", "canoe camping backpacking hiking", beside="sleep trip"),
-        ),
-    ),
+    Kind(r"\btent\b", "camping tent, camp tent, hiking tent", words="camping campsite sleep outdoors shelter"),
     Kind(
         r"\bbackpack\b",
         "rucksack, hiking backpack, hiking pack, camping backpack, backpacking pack",
         words="hike hiking trail camping",
-        phrases=(
-            _said("rucksack backpack", "scout camping trek", beside="trip"),
-            _said("carry haul", "camping camp trek", "gear stuff everything", beside="week long pound foot three four five"),
-            _said("carry haul", "firewood", "back", beside="wood"),
-        ),
     ),
     Kind(
         r"\bbaby carrier\b|\bchild carrier\b",
@@ -371,12 +276,6 @@ KINDS: tuple[Kind, ...] = (
         "hike hiking trail walking",
         # Without the walk it is a question about pregnancy.
         (_job("carry", "baby child kid toddler", "hike hiking trail"),),
-        phrases=(
-            # No baby: how young a child may ride is not for a word to say.
-            _said("take bring", "toddler", "hike hiking", beside="tired"),
-            _said("wear", "kid toddler", "back"),
-            _said("stroller", "trail", "wont work", beside="hike"),
-        ),
     ),
     Kind(
         r"\bsnow ?shoes?\b",
@@ -384,11 +283,6 @@ KINDS: tuple[Kind, ...] = (
         # "walk in the snow" alone is a song.
         jobs=(_job("walk", "snow", "deep winter trail"), _job("hike", "snow", extra="deep winter trail")),
         words="winter hiking trail",
-        phrases=(
-            _said("winter snow snowy", "sink sinking", "walk walking hike hiking"),
-            _said("hike walk", "deep", "powder"),
-            _said("winter", "hike hiking", "gear"),
-        ),
     ),
     Kind(
         r"\bdry bag\b",
@@ -412,15 +306,6 @@ KINDS: tuple[Kind, ...] = (
         "floor flooring tile gardening",
         (_job("protect", "knee", extra="floor flooring tile gardening working"),),
         "kneel flooring tile",
-        phrases=(
-            _said("kneel kneeling", "floor flooring tile garden weeding", beside="hurt put putting"),
-            # The work must be named: trouble.py reads the rest as a person who is hurt.
-            _said("knee leg", "hurt hurting sore protect", "lay laying install put putting", "tile carpet vinyl plank flooring", beside="floor"),
-            _said("knee leg", "hurt hurting sore protect", "grouting weeding gardening garden scrubbing", beside="floor tile"),
-            _said("kneel kneeling", "hurt sore", beside="knee leg"),
-            _said("cushion", "scrub scrubbing", "floor", beside="knee"),
-            _said("grout grouting", "floor", "comfortably comfortable", beside="bathroom tile"),
-        ),
     ),
     Kind(
         r"\bmetal detector\b",
@@ -433,16 +318,6 @@ KINDS: tuple[Kind, ...] = (
             ),
         ),
         words="buried",
-        phrases=(
-            # Small things on top of the ground. No field and no line: shells
-            # and cables lie there.
-            _said("lost dropped fell find", "ring earring key necklace bracelet", "grass yard garden lawn sand beach", beside="tall see lost wedding gold"),
-            _said("lost dropped fell", "wedding", "band", "grass yard garden lawn sand beach"),
-            _said("find look", "coin", "fairground", beside="old"),
-            _said("find pick", "nail", "driveway lawn", beside="roofing after"),
-            _said("find locate", "property", "pin", beside="corner"),
-            _said("treasure", "hunting", "hobby", beside="kid"),
-        ),
     ),
     Kind(
         r"\bkaraoke\b",

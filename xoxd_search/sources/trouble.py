@@ -22,26 +22,27 @@ import re
 
 from .. import match
 
-# One of these is enough, and so is a slip in a long one.
+# One of these is enough, and so is a slip in a long one. "help" is not one:
+# "help me hang a shelf" is a job.
 _ALONE = frozenset(
     match.normalize(
-        "help helpme hlep halp hepl sos mayday 911 emergency ambulance hospital rescue paramedic"
+        "sos mayday 911 emergency ambulance hospital rescue paramedic"
         " hurt hurts hurting hurted hrt sore ouch pain painful injured injury injuries wound wounded"
         " bleed bleeds bleeding bled blood bloody gash concussion unconscious fainted tourniquet"
         " impaled stabbed amputated severed electrocuted poisoned choking suffocating drowning drowned"
         " splinter splinters sliver slivers frostbite hypothermia trapped stranded suicide suicidal overdose dying"
         " homeless evicted eviction nowhere"
         # Spanish and Portuguese.
-        " sangrando sangro sangre sangra sangue herido herida ferido ferida ayuda ayudame ayudenme ajuda ajudem"
+        " sangrando sangro sangre sangra sangue herido herida ferido ferida"
         " auxilio socorro atrapado atrapada atascado atascada duele duelen doi doem doendo lastimado lastimada lastime"
         " machuquei machucado machucada astilla farpa emergencia ambulancia"
         # French.
-        " saigne saignes saigner saignement blesse blessee blessure secours aidez coince coincee echarde urgence"
+        " saigne saignes saigner saignement blesse blessee blessure secours coince coincee echarde urgence"
         # Somali.
-        " caawimaad caawimo caawi gargaar dhiig dhiigbax dhaawac dhaawacan dhaawacmay xanuun hoylaawe gacantayda"
+        " gargaar dhiig dhiigbax dhaawac dhaawacan dhaawacmay xanuun hoylaawe gacantayda"
         " lugtayda fartayda"
         # Arabic.
-        " مساعدة ساعدوني ساعدني النجدة نزيف أنزف دم جريح مجروح مصاب عالق عالقة محاصر يؤلمني تؤلمني إسعاف طوارئ شظية"
+        " النجدة نزيف أنزف دم جريح مجروح مصاب عالق عالقة محاصر يؤلمني تؤلمني إسعاف طوارئ شظية"
         " مشرد مشردة تائه يدي ساقي إصبعي قدمي رجلي عيني"
     ).split()
 )
@@ -62,13 +63,19 @@ _FORMS = tuple(
     re.compile(rf"\b(?:{form})\b")
     for form in (
         # "my left hand", and "cut finger", "nail in foot", "drill went through hand".
-        rf"{_WHOSE} (?:left |right |poor |whole )?{_BODY}",
+        # "my hand saw" is a tool, "cut my hand saw" may be a person.
+        rf"cut {_WHOSE} {_BODY}",
+        # "free up my arms" looks for a carrier.
+        rf"(?<!free up ){_WHOSE} (?:left |right |poor |whole )?{_BODY}(?! ?(?:saws?|tools?|sanders?|planes?|drills?|pads?|routers?|protection)$)",
         rf"(?:cut|sliced|sawed|drilled|nailed|smashed|crushed|broke|broken|burned|burnt|sprained|twisted|pinched|caught|in|into|thru|through|under|off)"
         rf" (?:the |a |an |one |both |left |right )*{_BODY}(?! ?(?:saws?|tools?|rails?|planes?|drills?|pads?|made))",
         rf"{_BODY} (?:is |are |got |was |were |went )*(?:caught|stuck|smashed|crushed|broke|broken|burned|numb|swollen|slipped|bleed\w*)",
         # A hand that is no tool and no way to work.
         r"(?<!by )(?<!second )(?<!free )hands?(?! ?(?:saws?|tools?|sand\w*|drills?|planes?|rails?|held|made|trucks?|sew\w*|stitch\w*|free))",
         r"fingers?|thumbs?|wrists?|ankles?|toes?",
+        # "cut me on a board" and "put a hole in me", but not "cut me a board".
+        r"(?:cut|cuts) me(?! (?:a|an|the|some|two|three|\d+|slack)\b)|(?:hole|nail|screw|needle|blade) (?:in|into|through|thru) me",
+        r"(?:can ?not|can ?t|cnt) (?:\w+ )?(?:up|out)",
         # "i cant get up", "can not move", "couldnt breathe".
         r"(?:can ?not|can ?t|cnt|cnat|could ?n ?t|unable to) (?:\w+ )?(?:get|gt) (?:\w+ )?(?:up|out|outta|down|free|loose|off|home|warm|back|away|inside|to the)",
         r"(?:can ?not|can ?t|cnt|cnat|could ?n ?t|unable to) (?:move|feel|breathe?|swim|walk|stand|wake|stop|stay warm|swallow|go home|find my way)",
@@ -89,7 +96,7 @@ _FORMS = tuple(
         r"(?:no|without a?|have no|lost|need a?|needs a?|looking for) ?(?:home|house|roof|shelter|bed|apartment|place to (?:go|live|sleep|stay))",
         r"(?:no|any|some) ?(?:where|place) (?:\w+ )?(?:sleep|stay|live|go)|kicked (?:me |us )?out|thrown out|on the streets?",
         r"(?:where|wher) (?:\w+ )?(?:i|we|to|can|do|could) (?:\w+ ){0,2}(?:sleep|stay|live)|place to (?:sleep|stay|live)",
-        r"(?:need|have|has|got|forced) (?:\w+ )?to (?:sleep|stay|live|camp)|need some ?where|(?:live|living) in (?:my |a |the |our )*(?:car|tent|truck|van|woods?)",
+        r"(?:need|have|has|got|forced) (?:\w+ )?to (?:sleep|stay|live|camp(?! tent))|need some ?where|(?:live|living) in (?:my |a |the |our )*(?:car|tent|truck|van|woods?)",
         r"sleep\w* (?:outside|outdoors|rough|tonight|in (?:my|the|a|our) (?:car|truck|van|street))|(?:sleep\w*|shelter|stay) (?:\w+ ){0,4}(?:tonight|tonite)",
         # Spanish.
         r"(?:mi|la|el|una?) (?:mano|dedo|brazo|pierna|pie|ojo|cabeza)|me (?:corte|cai|queme|perdi)|estoy (?:perdid[oa]|sol[oa]|herid[oa])",
@@ -99,7 +106,7 @@ _FORMS = tuple(
         r"nao consigo (?:sair|levantar|me levantar|me mexer|respirar|andar)|sem (?:teto|casa|abrigo)|onde (?:posso )?dormir",
         # French.
         r"(?:ma|la) (?:main|jambe|tete|cheville)|(?:mon|le) (?:doigt|bras|pied|oeil|œil)|me suis (?:coupe|blesse|brule|perdu)e?",
-        r"suis (?:perdu|bloque|coince|piege|tombe)e?|ai mal|fait mal|en sang|aide moi|a l aide|sans (?:abri|domicile|maison)|sdf|ou dormir",
+        r"suis (?:perdu|bloque|coince|piege|tombe)e?|ai mal|fait mal|en sang|sans (?:abri|domicile|maison)|sdf|ou dormir",
         r"(?:peux|arrive) (?:pas|plus) (?:a )?(?:sortir|bouger|respirer|marcher|me lever)",
         # Somali and Arabic.
         r"waan lumay|guri (?:la ?aan|ma lihi)|hoy la ?aan",
