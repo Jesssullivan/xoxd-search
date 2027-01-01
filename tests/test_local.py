@@ -125,7 +125,10 @@ def test_a_tool_query_gives_the_tool_first(query, first):
         "bus schedule",
         "public library hours",
         "events this weekend",
-        "chamber of commerce",
+        "boston chamber of commerce",
+        "chamber music",
+        "torture chamber",
+        "chambers street",
         "power outage",
         "la",
         "near me",
@@ -448,6 +451,19 @@ def test_each_provider_has_a_share_of_the_time_and_memory_is_first(monkeypatch):
         local.lookup("drill", deadline_s=1.0)
         assert time.monotonic() - started < 1.0  # some of it is kept back
         assert 0.4 < got[0] <= 0.48 and second[0] < got[1] <= second[1]
+
+
+@pytest.mark.parametrize("query", ["chamber of commerce", "chambr of comerce", "LA metro chamber", "chamber", "chamber events", "Lewiston chamber"])
+def test_the_chamber_is_one_plain_link(query):
+    (item,) = [i for i in local.lookup(query).items if i.source == "la-metro-chamber"]
+    assert (item.title, item.url) == ("LA Metropolitan Chamber of Commerce", "https://lametrochamber.com/")
+    assert item.score >= local.STRONG and item.snippet == "" and item.starts_at is None
+
+
+@pytest.mark.parametrize("query", ["cut plywood", "what do I need to cut plywood", "something to cut plywood"])
+def test_a_job_finds_its_tools_in_memory_and_none_is_strong(query):
+    answer = local.lookup(query, limit=10)
+    assert {"Circular Saw", "Hand saw"} <= {i.title for i in answer.items if i.kind == "tool"} and not answer.strong
 
 
 def test_the_registered_names_load():

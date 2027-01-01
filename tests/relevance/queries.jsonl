@@ -34,8 +34,8 @@
 {"q": "L/A events this weekend", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
 {"q": "events in lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
 {"q": "events auburn maine", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
-{"q": "evnts in lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true}
-{"q": "events this weeknd lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true}
+{"q": "evnts in lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true, "intent": "events"}
+{"q": "events this weeknd lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true, "intent": "events"}
 {"q": "live music", "lang": "en", "local": true, "kinds": ["event"], "words": ["music", "concert"], "want": 1, "intent": "events"}
 {"q": "concerts tonight", "lang": "en", "local": true, "kinds": ["event"], "words": ["music", "concert"], "want": 1, "intent": "events"}
 {"q": "chamber of commerce", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "intent": "chamber"}
@@ -72,7 +72,7 @@
 {"q": "somali restaurant", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
 {"q": "restaurants near me", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
 {"q": "halal food", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
-{"q": "city council meeting", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["council", "city"], "want": 1, "intent": "city"}
+{"q": "city council meeting", "lang": "en", "local": true, "kinds": ["page", "notice", "event"], "words": ["council", "city"], "want": 1, "intent": "city"}
 {"q": "city hall", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["council", "city"], "want": 1, "intent": "city"}
 {"q": "trash pickup", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["trash", "recycling"], "want": 1, "intent": "city"}
 {"q": "recycling", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["trash", "recycling"], "want": 1, "intent": "city"}

@@ -1,0 +1,6 @@
+{#- xoxd-search overlay (TIN-8889): a search of named engines, such as the Tool
+    Bus site search, that found nothing. The words are
+    xoxd_search/named_engines.py. -#}
+<div class="xoxd-no-results" role="status" lang="{{ xoxd_nothing.lang }}" dir="{{ xoxd_nothing.dir }}">
+  <p>{{ xoxd_nothing.text }} <a href="{{ url_for('search', q=q, language=current_language) }}">{{ xoxd_nothing.link }}</a></p>
+</div>

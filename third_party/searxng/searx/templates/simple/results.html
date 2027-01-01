@@ -29,6 +29,12 @@
     {%- include 'simple/elements/answers.html' -%}
   {%- endif %}
 
+  {#- xoxd-search (TIN-8889): before the sidebar, so a phone shows what is near
+      before the Wikipedia box. -#}
+  {%- if xoxd_place_note or xoxd_local %}
+    <div id="xoxd-local-area">{% include 'simple/elements/xoxd_local.html' %}</div>
+  {%- endif %}
+
     <div id="sidebar">
 
         {%- if infoboxes -%}
@@ -65,7 +71,6 @@
 
     <div id="urls" role="main" tabindex="-1">
     {% include 'simple/elements/xoxd_pilot.html' %}
-    {% include 'simple/elements/xoxd_local.html' %}
     {%- if unresponsive_engines %}
     <p id="xoxd-engines-notice" class="xoxd-engines-notice">
       {{- xoxd_engines_notice -}}
@@ -78,7 +83,11 @@
         {% if result.close_group and not only_template %}</div>{% endif %}
     {% endfor %}
     {% if not results and not answers %}
+        {% if xoxd_engines and pageno == 1 %}
+        {% include 'simple/elements/xoxd_no_results.html' %}
+        {% else %}
         {% include 'simple/messages/no_results.html' %}
+        {% endif %}
     {% endif %}
 
     {# SSE Progressive Delivery: slow engine results stream in via EventSource #}

@@ -920,6 +920,7 @@ def search():
         q=sxng_request.form['q'],
         selected_categories = selected_categories,
         xoxd_engines = xoxd_engines,
+        xoxd_nothing = xoxd_named_engines.nothing(sxng_request.preferences.get_value("locale")),
         pageno = search_query.pageno,
         time_range = search_query.time_range or '',
         suggestions = suggestion_urls,

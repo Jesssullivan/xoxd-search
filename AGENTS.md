@@ -937,8 +937,22 @@ off in the preferences, and then no query is read as local either.
   query that names another place, a bang and the tabs other than general and
   news get the strip: up to 2 events and the link to borrow tools. An onion
   search gets nothing, and so do page 2 and the JSON. An event that is over or
-  has no time is shown nowhere. On a phone the block shows its first 2 items
-  and the strip one event, whose title may take 2 lines.
+  has no date is shown nowhere. One that names no hour, a start at midnight,
+  shows its day. Block and strip have one order: the soonest first, and
+  government meetings after all others. Both stand in a row of their own before
+  the sidebar, so a phone shows them before the Wikipedia box. There the block
+  shows its first 2 items and the strip one event. A long title in the strip is
+  shortened at a word and wraps.
+- **Days.** A search for events that names days shows the events of those days.
+  With none it says "Nothing is listed for those days. The next events:" and
+  shows the next ones with their dates.
+- **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
+  query must start with a verb of `xoxd_search/sources/jobs.py` and every other
+  word must be a job word of the same tool, so "cutting board", "plywood" and
+  "cut hair" show none.
+- **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
+  page for a search such as "chamber of commerce", until the Chamber gives a
+  feed.
 - **Places to run.** Result pages have 4 lookups at a time in each process and
   the typeahead has 4 of its own, so typing never takes those of a page.
 - **Named engines.** A search with an `engines` field, such as the Tool Bus
@@ -946,6 +960,8 @@ off in the preferences, and then no query is read as local either.
   field again (`xoxd_search/named_engines.py`), and a category only when the
   form named one: SearXNG adds the engines of a named category to the named
   engines. A category tab has a form of its own and leaves the named engines.
+  A first page with no result says so in our own words and links the same
+  search on the whole web.
 - **The cache.** SearXNG keeps its plugins in a set, so their order differs by
   process. `searx/plugins/xoxd_local.py` therefore works from `after_close`, on
   a hit and on a miss. It never touches the result container, so no local item
@@ -959,6 +975,8 @@ off in the preferences, and then no query is read as local either.
   typed. Lower case "la" is an article in four languages, so it counts only
   beside an English word of the list: "la events" is local and "la pizza" is
   not. "LA" beside a Los Angeles place or "Unified" is Los Angeles.
+  "L/A" and the word "Maine" are always this place. After a lower case "la"
+  only a listed word, such as a month or "hours", keeps the query local.
 - **Order.** When the query names no other place, results about Lewiston in
   Idaho or New York go below the last Maine result. "Lewiston Tribune" and
   "Lewiston-Porter" name the other two. The webapp orders a copy

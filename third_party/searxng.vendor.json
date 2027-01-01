@@ -62,6 +62,7 @@
     "searx/templates/simple/elements/search_url.html",
     "searx/templates/simple/elements/suggestions.html",
     "searx/templates/simple/elements/xoxd_local.html",
+    "searx/templates/simple/elements/xoxd_no_results.html",
     "searx/templates/simple/elements/xoxd_pilot.html",
     "searx/templates/simple/feedback.html",
     "searx/templates/simple/head_extra.html",

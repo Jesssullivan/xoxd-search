@@ -79,7 +79,7 @@ class Forms(html.parser.HTMLParser):
             self.at = None
 
 
-def results_page(engines, categories=()):
+def results_page(engines, categories=(), **extra):
     env = jinja2.Environment(
         loader=jinja2.ChoiceLoader(
             [
@@ -94,7 +94,7 @@ def results_page(engines, categories=()):
         extensions=["jinja2.ext.loopcontrols"],
     )
     env.globals["_"] = lambda text: text
-    return env.get_template("simple/results.html").render(
+    fields = dict(
         q="drill",
         method="POST",
         url_for=lambda endpoint, **_: f"/{endpoint}",
@@ -115,7 +115,9 @@ def results_page(engines, categories=()):
         timings=[],
         xoxd_brand={},
         current_language="all",
+        xoxd_nothing=named_engines.nothing("en"),
     )
+    return env.get_template("simple/results.html").render(**{**fields, **extra})
 
 
 def test_every_link_of_a_page_of_named_engines_keeps_them_and_adds_no_category():
@@ -154,3 +156,15 @@ def test_a_page_with_no_named_engine_is_as_before():
     assert "xoxd-tabs" not in page and 'name="engines"' not in page and "engines=" not in page
     assert ("category_general", "1") in forms.forms[-1]
     assert page.count('class="category category_button') == 2
+
+
+def test_a_page_of_named_engines_with_no_result_says_so_in_our_own_words():
+    page = results_page("gftb", results=[], pageno=1)
+    assert "Nothing here matches that. Try fewer or other words." in page and "searx.space" not in page
+    assert 'role="status"' in page and re.search(r'<a href="/search">Search the whole web</a>', page)
+    # Any other empty page is upstream's.
+    assert "searx.space" in results_page("", results=[], pageno=1)
+    assert "xoxd_nothing = xoxd_named_engines.nothing(" in WEBAPP
+    for by in named_engines.NOTHING.values():
+        assert list(by) == ["en", "so", "fr", "pt", "ar", "es"] and all(by.values())
+    assert named_engines.nothing("ar")["dir"] == "rtl"

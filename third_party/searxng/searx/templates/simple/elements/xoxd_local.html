@@ -1,7 +1,7 @@
 {#- xoxd-search overlay (TIN-8889): what the page says when it read a place
     into the query, and "Near you in Lewiston-Auburn" or the slim strip
     (xoxd_search/local_block.py). Plain markup above the web results, with no
-    script. Every item is escaped text from a local source. -#}
+    script. It stands before the sidebar. Every item is escaped text from a local source. -#}
 {%- macro xoxd_open(url) -%}
 <a href="{{ url }}" {% if results_on_new_tab %}target="_blank" rel="noopener noreferrer"{% else %}rel="noreferrer"{% endif %}>
 {%- endmacro -%}
@@ -10,7 +10,10 @@
 {%- endif %}
 {%- if xoxd_local and xoxd_local.mode == 'block' %}
 <section class="xoxd-local" id="xoxd-local" aria-labelledby="xoxd-local-title" lang="{{ xoxd_local.lang }}" dir="{{ xoxd_local.dir }}">
-  <h2 id="xoxd-local-title">{{ xoxd_local.w.title }}</h2>
+  <h2 id="xoxd-local-title">{{ xoxd_local.title }}</h2>
+  {%- if xoxd_local.note %}
+  <p class="xoxd-local-note">{{ xoxd_local.note }}</p>
+  {%- endif %}
   <ul>
   {%- for item in xoxd_local['items'] %}
     <li>

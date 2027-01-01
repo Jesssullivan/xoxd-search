@@ -22,6 +22,14 @@ LANGS = {"en", "so", "fr", "pt", "ar", "es"}
         ("L/A chamber", "chamber Lewiston Auburn Maine", "Los Angeles chamber"),
         ("LA Maine", "Lewiston Auburn Maine", "Los Angeles Maine"),
         ("LA", "Lewiston Auburn Maine", "Los Angeles"),
+        ("LA Maine school district jobs", "school district jobs Lewiston Auburn Maine", "Los Angeles Maine school district jobs"),
+        ("LA superior court Maine", "superior court Lewiston Auburn Maine", "Los Angeles superior court Maine"),
+        ("L/A school district jobs", "school district jobs Lewiston Auburn Maine", "Los Angeles school district jobs"),
+        ("L/A school district", "school district Lewiston Auburn Maine", "Los Angeles school district"),
+        ("events in la january", "events january Lewiston Auburn Maine", "events in Los Angeles january"),
+        ("library in la hours", "library hours Lewiston Auburn Maine", "library in Los Angeles hours"),
+        ("jobs in la hiring now", "jobs hiring now Lewiston Auburn Maine", "jobs in Los Angeles hiring now"),
+        ("things to do in la with kids", "things to do with kids Lewiston Auburn Maine", "things to do in Los Angeles with kids"),
     ],
 )
 def test_la_is_lewiston_auburn_with_a_way_to_los_angeles(query, web, other):
@@ -44,6 +52,9 @@ def test_la_is_lewiston_auburn_with_a_way_to_los_angeles(query, web, other):
         ("la bibliothèque", "all"),
         ("la boulangerie", "en"),
         ("events in la paz", "en"),
+        ("events in la jolla january", "en"),
+        ("eventos en la biblioteca enero", "all"),
+        ("L.A. school district jobs", "en"),
         ("Restaurants in La Crosse", "en"),
         ("LA restaurants Santa Monica", "en"),
         ("LA pizza Koreatown", "en"),
@@ -135,6 +146,18 @@ def test_papers_and_schools_of_the_other_lewistons_are_not_ours(query):
     assert names(place.order(found, got)) == names(found)
     ours = place.order(found, place.read("lewiston news", "en"))
     assert names(ours) == ["Lewiston, Maine", "Lewiston Tribune", "Lewiston-Porter schools"]
+
+
+@pytest.mark.parametrize("query", ["LA Maine school district jobs", "L/A school district jobs", "LA superior court Maine"])
+def test_maine_or_l_slash_a_wins_over_a_los_angeles_word(query):
+    got = place.read(query, "en")
+    assert not got.elsewhere and got.orders and got.block
+
+
+@pytest.mark.parametrize("query", ["evnts in lewiston", "events this weeknd lewiston", "events tonite"])
+def test_a_misspelled_search_for_events_is_read_and_sent_as_typed(query):
+    got = place.read(query, "en")
+    assert got.intent == "events" and got.whole_kind and got.web_query.startswith(query)
 
 
 def test_every_list_has_the_six_languages_and_marks_the_drafts():

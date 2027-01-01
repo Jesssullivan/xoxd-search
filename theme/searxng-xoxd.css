@@ -794,6 +794,42 @@ form.xoxd-busy #send_search::after {
 	font-size: 0.875rem;
 	line-height: 1.4;
 }
+/* A row of its own between the answers and the results. Upstream's grid has no
+ * such row, so its areas are named again. Its columns stay. Where it has two
+ * columns the sidebar is beside the row, and where it has one, as on a phone,
+ * the sidebar with its Wikipedia box comes after it. */
+#xoxd-local-area {
+	grid-area: local;
+	min-width: 0;
+}
+:root[data-theme='xoxd'] #main_results div#results {
+	grid-template-areas: 'corrections sidebar' 'answers sidebar' 'local sidebar' 'urls sidebar' 'pagination sidebar';
+	grid-template-rows: min-content min-content min-content 1fr min-content;
+}
+:root[data-theme='xoxd'] #main_results div#results.only_template_images {
+	grid-template-areas: 'corrections' 'answers' 'local' 'sidebar' 'urls' 'pagination';
+	grid-template-rows: min-content min-content min-content min-content 1fr min-content;
+}
+@media (max-width: 79.75em) {
+	:root[data-theme='xoxd'].center-alignment-no #main_results div#results {
+		grid-template-areas: 'corrections' 'answers' 'local' 'sidebar' 'urls' 'pagination';
+		grid-template-rows: min-content min-content min-content min-content 1fr min-content;
+	}
+}
+@media (max-width: 50em) {
+	:root[data-theme='xoxd'] #main_results div#results {
+		grid-template-areas: 'corrections' 'answers' 'local' 'sidebar' 'urls' 'pagination';
+		grid-template-rows: min-content min-content min-content min-content 1fr min-content;
+	}
+}
+.xoxd-no-results {
+	max-width: 45rem;
+	padding: 0.5rem 0.6875rem;
+}
+.xoxd-no-results a {
+	color: var(--color-url-font);
+	text-decoration: underline;
+}
 .xoxd-place-note a,
 .xoxd-local a,
 .xoxd-local-strip a {
@@ -852,23 +888,20 @@ form.xoxd-busy #send_search::after {
 .xoxd-local-strip li {
 	flex: none;
 	list-style: none;
-	white-space: nowrap;
 }
 .xoxd-local-strip a {
 	display: block;
 	padding-block: 0.25rem;
 }
-/* A long event title is cut, so the strip stays one line. */
+/* A long event title is shortened at a word (STRIP_TITLE_MAX in
+ * xoxd_search/local_block.py) and wraps here. Nothing cuts it. */
 .xoxd-local-strip .xoxd-local-event {
 	flex: 0 1 auto;
 	min-width: 0;
-}
-.xoxd-local-event a {
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: break-word;
 }
 /* On a phone the strip is its name and the tools link on one line and one
- * event under them, whose title may take two lines. The block shows its first
+ * event under them, whose title wraps. The block shows its first
  * two items with no snippet, so the web results stay near. */
 @media (max-width: 50em) {
 	.xoxd-place-note,
@@ -891,15 +924,10 @@ form.xoxd-busy #send_search::after {
 	.xoxd-local-strip .xoxd-local-event {
 		grid-row: 2;
 		grid-column: 1 / -1;
-		white-space: normal;
 	}
 	.xoxd-local-event a {
-		display: -webkit-box;
 		min-height: 1.5rem;
 		padding-block: 0;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		overflow-wrap: anywhere;
 	}
 	.xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event,
 	.xoxd-local li:nth-child(n + 3),

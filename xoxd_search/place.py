@@ -28,6 +28,8 @@ import typing as t
 import unicodedata
 from pathlib import Path
 
+from .local_index import meant
+
 PLACE = "Lewiston-Auburn"
 # What the engines are asked. "Maine" keeps Idaho and New York out.
 WEB_PLACE = "Lewiston Maine"
@@ -94,6 +96,16 @@ _HERE = re.compile(r"\b(?:lewiston|lewitson|lewsiton|lewistin|lewiton|louiston|a
 
 # "LA", "L.A.", "L/A" and "L-A" as a word of their own.
 _LA = re.compile(r"(?<![\w./-])(?:(?P<plain>la)|(?P<marked>l\.a\.?|l/a|l-a|l&a))(?![\w/-])", re.IGNORECASE)
+# "L/A" is how this area writes itself. With it, or with "Maine", no other word
+# makes the query Los Angeles.
+_OURS = re.compile(r"(?<![\w./-])L/A(?![\w/-])|\bmaine\b", re.IGNORECASE)
+# Words that may stand right after a lower case "la" that is this place. Any
+# other may be the rest of a name: "events in la paz".
+_AFTER_LA = frozenset(
+    "january february march april may june july august september october november december"
+    " monday tuesday wednesday thursday friday saturday sunday hours with hiring open now free kids family"
+    " schedule calendar tickets this next after before during until from by and or".split()
+)
 _MAINE_WORD = re.compile(r"(?<!\w),?\s*maine\b", re.IGNORECASE)
 # What a search operator looks like. Such a query goes out as typed.
 _OPERATOR = re.compile(r"[\"“”]|(?:^|\s)[-+]\w|\b[a-z]{2,}:\S|\b(?:OR|AND|NOT)\b")
@@ -228,8 +240,12 @@ def _la(query: str, lang: str) -> tuple[re.Match, str] | None:
     hit = hits[0]
     before, after = query[: hit.start()], query[hit.end() :]
     rest = " ".join((before + " " + after).split())
-    if before.rstrip().endswith(",") or _other_la(rest) or elsewhere(rest):
+    ours = bool(_OURS.search(query))
+    if before.rstrip().endswith(",") or (_other_la(rest) and not ours) or elsewhere(rest):
         return None  # "Lafayette, LA" is Louisiana
+    if after.strip():
+        # "library in la hours" asks for "library hours".
+        rest = " ".join((re.sub(r"\s+(?:in|near|at|around)\s*$", "", before, flags=re.IGNORECASE) + " " + after).split())
     left, _ = cover(fold(before))
     right, _ = cover(fold(after))
     if left and left[-1] is None:
@@ -238,12 +254,12 @@ def _la(query: str, lang: str) -> tuple[re.Match, str] | None:
     shouted = len(rest) > 1 and query == query.upper() and query != query.lower()
     if hit.group("marked") or (typed == "LA" and not shouted):
         # Upper case beside lower case text is a name.
-        if not fold(rest) or _first_intent([*left, *right]) is not None or _HERE.search(rest):
+        if not fold(rest) or _first_intent([*left, *right]) is not None or _HERE.search(rest) or typed == "L/A":
             return hit, rest
         return None
     if lang in ARTICLE_LANGS:
         return None
-    if right and right[0] is None:
+    if right and right[0] is None and fold(after).split()[0] not in _AFTER_LA:
         return None  # "events in la paz"
     beside = [p for p in (left[-1] if left else None, right[0] if right else None) if p is not None]
     # "events in la": the word "in" stands between.
@@ -268,7 +284,9 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
     """
     query = " ".join(query.split())
     base = (lang or "all").replace("_", "-").split("-")[0].lower()
-    away = elsewhere(query) or (bool(_LA.search(query)) and _other_la(_LA.sub(" ", query)))
+    away = elsewhere(query) or (
+        bool(_LA.search(query)) and not _OURS.search(query) and _other_la(_LA.sub(" ", query))
+    )
     here = bool(_HERE.search(query))
     asis = Place(query, query, query, base, elsewhere=away, here=here, block=not plain)
     if anywhere or plain or not query or len(query) > MAX_CHARS or _OPERATOR.search(query):
@@ -276,7 +294,8 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
 
     la = _la(query, base)
     text = la[1] if la else query
-    found, _words = cover(fold(text))
+    # Slips in "events", "weekend" and the like are read, and sent as typed.
+    found, _words = cover(" ".join(meant(word) for word in fold(text).split()))
     first = _first_intent(found)
     whole = bool(found) and None not in found and first is not None
     if first is None or not (whole or la):

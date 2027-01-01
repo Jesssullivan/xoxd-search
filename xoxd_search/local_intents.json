@@ -9,7 +9,7 @@
   "es": "needs native review"
  },
  "filler": {
-  "en": ["near me", "nearby", "near", "around here", "local", "today", "tonight", "tomorrow", "this week", "this weekend", "next week", "this month", "weekend", "in", "the", "a", "on", "at", "for", "of", "and", "open now", "downtown", "upcoming", "find", "metro", "lewiston", "auburn", "maine"],
+  "en": ["near me", "nearby", "near", "around here", "local", "today", "tonight", "tomorrow", "this week", "this weekend", "next week", "this month", "weekend", "in", "the", "a", "on", "at", "for", "of", "and", "open now", "downtown", "upcoming", "find", "metro", "lewiston", "auburn", "maine", "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december"],
   "so": ["maanta", "caawa", "berri", "toddobaadkan", "dhammaadka toddobaadka", "ii dhow", "agtayda", "ee", "ku", "ka"],
   "fr": ["près de moi", "à proximité", "près d'ici", "aujourd'hui", "ce soir", "demain", "cette semaine", "ce week-end", "à", "en", "le", "les", "des", "de", "du", "d"],
   "pt": ["perto de mim", "aqui perto", "hoje", "amanhã", "esta semana", "este fim de semana", "em", "de", "do", "da", "na", "no", "os", "as"],

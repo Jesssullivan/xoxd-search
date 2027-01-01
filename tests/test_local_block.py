@@ -104,8 +104,73 @@ def test_no_events_leave_the_tools_link():
 
 
 def test_a_search_for_events_takes_any_event_that_is_not_over():
-    view = build("events this weekend", Source(**{"events this weekend": Answer([OVER, SOON, DRILL], False)}))
-    assert view["mode"] == "block" and titles(view) == ["Art walk"]
+    view = build("events", Source(events=Answer([OVER, SOON, DRILL], False)))
+    assert view["mode"] == "block" and titles(view) == ["Art walk"] and view["note"] == ""
+
+
+MEETING = Item("event", "City Council Workshop & Meeting", "https://city.example.org/1", starts_at="2027-01-07T18:00:00-05:00")
+SUNDAY = Item("event", "Skate day", "https://events.example.org/5", starts_at="2027-01-10T13:00:00-05:00")
+
+
+def test_days_with_no_event_say_so_and_offer_the_next_ones():
+    """Noon on a Wednesday. The weekend is January 8 from 5 PM to 10."""
+    ask = "events this weekend"
+    view = build(ask, Source(**{ask: Answer([MEETING, LATER], False)}))
+    assert view["mode"] == "block" and titles(view) == ["Ice festival", "City Council Workshop & Meeting"]
+    assert view["note"] == "Nothing is listed for those days. The next events:" and all(i["date"] for i in view["items"])
+    assert '<p class="xoxd-local-note">Nothing is listed for those days.' in html(view)
+    view = build(ask, Source(**{ask: Answer([MEETING, LATER, SUNDAY, SOON], True)}))
+    assert titles(view) == ["Art walk", "Skate day"] and view["note"] == ""
+
+
+def test_the_strip_and_the_block_show_events_in_one_order():
+    answer = Answer([MEETING, LATER, SOON], True)
+    block, strip = build("events", Source(events=answer)), build("python", Source(events=answer))
+    assert titles(block) == ["Art walk", "Ice festival", "City Council Workshop & Meeting"]
+    assert titles(strip) == titles(block)[: local_block.STRIP_EVENTS]
+
+
+def test_a_feed_event_with_no_hour_shows_its_day():
+    at = lambda *a: dt.datetime(*a, tzinfo=dt.timezone.utc)  # noqa: E731
+    for starts, ends, date in (
+        (at(2027, 1, 9, 5), None, "Sat, Jan 9"),
+        (at(2027, 1, 9, 5), at(2027, 1, 10, 4, 59), "Sat, Jan 9"),
+        (at(2027, 7, 10, 4), None, "Sat, Jul 10"),
+        (at(2027, 1, 9, 5), at(2027, 1, 9, 7), "Sat, Jan 9, 12:00 AM"),
+    ):
+        event = dataclasses.replace(SOON, starts_at=starts, ends_at=ends)
+        (row,) = build("events", Source(events=Answer([event], True)))["items"]
+        assert row["date"] == date and ("T" in row["iso"]) == ("M" in date)
+
+
+SAW = Item("tool", "Circular Saw", "https://tools.example.org/saw", score=0.3)
+
+
+def test_a_job_shows_its_tools_under_a_plain_title():
+    pliers = Item("tool", "Metal Detector", "https://tools.example.org/metal", score=0.3)
+    for query in ("cut plywood", "what do I need to cut plywood"):
+        view = build(query, Source(**{query: Answer([pliers, SAW], False)}))
+        assert view["mode"] == "block" and titles(view) == ["Circular Saw"]
+        assert view["title"] == "Tools that may help" and ">Tools that may help</h2>" in html(view)
+
+
+@pytest.mark.parametrize(
+    "query",
+    "cut hair|cutting board|plywood|plywood prices|saw movie|cut|drill sergeant|sand dunes|hang seng index|mount everest"
+    "|water line|cut plywood boston|sew what|metal|python tutorial|cut costs|screw it".split("|"),
+)
+def test_an_ordinary_search_shows_no_tools_for_a_job(query):
+    every = [Item("tool", name, f"https://tools.example.org/{n}", score=0.3) for n, name in enumerate(
+        ["Circular Saw", "Cordless Drill", "Palm sander", "Laser Level", "Sewing machine", "PEX Expansion Tool", "Carpenter square"]
+    )]  # fmt: skip
+    assert build(query, Source(**{query: Answer(every, False)}))["mode"] == "strip"
+
+
+def test_a_long_title_in_the_strip_is_shortened_at_a_word():
+    title = "Androscoggin Valley Winter Farmers Market and Community Potluck with Live Fiddle Music"
+    (row,) = build("python", Source(events=Answer([dataclasses.replace(SOON, title=title)], True)))["items"]
+    assert row["title"] == "Androscoggin Valley Winter Farmers Market and…"
+    assert len(row["title"]) <= local_block.STRIP_TITLE_MAX
 
 
 def test_a_named_other_place_never_gets_the_block():
@@ -394,14 +459,32 @@ def test_every_string_has_six_languages_and_the_drafts_are_marked():
 
 def test_the_results_page_holds_it_above_the_web_results():
     at = RESULTS.index("{% include 'simple/elements/xoxd_local.html' %}")
-    assert RESULTS.index('<div id="urls"') < at < RESULTS.index("{% for result in results %}")
+    # Before the sidebar, whose Wikipedia box stood over it on a phone.
+    assert RESULTS.index("elements/answers.html") < at < RESULTS.index('<div id="sidebar">') < RESULTS.index('<div id="urls"')
     macro = RESULTS[RESULTS.index("macro engine_data_form") : RESULTS.index("endmacro")]
     assert 'name="place" value="any"' in macro
     assert ".xoxd-local-strip" in CSS and ".xoxd-local {" in CSS
 
 
-def test_a_phone_shows_the_event_title_on_two_lines_and_few_rows():
+def test_the_local_part_has_a_row_of_its_own_in_every_layout():
+    assert "#xoxd-local-area {\n\tgrid-area: local;" in CSS
+    areas = re.findall(r"grid-template-areas: ('corrections[^;]*);\n\tgrid-template-rows: ([^;]*);", CSS.replace("\t\t", "\t"))
+    assert len(areas) == 4
+    for names, rows in areas:
+        names = re.findall(r"'([^']*)'", names)
+        assert len(names) == len(re.findall(r"min-content|1fr", rows))
+        order = [n.split()[0] for n in names]
+        assert order.index("local") < order.index("urls")
+        # One column: the sidebar comes after. Two: it is beside.
+        assert ("sidebar" in order and order.index("local") < order.index("sidebar")) or names[order.index("local")] == "local sidebar"
+        assert rows.split()[order.index("urls")] == "1fr"
+
+
+def test_a_phone_wraps_the_event_title_and_shows_few_rows():
     strip = CSS[CSS.index("On a phone the strip is its name") : CSS.index("--- the pilot banner")]
-    assert "@media (max-width: 50em)" in strip and "-webkit-line-clamp: 2" in strip and "white-space: normal" in strip
+    both = CSS[CSS.index(".xoxd-local-strip {\n\tdisplay: flex") : CSS.index("--- the pilot banner")]
+    assert "@media (max-width: 50em)" in strip
+    for cut in ("line-clamp", "ellipsis", "nowrap", "overflow: hidden"):
+        assert cut not in both
     hidden = strip[strip.index(".xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event") :]
     assert ".xoxd-local li:nth-child(n + 3)" in hidden[: hidden.index("display: none")]

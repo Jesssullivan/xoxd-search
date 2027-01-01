@@ -207,6 +207,11 @@ _IS_MEETING = _python(MEETING)
 _IS_NEAR = _python(AREA)
 
 
+def is_meeting(title: str) -> bool:
+    """Whether a title is that of a government meeting."""
+    return bool(_IS_MEETING.search(title))
+
+
 # --- what the query asks ------------------------------------------------------
 
 _WORD = re.compile(r"[^\W_]+")
@@ -225,6 +230,8 @@ FILLER = frozenset(
     "borrow borrowing rent lend loan tool tools de del du des da en em el le les à".split()
 )
 TIME_WORDS = frozenset("today tonight tomorrow weekend week".split())
+# Only beside a word for events: "may" and "march" are verbs too.
+MONTHS = "january february march april may june july august september october november december".split()
 # Words around "news" and "events" that name no subject.
 LATEST = frozenset("latest breaking newest recent".split())
 # These name none when nothing else is left: "community events", but not
@@ -288,7 +295,19 @@ def _window(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.
     return max(when.to_utc(start), now), when.to_utc(end)
 
 
-def _meant(word: str) -> str:
+def _month(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.datetime | None]:
+    """The next or current month the query names, as an interval like that of
+    :func:`_window`."""
+    today = when.to_local(now)
+    for number, name in enumerate(MONTHS, 1):
+        if name in words:
+            first = dt.datetime(today.year + (number < today.month), number, 1)
+            after = dt.datetime(first.year + number // 12, number % 12 + 1, 1)
+            return max(when.to_utc(first), now), when.to_utc(after)
+    return None, None
+
+
+def meant(word: str) -> str:
     """``word``, or the word of ``_MISSPELT`` it is one slip from."""
     if word in _ALSO:
         return _ALSO[word]
@@ -302,12 +321,13 @@ def read_words(query: str) -> list[str]:
     """The words of ``query``, misspelled words for events, days and the two
     cities put right."""
     asked = _THINGS_TO_DO.sub(" events ", normalize_query(query)[:200])
-    return [_meant(w.casefold()) for w in _WORD.findall(asked)]
+    return [meant(w.casefold()) for w in _WORD.findall(asked)]
 
 
 def days_asked(query: str, now: dt.datetime) -> tuple[dt.datetime, dt.datetime] | None:
     """The start and end of the days ``query`` names, or None."""
-    since, until = _window(read_words(query), now)
+    ask = read_query(query, now)
+    since, until = ask.since, ask.until
     return (since, until) if since and until else None
 
 
@@ -317,8 +337,13 @@ def read_query(query: str, now: dt.datetime) -> Ask:
     kind = None
     named = True
     drop = PLACE_WORDS | FILLER | TIME_WORDS
+    if "calendar" in words and "community" in words:
+        words.append("events")
     if EVENT_WORDS.intersection(words):
         kind = "event"
+        if until is None and not set(MONTHS).isdisjoint(words):
+            since, until = _month(words, now)
+            drop = drop | set(MONTHS)
         drop = drop | EVENT_WORDS | NEWS_WORDS | LATEST
     elif NEWS_WORDS.intersection(words):
         kind = "news"
@@ -596,7 +621,7 @@ class LocalIndex:
                 near = {**params, "vec": vector_literal(vec), "model": self.space}
                 rows = self._run(NEAR_SQL, near, deadline) or []
                 add([row for row in rows if row[9] <= self.near_distance])
-        meeting = bool(_IS_MEETING.search(ask.words))
+        meeting = is_meeting(ask.words)
         for hit in hits.values():
             _, _, kind, title = hit.row[:4]
             if kind == "event" and not meeting and _IS_MEETING.search(title):

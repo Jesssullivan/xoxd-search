@@ -29,10 +29,11 @@ import threading
 import time
 import typing as t
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
+from . import local_index, zone
 from . import place as places
 from .place import Place
+from .sources import jobs
 from .stage import LOCALES, page_code
 
 log = logging.getLogger("xoxd_search.local_block")
@@ -42,13 +43,13 @@ LIMIT = 4  # items in the block
 STRIP_EVENTS = 2
 ASK = 10  # items asked for, before ended events and bad links drop out
 TITLE_MAX = 110
+STRIP_TITLE_MAX = 56  # in the strip, where it wraps
 SNIPPET_MAX = 160
 WORKERS = 4
 # The strip's events are the same for every search, so each process keeps
 # them for this long. After a failure it waits before it asks again.
 STRIP_TTL = 300.0
 STRIP_RETRY = 30.0
-TIMEZONE = "America/New_York"
 # Redirects to the club's public tool pages.
 TOOLS_URL = "https://greatfallstoolbus.org/tools"
 # The score from which an item answers the query itself (``local.STRONG``). A
@@ -67,6 +68,24 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Perto de si em Lewiston-Auburn",
         "ar": "بالقرب منك في لويستون-أوبورن",
         "es": "Cerca de ti en Lewiston-Auburn",
+    },
+    # Over the tools for a job somebody asked about, such as "cut plywood".
+    "help": {
+        "en": "Tools that may help",
+        "so": "Qalab ku caawin kara",
+        "fr": "Des outils qui peuvent aider",
+        "pt": "Ferramentas que podem ajudar",
+        "ar": "أدوات قد تساعد",
+        "es": "Herramientas que pueden ayudar",
+    },
+    # Over the next events, when none is listed for the days of the query.
+    "later": {
+        "en": "Nothing is listed for those days. The next events:",
+        "so": "Waxba looma qorin maalmahaas. Dhacdooyinka xiga:",
+        "fr": "Rien n'est annoncé pour ces jours-là. Les prochains événements :",
+        "pt": "Não há nada anunciado para esses dias. Os próximos eventos:",
+        "ar": "لا يوجد شيء مدرج لتلك الأيام. الفعاليات القادمة:",
+        "es": "No hay nada anunciado para esos días. Los próximos eventos:",
     },
     "strip": {
         "en": "In Lewiston-Auburn",
@@ -170,14 +189,6 @@ def for_search(query: str, lang: str, categories: t.Iterable[str], plain: bool, 
 # --- items -------------------------------------------------------------------
 
 
-def _zone() -> dt.tzinfo:
-    try:
-        return ZoneInfo(TIMEZONE)
-    except Exception:  # pylint: disable=broad-except
-        # No time zone data on the host. Winter time is right half the year.
-        return dt.timezone(dt.timedelta(hours=-5))
-
-
 def when(value: t.Any) -> tuple[dt.datetime, bool] | None:
     """A time in Lewiston and whether it is a day with no hour. Takes a
     datetime, a date or ISO text. A time with no zone is local time."""
@@ -193,8 +204,8 @@ def when(value: t.Any) -> tuple[dt.datetime, bool] | None:
         value, day = dt.datetime(value.year, value.month, value.day), True
     if not isinstance(value, dt.datetime):
         return None
-    zone = _zone()
-    return (value.replace(tzinfo=zone) if value.tzinfo is None else value.astimezone(zone)), day
+    there = zone.EASTERN
+    return (value.replace(tzinfo=there) if value.tzinfo is None else value.astimezone(there)), day
 
 
 def ended(item: t.Any, now: dt.datetime) -> bool:
@@ -206,6 +217,33 @@ def ended(item: t.Any, now: dt.datetime) -> bool:
     if start is None:
         return False
     return start[0].date() < now.astimezone(start[0].tzinfo).date()
+
+
+def no_hour(item: t.Any) -> bool:
+    """Whether an event names its day and no hour. A feed writes that as a
+    start at midnight, with no end or with one at the end of a day."""
+    start, end = when(getattr(item, "starts_at", None)), when(getattr(item, "ends_at", None))
+    if start is None:
+        return False
+    at, day = start
+    return day or ((at.hour, at.minute) == (0, 0) and (end is None or end[1] or end[0] - at >= dt.timedelta(hours=20)))
+
+
+def on_days(item: t.Any, days: tuple[dt.datetime, dt.datetime]) -> bool:
+    """Whether an event is on between the two times. With no end it counts for
+    three hours, or for its day when it names no hour."""
+    start, end = when(getattr(item, "starts_at", None)), when(getattr(item, "ends_at", None))
+    if start is None:
+        return False
+    last = end[0] + dt.timedelta(days=end[1]) if end else start[0] + dt.timedelta(hours=24 if no_hour(item) else 3)
+    return start[0] < days[1] and last > days[0]
+
+
+def in_order(events: t.Iterable[t.Any]) -> list[t.Any]:
+    """Events as the block and the strip both show them: soonest first, and
+    the government's meetings after all others."""
+    dated = [(when(getattr(i, "starts_at", None)) or when(getattr(i, "ends_at", None)), i) for i in events]
+    return [i for at, i in sorted(dated, key=lambda p: (local_index.is_meeting(str(p[1].title)), p[0][0]))]
 
 
 def current(event: t.Any, now: dt.datetime) -> bool:
@@ -255,9 +293,10 @@ def _usable(items: t.Any, now: dt.datetime) -> list[t.Any]:
 
 
 def _row(item: t.Any, code: str, date_text: DateText, slim: bool = False) -> dict[str, str]:
-    """What the template shows of one item. ``slim`` leaves the hour out."""
+    """What the template shows of one item. ``slim`` leaves the hour out and
+    shortens the title more."""
     row = {
-        "title": _clip(item.title, TITLE_MAX),
+        "title": _clip(item.title, STRIP_TITLE_MAX if slim else TITLE_MAX),
         "url": item.url,
         "kind": item.kind,
         "label": STRINGS[f"kind.{item.kind}"][code],
@@ -269,7 +308,7 @@ def _row(item: t.Any, code: str, date_text: DateText, slim: bool = False) -> dic
     }
     start = when(getattr(item, "starts_at", None)) if item.kind in ("event", "notice") else None
     if start is not None:
-        at, day = start
+        at, day = start[0], no_hour(item)
         row["iso"] = at.date().isoformat() if day else at.isoformat(timespec="minutes")
         try:
             row["date"] = date_text(at, code, day or slim)
@@ -282,18 +321,39 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     """The items of the block, or none for the strip.
 
     The source says when its match is strong. A query that asks for events or
-    news as such ("events this weekend") also takes any item of that kind. A
-    query that names another place takes none."""
+    news as such ("events this weekend") also takes any item of that kind, and
+    when it names days, only the events of those days if there are any. A query
+    for a job ("cut plywood") takes the tools that do all of it. A query that
+    names another place takes none."""
     if place.elsewhere or not place.block:
         return []
     items = _usable(getattr(answer, "items", ()), now)
     sure = [i for i in items if i.score >= FLOOR] if getattr(answer, "strong", False) else []
     if place.whole_kind:
         asked = [i for i in items if i.kind in place.kinds]
+        if "event" in place.kinds:
+            days = local_index.days_asked(place.local_query, now)
+            asked = in_order(asked)
+            asked = [i for i in asked if days and on_days(i, days)] or asked
         if asked:
             # What was asked for first, then the rest that is sure.
             return [*asked, *(i for i in sure if i.kind not in place.kinds)][:LIMIT]
+    if not sure:
+        job = jobs.asked(place.query)
+        able = {i.title.casefold(): i for i in reversed(items) if i.kind == "tool" and jobs.does(i.title, job)}
+        return list(able.values())[::-1][:LIMIT]  # one of each name
     return sure[:LIMIT]
+
+
+def heading(items: list[t.Any], place: Place, now: dt.datetime) -> tuple[str, str | None]:
+    """The names in ``STRINGS`` of the block's title and of the line under it."""
+    if items and all(i.kind == "tool" and i.score < FLOOR for i in items):
+        return "help", None
+    if place.whole_kind and "event" in place.kinds:
+        days = local_index.days_asked(place.local_query, now)
+        if days and not any(i.kind == "event" and on_days(i, days) for i in items):
+            return "title", "later"
+    return "title", None
 
 
 # --- the time limit ------------------------------------------------------------
@@ -361,8 +421,8 @@ class StripEvents:
             self._items, self._next = items, self._clock() + STRIP_TTL
 
     def get(self, find: Lookup, seconds: float, now: dt.datetime) -> list[t.Any]:
-        """Up to ``STRIP_EVENTS`` events that are not over, soonest first. A
-        late answer is kept for the next search."""
+        """Up to ``STRIP_EVENTS`` events that are not over, in the order of
+        the block. A late answer is kept for the next search."""
         with self._lock:
             due = self._clock() >= self._next
             if due:
@@ -379,8 +439,7 @@ class StripEvents:
                     log.info("local strip events failed: %s", exc.__class__.__name__)
         with self._lock:
             items = list(self._items)
-        dated = [(when(i.starts_at), i) for i in _usable(items, now)]
-        return [i for at, i in sorted(((a, i) for a, i in dated if a), key=lambda p: p[0][0])][:STRIP_EVENTS]
+        return in_order(i for i in _usable(items, now) if when(i.starts_at))[:STRIP_EVENTS]
 
 
 STRIP = StripEvents()
@@ -443,6 +502,7 @@ def build(
         if not items:
             left = seconds - (time.monotonic() - started)
             items = (strip or STRIP).get(find, left, now)
+        title, line = heading(items, place, now) if mode == "block" else ("strip", None)
         rows = [_row(i, w["lang"], date_text, mode == "strip") for i in items]
     except Late:
         log.info("local lookup missed its %.2f s limit", seconds)
@@ -451,4 +511,13 @@ def build(
         # The class only: a message could hold the query.
         log.warning("local lookup failed: %s", exc.__class__.__name__)
         return None
-    return {"mode": mode, "w": w, "lang": w["lang"], "dir": w["dir"], "items": rows, "tools_url": TOOLS_URL}
+    return {
+        "mode": mode,
+        "w": w,
+        "title": w[title],
+        "note": w[line] if line else "",
+        "lang": w["lang"],
+        "dir": w["dir"],
+        "items": rows,
+        "tools_url": TOOLS_URL,
+    }
