@@ -11,6 +11,7 @@ It imports nothing from ``searx``.
 
 from __future__ import annotations
 
+import datetime as dt
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 NAME = "America/New_York"
@@ -24,3 +25,9 @@ def load(name: str = NAME) -> ZoneInfo:
 
 
 EASTERN = load()
+
+
+def names_year(at: dt.datetime, now: dt.datetime) -> bool:
+    """Whether a shown date needs its year: it is not in this one, or it is
+    more than 300 days away."""
+    return at.astimezone(EASTERN).year != now.astimezone(EASTERN).year or abs(at - now) > dt.timedelta(days=300)

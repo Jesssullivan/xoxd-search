@@ -299,6 +299,8 @@ SORTS = [
     ("lewiston-library", "Adult Craft Group", 8), ("lewiston-library", "CLAY LOVE BUGS", 12),
     ("lewiston-library", "Teen Video Games", 3), ("auburn", "Gentle Yoga", 5), ("auburn", "Conservation Working Group", 4),
 ]
+# The tags that the library gives two of them.
+TAGS = {"Baby Storytime": "family kids", "Preschool Playdates": "family kids"}
 STORYTIMES = ["Baby Storytime", "Toddler Story Time", "SCHOOL-AGE STORYTIME"]
 
 
@@ -308,6 +310,8 @@ def sorts(db):
         db.execute("DELETE FROM local_docs")
         for n, (source, title, days) in enumerate(SORTS):
             _add(db, source, "event", title, f"s{n}", starts=f"now() + interval '{days} days'")
+        for title, tags in TAGS.items():
+            db.execute("UPDATE local_docs SET match_terms = %s WHERE title = %s", (tags, title))
         yield db
 
 
@@ -317,17 +321,35 @@ def sorts(db):
         ("storytime", STORYTIMES), ("story time", STORYTIMES), ("story time lewiston", STORYTIMES),
         ("library story time", STORYTIMES), ("playdate", ["Preschool Playdates"]), ("play date", ["Preschool Playdates"]),
         ("book club", ["Genre Roulette Book Club: Quick Classics"]), ("teen night", ["Teen Night at the Library"]),
-        ("craft group", ["Adult Craft Group"]), ("yoga auburn", ["Gentle Yoga"]),
+        ("craft group", ["Adult Craft Group"]), ("auburn community forest", []),
         ("teen events lewiston", ["Teen Video Games", "Teen Night at the Library"]),
+        ("kids events lewiston", ["Preschool Playdates", "Baby Storytime"]),
         # One city's event does not answer for the other, and these ask for something else.
         ("storytime auburn", []), ("yoga", []), ("story time app", []), ("bedtime story", []), ("toy story", []),
-        ("west side story", []), ("book club picks 2027", []), ("love bugs", []), ("what is a playdate", []),
+        ("west side story", []), ("book club picks 2027", []), ("love bugs", []), ("bugs near me", []), ("what is a playdate", []),
         ("working group", []), ("night", []), ("group", []), ("teen", []),
     ],
 )
 def test_a_sort_of_event_shows_the_coming_ones(sorts, query, titles):
     strong = [i.title for i in found(sorts, query) if i.score >= STRONG]
-    assert (strong if "events" not in query else sorted(strong, reverse=True)) == titles
+    assert strong == titles
+
+
+def test_a_sort_of_event_on_a_day_is_the_one_of_that_day(sorts):
+    for days, titles in ((4, ["Baby Storytime"]), (33, ["SCHOOL-AGE STORYTIME"]), (20, [])):
+        on = (dt.datetime.now(UTC) + dt.timedelta(days=days)).astimezone(zone.EASTERN)
+        items = found(sorts, f"storytime {on:%B} {on.day}")
+        assert [i.title for i in items if i.score >= STRONG] == titles
+
+
+def test_library_hours_shows_the_closings(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        _add(db, "lewiston-library", "notice", "Library CLOSED for Snow Day", "n1", starts="now() + interval '9 days'")
+        _add(db, "lewiston-library", "event", "Library book club", "e1", starts="now() + interval '2 days'")
+        for query in ("library hours", "public library hours", "lewiston library hours"):
+            assert [i.title for i in found(db, query) if i.score >= STRONG] == ["Library CLOSED for Snow Day"], query
+        assert all(i.score < STRONG for q in ("auburn library hours", "boston public library hours") for i in found(db, q))
 
 
 def test_a_far_date_starts_from_that_date(db):
@@ -335,11 +357,11 @@ def test_a_far_date_starts_from_that_date(db):
         db.execute("DELETE FROM local_docs")
         for days in (2, 100, 130):
             _add(db, "dla-events", "event", f"Band {days}", f"b{days}", starts=f"now() + interval '{days} days'", expires="now() + interval '1 year'")
-        for days, titles in ((90, ["Band 100", "Band 130"]), (110, ["Band 130"]), (200, [])):
+        for days, titles in ((-5, ["Band 100", "Band 130", "Band 2"]), (90, ["Band 100", "Band 130"]), (110, ["Band 130"]), (200, [])):
             on = dt.datetime.now(zone.EASTERN).date() + dt.timedelta(days=days)
             for query in (f"events {on:%B} {on.day}", f"band events {on:%B} {on.day}"):
                 items = found(db, query)
-                assert sorted(i.title for i in items) == titles and all(i.score < STRONG for i in items), query
+                assert sorted(i.title for i in items) == titles and (days < 0 or all(i.score < STRONG for i in items)), query
 
 
 def test_named_titles_still_answer(cities):

@@ -30,7 +30,7 @@ import re
 import time
 import typing as t
 
-from . import gftb, match, toolbus
+from . import gftb, match, toolbus, zone
 from .sources import jobs
 
 log = logging.getLogger("xoxd_search.local")
@@ -328,16 +328,21 @@ def _clock(at: dt.datetime) -> str:
     return f"{at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
 
 
-def _when(notice: toolbus.Notice) -> str:
+def _day(at: dt.datetime, now: dt.datetime) -> str:
+    return f"{at:%A, %B} {at.day}" + (f", {at.year}" if zone.names_year(at, now) else "")
+
+
+def _when(notice: toolbus.Notice, now: float) -> str:
     """An event's day and time on the club's clock, in words."""
     if notice.starts_at is None:
         return ""
+    today = dt.datetime.fromtimestamp(now, dt.timezone.utc)
     start = notice.starts_at.astimezone(toolbus.ZONE)
-    text = f"{start:%A, %B} {start.day}, {_clock(start)}"
+    text = f"{_day(start, today)}, {_clock(start)}"
     if notice.ends_at is None or notice.ends_at <= notice.starts_at:
         return text
     end = notice.ends_at.astimezone(toolbus.ZONE)
-    day = "" if end.date() == start.date() else f"{end:%A, %B} {end.day}, "
+    day = "" if end.date() == start.date() else f"{_day(end, today)}, "
     return f"{text} to {day}{_clock(end)}"
 
 
@@ -359,7 +364,7 @@ def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list
                 notice.url,
                 _line(
                     f"{'Event' if notice.is_event else 'Notice'} from the {CLUB}",
-                    _when(notice),
+                    _when(notice, now),
                     notice.place,
                     notice.body,
                 ),

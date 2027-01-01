@@ -246,3 +246,12 @@
 {"q": "playtime toys", "lang": "en", "local": false}
 {"q": "toy story lewiston", "lang": "en", "local": false}
 {"q": "bedtime story library", "lang": "en", "local": false}
+{"q": "storytime january 12", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "family events lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["library"], "want": 1}
+{"q": "bugs near me", "lang": "en", "local": false}
+{"q": "bugs lewiston", "lang": "en", "local": false}
+{"q": "showtime", "lang": "en", "local": false}
+{"q": "nightclub near me", "lang": "en", "local": false}
+{"q": "goodnight moon", "lang": "en", "local": false}
+{"q": "magic lewiston", "lang": "en", "local": false}
+{"q": "boston public library hours", "lang": "en", "local": false}

@@ -63,7 +63,8 @@ Lookup = t.Callable[[str, str, int, float], t.Any]
 Near = t.Callable[[float], t.Sequence[t.Any]]
 # The part of the time left that they may take. The strip gets the rest.
 NEAR_SHARE = 0.6
-DateText = t.Callable[[dt.datetime, str, bool], str]
+# The time, the language, whether to leave out the hour and whether to give the year.
+DateText = t.Callable[[dt.datetime, str, bool, bool], str]
 
 REVIEW = {"en": "drafted for TIN-8889", **{code: "needs native review" for code in ("so", "fr", "pt", "ar", "es")}}
 STRINGS: dict[str, dict[str, str]] = {
@@ -294,9 +295,9 @@ def _safe_url(url: t.Any) -> str:
         return ""
 
 
-def english_date(at: dt.datetime, _code: str, day: bool) -> str:
-    """``Sat, Jan 9, 6:30 PM``."""
-    text = f"{at:%a, %b} {at.day}"
+def english_date(at: dt.datetime, _code: str, day: bool, year: bool = False) -> str:
+    """``Sat, Jan 9, 6:30 PM``, or ``Mon, Jan 3, 2028, 5:30 PM``."""
+    text = f"{at:%a, %b} {at.day}" + (f", {at.year}" if year else "")
     return text if day else f"{text}, {at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
 
 
@@ -316,7 +317,7 @@ def _usable(items: t.Any, now: dt.datetime) -> list[t.Any]:
     return out
 
 
-def _row(item: t.Any, code: str, date_text: DateText, slim: bool = False) -> dict[str, str]:
+def _row(item: t.Any, code: str, date_text: DateText, now: dt.datetime, slim: bool = False) -> dict[str, str]:
     """What the template shows of one item. ``slim`` leaves the hour out and
     shortens the title more."""
     row = {
@@ -333,11 +334,12 @@ def _row(item: t.Any, code: str, date_text: DateText, slim: bool = False) -> dic
     start = when(getattr(item, "starts_at", None)) if item.kind in ("event", "notice") else None
     if start is not None:
         at, day = start[0], no_hour(item)
+        year = zone.names_year(at, now)
         row["iso"] = at.date().isoformat() if day else at.isoformat(timespec="minutes")
         try:
-            row["date"] = date_text(at, code, day or slim)
+            row["date"] = date_text(at, code, day or slim, year)
         except Exception:  # pylint: disable=broad-except
-            row["date"] = english_date(at, code, day or slim)
+            row["date"] = english_date(at, code, day or slim, year)
     return row
 
 
@@ -600,7 +602,7 @@ def build(
             left = seconds - (time.monotonic() - started)
             items = (strip or STRIP).get(find, left, now)
         title, line = heading(items, place, now) if mode == "block" else ("strip", None)
-        rows = [_row(i, w["lang"], date_text, mode == "strip") for i in items]
+        rows = [_row(i, w["lang"], date_text, now, mode == "strip") for i in items]
         below = next_from(items, place, now) if mode == "block" else None
         if below is not None:
             rows[below]["line"] = w["next"]

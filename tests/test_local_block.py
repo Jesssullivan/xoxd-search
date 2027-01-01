@@ -692,3 +692,22 @@ def test_a_phone_wraps_the_event_title_and_shows_few_rows():
         assert cut not in both
     hidden = strip[strip.index(".xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event") :]
     assert ".xoxd-local li:nth-child(n + 3)" in hidden[: hidden.index("display: none")]
+
+
+@pytest.mark.parametrize(
+    "at, now, shown",
+    [
+        ("2028-01-03T17:30:00-05:00", "2027-01-01T12:00-05:00", "Mon, Jan 3, 2028"),
+        ("2027-01-04T17:30:00-05:00", "2026-12-20T12:00-05:00", "Mon, Jan 4, 2027"),
+        ("2027-12-20T17:30:00-05:00", "2027-01-01T12:00-05:00", "Mon, Dec 20, 2027"),
+        ("2027-08-16T17:30:00-04:00", "2027-01-01T12:00-05:00", "Mon, Aug 16"),
+        # Still December in Lewiston.
+        ("2028-01-01T02:00:00Z", "2027-12-30T12:00-05:00", "Fri, Dec 31"),
+    ],
+)
+def test_a_date_of_another_year_or_far_off_shows_its_year(at, now, shown):
+    now = dt.datetime.fromisoformat(now)
+    item = Item("event", "Art walk", "https://events.example.org/1", starts_at=at)
+    for slim in (True, False):
+        text = local_block._row(item, "en", local_block.english_date, now, slim)["date"]
+        assert text == shown if slim else text.startswith(shown + ", ")

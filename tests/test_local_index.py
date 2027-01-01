@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 # ingest is not used here: status_reply imports it, and the first import on a
 # busy host takes longer than the limit under test.
-from xoxd_search import config, ingest, local, local_index as li, runtime, tool_examples, toolbus  # noqa: E402, F401
+from xoxd_search import config, ingest, local, local_index as li, runtime, tool_examples, toolbus, zone  # noqa: E402, F401
 from xoxd_search.sources import jobs  # noqa: E402
 from xoxd_search.sources.registry import SOURCES  # noqa: E402
 
@@ -247,9 +247,10 @@ def test_a_weekday_or_a_date_counts_beside_a_word_for_events_alone(query, words,
     assert (ask.words, ask.kind, ask.until is not None) == (words, kind, dated)
 
 
-def test_a_date_that_is_over_is_next_year_unless_the_query_names_the_year():
+def test_a_date_long_over_is_next_year_unless_the_query_names_the_year():
     at = NOW + dt.timedelta(days=9)
-    assert li.days_asked("events january 4", at)[0].year == 2028
+    assert li.days_asked("events january 4", at) is None
+    assert li.days_asked("events january 4", NOW + dt.timedelta(days=90))[0].year == 2028
     since, until = li.days_asked("events january 4 2027", at)
     assert since < until < at
     assert li.days_asked("january 6 events 2021", NOW) == li.days_asked("events january 6 2021", NOW)
@@ -748,7 +749,11 @@ def test_lookups_from_many_threads():
         ("book club", "Genre Roulette Book Club: Quick Classics", True), ("teen night", "Teen Night at the Library", True),
         ("library club", "Rainbow Readers Book Club", True), ("club", "Rainbow Readers Book Club", False),
         ("club lewiston", "Rainbow Readers Book Club", False), ("library card", "CREATE A CARD", False),
-        ("yoga", "Gentle Yoga", False), ("yoga lewiston", "Gentle Yoga", True), ("monday lewiston", "Maker Monday", False),
+        ("yoga", "Gentle Yoga", False), ("yoga lewiston", "Gentle Yoga", False), ("library yoga", "Gentle Yoga", True),
+        ("bugs near me", "CLAY LOVE BUGS", False), ("showtime", "Puppet Showtime", False),
+        ("nightclub", "Teen Nightclub", False), ("goodnight", "Goodnight", False),
+        ("storytime january 12", "Baby Storytime", True), ("book club friday", "Rainbow Readers Book Club", True),
+        ("storytime app january 12", "Baby Storytime", False), ("monday lewiston", "Maker Monday", False),
         ("how to start a book club", "Rainbow Readers Book Club", False), ("book club tools", "Book Club", False),
         ("bedtime", "Pajama Bedtime", False), ("working group", "Conservation Working Group", False),
         ("video games lewiston", "Teen Video Games", False), ("storytime app", "Baby Storytime", False),
@@ -757,3 +762,23 @@ def test_lookups_from_many_threads():
 def test_which_words_name_a_sort_of_event(query, title, named):
     ask = li.read_query(query, NOW)
     assert li._names_kind(ask, li._kind_words(query, ask), title) is named
+
+
+@pytest.mark.parametrize(
+    "today, query, since",
+    [
+        # Just past: no day is named, so the list starts today.
+        ((2027, 1, 1), "events december 31", None), ((2027, 1, 2), "events january 1", None),
+        ((2027, 1, 1), "events november 2", None), ((2027, 1, 1), "events december 25 to 26", None),
+        # Not past, over for longer or with its year.
+        ((2027, 1, 1), "events november 1", (2027, 11, 1)), ((2027, 1, 1), "events january 1", (2027, 1, 1)),
+        ((2027, 1, 2), "events january 1 3", (2027, 1, 2)), ((2026, 12, 20), "events january 3", (2027, 1, 3)),
+        ((2027, 1, 1), "events december 31 2027", (2027, 12, 31)), ((2027, 1, 12), "events february 29", (2027, 2, 1)),
+        ((2027, 1, 1), "storytime january 12", (2027, 1, 12)), ((2027, 1, 1), "storytime december 31", None),
+    ],
+)
+def test_a_day_just_past_is_not_one_of_next_year(today, query, since):
+    now = dt.datetime(*today, 12, tzinfo=zone.EASTERN)
+    ask = li.read_query(query, now)
+    assert (ask.since and ask.since.astimezone(zone.EASTERN).date()) == (since and dt.date(*since))
+    assert (ask.until is None) is (since is None)
