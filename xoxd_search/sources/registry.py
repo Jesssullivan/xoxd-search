@@ -25,6 +25,10 @@ MINUTES = dt.timedelta(minutes=1)
 HOURS = dt.timedelta(hours=1)
 DAYS = dt.timedelta(days=1)
 
+_CITY_TERMS = (
+    "No reuse terms were found with the feed. https://www.lewistonmaine.gov/site/copyright says: "
+    "\"All content © 2006-2027 Lewiston, ME and its representatives. All rights reserved.\""
+)
 _CITY_ROBOTS = (
     "RSSFeed.aspx is open to agents the file does not name, with a 10 second crawl delay. "
     "It is closed to a list of named AI crawlers, so the city's text is never sent to the embedder."
@@ -82,7 +86,7 @@ SOURCES: tuple[Source, ...] = (
         name="lewiston-calendar",
         title="City of Lewiston calendar",
         url="https://www.lewistonmaine.gov/RSSFeed.aspx?ModID=58&CID=All-calendar.xml",
-        terms="No reuse terms were found with the feed.",
+        terms=_CITY_TERMS,
         robots=_CITY_ROBOTS,
         contact="https://www.lewistonmaine.gov/",
         licence_note="Event facts, a short excerpt and a link to the city's page.",
@@ -95,7 +99,7 @@ SOURCES: tuple[Source, ...] = (
         name="lewiston-news",
         title="City of Lewiston news",
         url="https://www.lewistonmaine.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml",
-        terms="No reuse terms were found with the feed.",
+        terms=_CITY_TERMS,
         robots=_CITY_ROBOTS,
         contact="https://www.lewistonmaine.gov/",
         licence_note=_NEWS_NOTE,
@@ -110,7 +114,7 @@ SOURCES: tuple[Source, ...] = (
         name="lewiston-alerts",
         title="City of Lewiston alerts",
         url="https://www.lewistonmaine.gov/RSSFeed.aspx?ModID=63&CID=All-0",
-        terms="No reuse terms were found with the feed.",
+        terms=_CITY_TERMS,
         robots=_CITY_ROBOTS,
         contact="https://www.lewistonmaine.gov/AlertCenter.aspx",
         licence_note="Alert title, a short excerpt and a link to the city's page.",

@@ -64,7 +64,9 @@ def test_the_place_module_reads_each_row_as_the_set_says(row):
     if row["local"]:
         assert got.intent == row.get("intent") and not got.elsewhere
     else:
-        assert got.intent is None and got.reading is None and got.web_query == row["q"]
+        # A name of this area that no source answers, such as "auburn public
+        # library events", has an intent and still must show no block.
+        assert got.intent == row.get("intent") and got.reading is None and got.web_query == row["q"]
 
 
 

@@ -17,7 +17,9 @@ PostgreSQL advisory lock sends the second one home.
   most ``MAX_EMBEDS`` a run and one a second, because searches share the
   gateway's caller row. A refusal or a fault of the network ends that step, and
   the next run goes on. A row that fails alone is left for the next run and the
-  step goes on to the rows after it.
+  step goes on to the rows after it, until ``MAX_SKIPPED`` have failed. The
+  step takes ``EMBED_SECONDS`` at most and starts no call when the run is
+  ``RUN_SECONDS`` old. The days of one event share their text and their vector.
 
 Exit status: 0 when a due source answered or none was due, 1 when every due
 source failed, 2 when the database cannot be used. A source that failed while
@@ -46,6 +48,7 @@ from .embed import SKIP_FAILED, EmbedClient, normalize_query, vector_literal
 from .sources import Doc, Source, SourceError
 from .sources.fetch import Fetcher
 from .sources.registry import BY_NAME, SOURCES
+from .sources.text import cut
 from .sources.when import UTC
 
 log = logging.getLogger("xoxd_search.ingest")
@@ -55,8 +58,18 @@ MAX_EMBEDS = 60
 EMBED_GAP = 1.0
 # Asked after a row that failed. A vector for it says that the row is at fault.
 EMBED_PROBE = "tool library"
+# Rows that fail alone before the step ends. The rows come in no fixed order, so
+# the same few never stand before all others.
+MAX_SKIPPED = 5
+# The scheduler ends a run after 480 seconds. One more call can take
+# EMBED_TIMEOUT after either limit.
+EMBED_SECONDS = 180.0
+RUN_SECONDS = 400.0
 # One ingest embed has no visitor waiting for it.
 EMBED_TIMEOUT = 10.0
+# A feed's title or place may be a whole paragraph.
+TITLE_CHARS = 200
+PLACE_CHARS = 200
 # A run that starts a little early still counts as due.
 EARLY = dt.timedelta(seconds=60)
 
@@ -90,15 +103,29 @@ ON CONFLICT (source) DO UPDATE SET last_attempt_at = EXCLUDED.last_attempt_at,
     failures = local_source_state.failures + 1, last_error = EXCLUDED.last_error
 """
 STATE_SQL = "SELECT source, last_attempt_at, last_success_at, items, failures, last_error FROM local_source_state"
+# A new day of an event takes the vector another of its days has.
+SHARED_SQL = """
+UPDATE local_docs d SET embedding = o.embedding, embed_model = o.embed_model
+FROM (
+    SELECT DISTINCT ON (source, content_sha256) source, content_sha256, embedding, embed_model FROM local_docs
+    WHERE source = ANY(%(sources)s) AND embedding IS NOT NULL AND embed_model = %(model)s
+    ORDER BY source, content_sha256, id
+) AS o
+WHERE d.source = o.source AND d.content_sha256 = o.content_sha256
+  AND (d.embedding IS NULL OR d.embed_model IS DISTINCT FROM %(model)s)
+"""
 UNEMBEDDED_SQL = """
-SELECT id, title, match_terms, text, content_sha256 FROM local_docs
-WHERE source = ANY(%(sources)s) AND expires_at > now()
-  AND (embedding IS NULL OR embed_model IS DISTINCT FROM %(model)s)
-ORDER BY id LIMIT %(limit)s
+SELECT * FROM (
+    SELECT DISTINCT ON (source, content_sha256) id, title, match_terms, text, content_sha256 FROM local_docs
+    WHERE source = ANY(%(sources)s) AND expires_at > now()
+      AND (embedding IS NULL OR embed_model IS DISTINCT FROM %(model)s)
+    ORDER BY source, content_sha256, id
+) AS d
+ORDER BY random() LIMIT %(limit)s
 """
 EMBEDDED_SQL = """
 UPDATE local_docs SET embedding = %(vec)s::halfvec, embed_model = %(model)s
-WHERE id = %(id)s AND content_sha256 = %(sha)s
+WHERE content_sha256 = %(sha)s AND source = (SELECT source FROM local_docs WHERE id = %(id)s)
 """
 
 
@@ -110,6 +137,23 @@ def embed_text(title: str, match_terms: str, text: str) -> str:
 def content_sha256(doc: Doc) -> str:
     """Of the fields the vector is made from."""
     return hashlib.sha256("\n".join((doc.title, doc.match_terms, doc.text)).encode()).hexdigest()
+
+
+def _sound(value: str) -> str:
+    """``value`` without the characters PostgreSQL does not store."""
+    return value.replace("\0", "").encode("utf-8", "ignore").decode("utf-8")
+
+
+def tidy(doc: Doc) -> Doc:
+    """``doc`` as it is stored: every text can be, and none is too long."""
+    return dataclasses.replace(
+        doc,
+        title=cut(_sound(doc.title), TITLE_CHARS),
+        place=cut(_sound(doc.place), PLACE_CHARS),
+        text=_sound(doc.text),
+        match_terms=_sound(doc.match_terms),
+        url=_sound(doc.url),
+    )
 
 
 class NoItems(SourceError):
@@ -132,7 +176,8 @@ def read_source(src: Source, get: t.Callable[[str], bytes], now: dt.datetime) ->
         raise SourceError(f"{len(docs)} items, expected {src.min_items} or more")
     live: dict[str, Doc] = {}
     for doc in sorted(docs, key=lambda d: d.starts_at or now):
-        if doc.expires_at > now:
+        doc = tidy(doc)
+        if doc.expires_at > now and doc.title:
             live.setdefault(doc.url, doc)
     return list(live.values())
 
@@ -156,13 +201,18 @@ def embed_pending(
     space: str,
     sources: list[str],
     pause: t.Callable[[float], None] = time.sleep,
+    clock: t.Callable[[], float] = time.monotonic,
+    until: float = float("inf"),
 ) -> int:
     """Embed the rows that have no vector of ``space``. A row that fails is
     followed by one call for a known text. When that one answers, the row alone
     is at fault and is skipped. A refusal, or a known text that fails too, ends
-    the step. Every call counts toward ``MAX_EMBEDS``."""
+    the step. Every call counts toward ``MAX_EMBEDS``, and none begins after
+    ``until`` or ``EMBED_SECONDS`` on ``clock``."""
+    until = min(until, clock() + EMBED_SECONDS)
+    conn.execute(SHARED_SQL, {"sources": sources, "model": space})
     rows = conn.execute(UNEMBEDDED_SQL, {"sources": sources, "model": space, "limit": MAX_EMBEDS}).fetchall()
-    done = calls = 0
+    done = calls = skipped = 0
 
     def ask(text: str) -> tuple[list[float] | None, str | None]:
         nonlocal calls
@@ -172,13 +222,16 @@ def embed_pending(
         return embedder.embed_result(text)
 
     for row_id, title, match_terms, text, sha in rows:
-        if calls >= MAX_EMBEDS:
+        if calls >= MAX_EMBEDS or skipped >= MAX_SKIPPED or clock() >= until:
+            log.warning("embedding rests after %d of %d texts, %d of them failed", done, len(rows), skipped)
             break
         vec, reason = ask(embed_text(title, match_terms, text))
         if vec is None:
-            if reason != SKIP_FAILED or embedder.refused or ask(EMBED_PROBE)[0] is None:
-                log.warning("embedding stopped after %d of %d rows", done, len(rows))
+            late = clock() >= until
+            if reason != SKIP_FAILED or embedder.refused or late or ask(EMBED_PROBE)[0] is None:
+                log.warning("embedding stopped after %d of %d texts", done, len(rows))
                 break
+            skipped += 1
             log.warning("row %d has no vector, the embedder answers others", row_id)
             continue
         conn.execute(EMBEDDED_SQL, {"vec": vector_literal(vec), "model": space, "id": row_id, "sha": sha})
@@ -195,8 +248,10 @@ def run(
     sources: t.Iterable[Source] = SOURCES,
     force: bool = False,
     pause: t.Callable[[float], None] = time.sleep,
+    clock: t.Callable[[], float] = time.monotonic,
 ) -> int:
     """One pass. Returns the exit status."""
+    began = clock()
     if not conn.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_KEY,)).fetchone()[0]:
         log.warning("another run holds the lock")
         return 0
@@ -236,7 +291,9 @@ def run(
         conn.execute(EXPIRED_SQL, (now(),))
         conn.execute(OFF_SQL, ([s.name for s in SOURCES if s.enabled],))
         if embedder is not None:
-            log.info("%d rows embedded", embed_pending(conn, embedder, space, [s.name for s in on if s.embed], pause))
+            names = [s.name for s in on if s.embed]
+            done = embed_pending(conn, embedder, space, names, pause, clock, began + RUN_SECONDS)
+            log.info("%d texts embedded", done)
         return 1 if asked and failed == asked else 0
     finally:
         conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))

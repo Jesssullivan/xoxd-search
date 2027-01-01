@@ -51,9 +51,9 @@ def first(row: dict[str, list[str]], name: str) -> str:
 def published(row: dict[str, list[str]]) -> dt.datetime | None:
     try:
         value = email.utils.parsedate_to_datetime(first(row, "pubDate"))
-    except (TypeError, ValueError, IndexError):
+        return value.astimezone(when.UTC) if value.tzinfo else None
+    except (TypeError, ValueError, IndexError, OverflowError):
         return None
-    return value.astimezone(when.UTC) if value.tzinfo else None
 
 
 def news(
