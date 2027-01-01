@@ -10,6 +10,10 @@ A query is read as the page reads it (``place.py``), so "LA events" asks about
 Lewiston-Auburn. One that names another place gets ``elsewhere: true`` and no
 items. Nothing by meaning is added: every item is one the lookup gave.
 
+A tool is here only when the page would offer it too: a sure match or one that
+does the whole job, and none to a person who is hurt, stuck or without a home.
+A loose match of a tool is left out, because a program reads it as advice.
+
 ``snippet`` is always empty for news. Two of the papers allow search to show
 links and short excerpts and say ``use=reference``, so a program gets the
 headline and the link.
@@ -36,7 +40,8 @@ from . import place as places
 from .local import CLUB
 from .local import SOURCE as CLUB_SOURCE
 from .place import Place
-from .sources import registry
+from .sources import jobs, registry
+from .sources.trouble import in_trouble
 
 log = logging.getLogger("xoxd_search.local_api")
 
@@ -114,6 +119,16 @@ def ordered(items: list[t.Any], place: Place, now: dt.datetime) -> list[t.Any]:
     return [*asked, *sorted(items, key=lambda i: i.score < local_block.FLOOR)]
 
 
+def _offered(items: list[t.Any], strong: bool, query: str) -> list[t.Any]:
+    """``items`` with only the tools that ``local_block.chosen`` may offer."""
+    if in_trouble(query):
+        return [i for i in items if i.kind != "tool"]
+    if strong and any(i.score >= local_block.FLOOR for i in items):
+        return [i for i in items if i.kind != "tool" or i.score >= local_block.FLOOR]
+    job = jobs.asked(query)
+    return [i for i in items if i.kind != "tool" or jobs.does(i.title, job)]
+
+
 def _time(value: t.Any) -> str | None:
     at = local_block.when(value)
     return at[0].isoformat(timespec="seconds") if at else None
@@ -171,6 +186,7 @@ def reply(
         if place.block and not place.elsewhere:
             answer = local_block.ask(find, place.local_query, place.local_lang, ASK, cfg.local_timeout, pool=API)
             items = local_block._usable(answer.items, now)  # pylint: disable=protected-access
+            items = _offered(items, answer.strong, place.query)
             partial = bool(answer.missed)
         if kind:
             items = [i for i in items if i.kind == kind]

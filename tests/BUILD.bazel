@@ -481,6 +481,10 @@ pytest_test(
     size = "small",
     src = "test_local_api.py",
     data = [
+        "fixtures/toolbus-cards.json",
+        "relevance/answered.jsonl",
+        "relevance/queries.jsonl",
+        "relevance/shut.jsonl",
         "//:AGENTS.md",
         "//third_party:searxng/searx/webapp.py",
     ],
