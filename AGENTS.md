@@ -153,7 +153,7 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
 | `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the tools nearest in meaning. It needs the next two, and the process does not start without them. See "Near you in Lewiston-Auburn" |
-| `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of a tool shown by meaning. No default, because it is not measured |
+| `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of a tool shown by meaning. No default, because no value measured so far is free of false blocks |
 | `XOXD_LOCAL_TOOL_MARGIN` | How far that similarity must lead the median of all listed tools, 0 to 1. No default, for the same reason |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
@@ -1026,7 +1026,10 @@ off in the preferences, and then no query is read as local either.
   board", "plywood", "slow cooker recipe", "best cordless drill" and "cut hair"
   show none. "tighten a bolt" and "clean up sawdust" show none until the Tool
   Bus lists a wrench and a vacuum.
-- **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. When no word
+- **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. Keep it off:
+  measured with real vectors on January 1, 2027, no floor and margin found a need
+  without a false block. 0.52 and 0.10 found 11 of 20 needs with 8 false of 38.
+  When no word
   rule opens the block, the page asks for the tools nearest to the query. It
   starts no embed call: it takes the vector that the result cache already has
   for the search, or the one in the cached row on an exact hit. "Tools that may

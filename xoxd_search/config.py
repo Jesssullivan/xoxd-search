@@ -263,8 +263,9 @@ class Config:
     local_timeout: float = 0.2
     # Tools by meaning (XOXD_LOCAL_TOOL_NEAR), for a search no word rule
     # answers. The best tool must have at least this cosine similarity to the
-    # query and lead the median tool by this margin. Neither number is measured
-    # yet, so there is no default: turning it on without both is refused.
+    # query and lead the median tool by this margin. On January 1, 2027 no pair
+    # found a need without a false block, so there is no default: turning it
+    # on without both is refused.
     local_tool_near: bool = False
     local_tool_floor: float = 0.0
     local_tool_margin: float = 0.0
