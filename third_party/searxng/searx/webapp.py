@@ -24,6 +24,8 @@ from pygments import highlight
 from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter  # pylint: disable=no-name-in-module
 
+from markdown_it import MarkdownIt
+
 from whitenoise import WhiteNoise
 from whitenoise.base import Headers
 
@@ -129,6 +131,8 @@ from xoxd_search import place as xoxd_places
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
 from xoxd_search import local_index as xoxd_local_index
+from xoxd_search import local_api as xoxd_local_api
+from xoxd_search import agent_docs as xoxd_agent_docs
 from searx import favicons
 
 from searx.valkeydb import initialize as valkey_initialize
@@ -1165,6 +1169,45 @@ def xoxd_local_status():
     (xoxd_search/local_index.py, TIN-8889)."""
     status, body, headers = xoxd_local_index.status_reply()
     return Response(response=body, status=status, mimetype='application/json', headers=headers)
+
+
+# Reader: the MCP server and any program. Change the body by adding keys only.
+@app.route(xoxd_local_api.PATH, methods=['GET'])
+def xoxd_local_search():
+    """The local items as JSON (xoxd_search/local_api.py, TIN-8889). No cookie,
+    no log line, no stored row. It shares the limit per address of the site
+    search widget (searx.limiter.widget_allowed)."""
+    status, body, headers = xoxd_local_api.reply(sxng_request.args, limiter.widget_allowed(sxng_request))
+    return Response(response=body, status=status, mimetype='application/json', headers=headers)
+
+
+@app.route(xoxd_agent_docs.LLMS_PATH, methods=['GET'])
+def xoxd_llms_txt():
+    """The short index for agents (xoxd_search/agent_docs.py, TIN-8889)."""
+    body = xoxd_agent_docs.llms_txt(xoxd_agent_docs.public_url())
+    return Response(body, mimetype='text/plain', headers=xoxd_agent_docs.HEADERS)
+
+
+@app.route(xoxd_agent_docs.AGENTS_PATH, methods=['GET'])
+def xoxd_agents_md():
+    """The notes for agents, as Markdown."""
+    body = xoxd_agent_docs.agents_md(xoxd_agent_docs.public_url())
+    return Response(body, mimetype='text/markdown', headers=xoxd_agent_docs.HEADERS)
+
+
+@app.route('/AGENTS.md', methods=['GET'])
+def xoxd_agents_md_capitals():
+    return redirect(xoxd_agent_docs.AGENTS_PATH, 308)
+
+
+@app.route(xoxd_agent_docs.PAGE_PATH, methods=['GET'])
+def xoxd_agents():
+    """The same notes as a page, linked from every footer."""
+    text = xoxd_agent_docs.agents_md(xoxd_agent_docs.public_url())
+    return render(
+        'agents.html',
+        xoxd_agents=xoxd_agent_docs.page(MarkdownIt('commonmark', {'html': False}).render(text)),
+    )
 
 
 @app.route('/autocompleter', methods=['GET'])

@@ -1,0 +1,11 @@
+{% extends 'simple/page_with_header.html' %}
+{#- xoxd-search overlay (TIN-8889): the text of /agents.md as a page. The words
+    are xoxd_search/agent_docs.py, English only. -#}
+{% block title %}{{ xoxd_agents.title }} - {% endblock %}
+{% block linkto_donate %}{% endblock %}
+{% block content %}
+<div class="xoxd-agents" lang="en" dir="ltr">
+{{ xoxd_agents.html | safe }}
+<p><a href="{{ xoxd_agents.markdown }}">{{ xoxd_agents.markdown_label }}</a></p>
+</div>
+{% endblock %}

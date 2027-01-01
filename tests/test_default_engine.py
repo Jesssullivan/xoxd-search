@@ -373,7 +373,8 @@ def test_home_page_and_about_link_to_the_guide():
         pagename="about",
     )
     assert '<a href="/default-search">Make Great Falls Metasearch your search engine</a>' in about
-    # The footer row keeps its three links.
+    # The footer row links no guide. It holds four links since Jess, TIN-8889,
+    # January 1, 2027: "add clear footer or config notes somewhere".
     footer = BASE[BASE.index("<footer>") : BASE.index("</footer>")]
     assert "default_search" not in footer
 
