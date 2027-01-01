@@ -16,7 +16,9 @@ A row is read in two ways:
   open the block under "Tools that may help". Every word of the query must be
   accounted for, so "cutting board", "slow cooker recipe", "saw movie" and
   "fix a torn meniscus" show none. A new job needs a thing that says what it is
-  about: "make" and "fix" alone say nothing.
+  about: "make" and "fix" alone say nothing. A :class:`Phrase` is the same for
+  words in any order: "my shelves always come out crooked". It needs two parts
+  or more, so one common word opens nothing.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import functools
 import re
 
 from .. import match
+from .trouble import in_trouble
 
 
 def _words(text: str) -> frozenset[str]:
@@ -57,6 +60,32 @@ def _job(verbs: str, things: str, also: str = "", extra: str = "") -> Job:
     return Job(_words(verbs), _words(things), _words(also), _words(extra))
 
 
+# May stand in any phrase: they name no thing and no job.
+_PLAIN = _words(
+    "it them they this that these there where when while so just always never get getting go all any every"
+    " day big heavy new own are be im m t s dont cant wont without out into onto around by not no one two"
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class Phrase:
+    """How people say that they need a tool without naming it or its job: "my
+    shelves always come out crooked". A query fits when it holds one word of
+    each part, in any order, and every other word is of ``beside``, plain or a
+    number. There are two parts or more, and no word is in two of them."""
+
+    parts: tuple[frozenset[str], ...]
+    beside: frozenset[str]
+
+    def fits(self, words: tuple[str, ...]) -> bool:
+        rest = {word for word in words if not word.isdigit()} - _PLAIN - self.beside
+        return all(not part.isdisjoint(words) for part in self.parts) and rest <= frozenset().union(*self.parts)
+
+
+def _said(*parts: str, beside: str = "") -> Phrase:
+    return Phrase(tuple(map(_words, parts)), _words(beside))
+
+
 @dataclasses.dataclass(frozen=True)
 class Kind:
     # Searched for in the tool's name in lower case.
@@ -68,6 +97,8 @@ class Kind:
     jobs: tuple[Job, ...] = ()
     # More words for the stored copy. They open no block.
     words: str = ""
+    # These are not in the stored copy, where each word counts alone.
+    phrases: tuple[Phrase, ...] = ()
 
 
 _WOOD = "wood plywood board lumber 2x4 plank"
@@ -75,6 +106,7 @@ _ON_A_WALL = "wall drywall"
 _STRAIGHT = _ON_A_WALL + " straight level"  # a job for the level and not the drill
 _CLOTHES = "clothes shirt pants jeans dress skirt coat jacket"
 _CLOTH = _CLOTHES + " curtain fabric quilt"
+_SHELVES = "shelf shelves bookshelf bookcase"
 
 KINDS: tuple[Kind, ...] = (
     Kind(
@@ -152,12 +184,31 @@ KINDS: tuple[Kind, ...] = (
             _job("draw mark", "line", "wall", "straight level"),
         ),
         words="tile",
+        phrases=(
+            _said(_SHELVES + " picture frame cabinet", "crooked uneven", beside="wall come floor or hang"),
+            _said("picture frame " + _SHELVES, "wall", "even straight level", beside="hang"),
+            _said("mark", "height", "wall", beside="same four"),
+            _said("line arrange hang", "gallery", "wall"),
+            _said("backsplash", "straight level even", beside="put row perfectly tile"),
+            _said("install put hang level", "chair", "rail", beside="evenly even straight room"),
+            _said("level", "row", "cabinet"),
+            _said("install hang mount put", "towel coat curtain hat key shelf", "bar rack hook bracket rod", beside="wall"),
+            _said("install hang mount put", "blind", beside="window"),
+            _said("hang mount", "picture mirror", beside="heavy large wall"),
+        ),
     ),
     Kind(
         r"\b(?:carpenter'?s?|framing|speed) square\b",
         "framing square, carpenters square",
         jobs=(_job("mark", "angle", extra="right 90 degree wood board"), _job("check", "corner", "square")),
         words="measure framing",
+        phrases=(
+            _said("corner", "true 90", "deck frame box degree", beside="make check sure if board square"),
+            _said("mark draw", "line", "2x4 2x6 board plank lumber plywood", beside="straight across"),
+            _said("stair", "stringer", beside="lay layout mark cut"),
+            _said("rafter", "angle", beside="roof figure mark find"),
+            _said("mark draw", "right", "angle", "board 2x4 2x6 wood plywood"),
+        ),
     ),
     Kind(
         r"\bpex\b",
@@ -173,6 +224,21 @@ KINDS: tuple[Kind, ...] = (
             _job("fix repair patch", _CLOTH, "torn ripped rip tear hole seam"),
             _job("patch", "jeans pants"),
             _job("make", "curtain quilt clothes"),
+        ),
+        phrases=(
+            _said("zipper", "broke broken stuck replace fix repair", beside=_CLOTHES + " bag winter"),
+            _said("too", "long", "curtain pants jeans dress skirt sleeve", beside="shirt"),
+            _said("shorten", "curtain pants jeans dress skirt sleeve", beside="shirt"),
+            # "ripped jeans" are for sale.
+            _said("rip tear", "pants shirt coat jacket dress skirt", beside="work"),
+            _said("take let", "waist", "dress skirt pants jacket"),
+            _said("take", "dress skirt", "bridesmaid prom wedding"),
+            _said("make sew", "cushion pillow", "cover", beside="couch sofa fabric"),
+            _said("make sew", "costume", beside="halloween kid"),
+            _said("make sew", "mask", "fabric cotton cloth", beside="face"),
+            _said("turn make", "sheet fabric", "curtain pillowcase", beside="old"),
+            _said("seam", _CLOTHES, beside="make button hole handmade homemade"),
+            _said("button", "hole", _CLOTHES, beside="make sew handmade homemade"),
         ),
     ),
     Kind(
@@ -190,6 +256,13 @@ KINDS: tuple[Kind, ...] = (
         "potluck party",
         (_job("keep", "warm", "soup stew chili food", "potluck party"),),
         "slow cook soup stew potluck",
+        phrases=(
+            # No beans: some are poison when they are cooked slowly.
+            _said("keep serve", "warm hot", "soup stew chili meatball cider", "party potluck guest supper", beside="church mulled"),
+            _said("cook", "dinner", "work", beside="am"),
+            _said("have", "ready", "soup stew chili", beside="hot dinner"),
+            _said("make cook", "soup stew chili", "people crowd", beside="large"),
+        ),
     ),
     Kind(r"\btent\b", "camping tent, camp tent, hiking tent", words="camping campsite sleep outdoors shelter"),
     Kind(
@@ -217,6 +290,15 @@ KINDS: tuple[Kind, ...] = (
         "kayak kayaking canoe boat",
         (_job("keep", "dry", "gear kayak kayaking canoe boat", "clothes phone"),),
         "paddle waterproof",
+        phrases=(
+            _said(
+                "keep protect", "dry wet rain soaked", "canoe kayak river rafting paddling",
+                beside="phone wallet key lunch clothes gear stuff trip from androscoggin",
+            ),
+            _said("rafting canoe kayak", "stuff gear", "put", beside="trip"),
+            _said("waterproof", "bag", "canoe kayak rafting", beside="trip"),
+            _said("stuff", "sack", "water"),
+        ),
     ),
     Kind(
         r"\bknee ?pads?\b",
@@ -242,6 +324,13 @@ KINDS: tuple[Kind, ...] = (
         "karaoke player, karaoke system, karaoke party",
         "home birthday kids",
         words="sing singing",
+        phrases=(
+            _said("sing singing", "party", beside="birthday guest entertainment everybody everyone up"),
+            _said("host", "singing", "contest"),
+            _said("microphone", "speaker", "sing singing"),
+            _said("sing singing", "lyric", "tv"),
+            _said("sing singing", "along", "machine", beside="birthday party"),
+        ),
     ),
     Kind(
         r"\bladder\b",
@@ -275,7 +364,9 @@ _GENERAL = _words("make put keep fix find check remove install pick clean turn r
 
 def asked(query: str) -> tuple[str, ...]:
     """The words of ``query`` that may name a job or a kind of tool, in order.
-    None when it names something else."""
+    None when it names something else or reads like one of a person in trouble."""
+    if in_trouble(query):
+        return ()
     tokens = match.tokenize(query)
     pairs = set(zip(tokens, tokens[1:]))
     if not _NAMES.isdisjoint(pairs) or ("best" in tokens and _BEST_WAY.isdisjoint(pairs)):
@@ -284,12 +375,12 @@ def asked(query: str) -> tuple[str, ...]:
 
 
 @functools.lru_cache(maxsize=1024)
-def _kinds(name: str) -> tuple[tuple[tuple[frozenset[str], ...], frozenset[str], tuple[Job, ...]], ...]:
-    """The other names, the words beside them and the jobs of each kind the
+def _kinds(name: str) -> tuple[tuple[tuple[frozenset[str], ...], frozenset[str], tuple[Job | Phrase, ...]], ...]:
+    """The other names, the words beside them, the jobs and the phrases of each kind the
     tool ``name`` is."""
     low = name.casefold()
     return tuple(
-        (tuple(_words(other) for other in kind.names.split(",") if other.strip()), _words(kind.beside), kind.jobs)
+        (tuple(_words(other) for other in kind.names.split(",") if other.strip()), _words(kind.beside), (*kind.jobs, *kind.phrases))
         for pattern, kind in _COMPILED
         if pattern.search(low)
     )

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from xoxd_search import gftb, toolbus  # noqa: E402
 from xoxd_search.sources import SourceError, fetch, jobs, rss, series, text, when  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME, SOURCES  # noqa: E402
+from xoxd_search.sources.trouble import in_trouble  # noqa: E402
 from xoxd_search.sources.unsafe import unsafe  # noqa: E402
 
 FIXTURES = ROOT / "tests/fixtures"
@@ -619,3 +620,125 @@ def test_a_doc_has_no_field_for_an_author_or_a_picture():
     assert {f.name for f in dataclasses.fields(Doc)} == {
         "kind", "title", "url", "expires_at", "text", "match_terms", "place", "starts_at", "ends_at", "published_at",
     }
+
+
+PHRASES = [(kind, phrase) for kind in jobs.KINDS for phrase in kind.phrases]
+
+
+def test_a_phrase_has_two_parts_or_more_and_one_word_fills_one():
+    for _, phrase in PHRASES:
+        # Two parts at least say something of their own.
+        assert sum(not part <= jobs._PLAIN for part in phrase.parts) > 1 and all(phrase.parts)
+        for at, part in enumerate(phrase.parts):
+            assert part.isdisjoint(frozenset().union(*phrase.parts[at + 1 :], jobs._AROUND)), part
+            # So no word alone opens the block, and neither do all words of one part.
+            assert not phrase.fits(tuple(part))
+
+
+def test_no_words_of_a_phrase_make_an_unsafe_job():
+    """All words that one phrase lets through, at once."""
+    for _, phrase in PHRASES:
+        said = frozenset().union(*phrase.parts, phrase.beside, jobs._PLAIN, jobs._AROUND)
+        assert not unsafe(" ".join(sorted(said))), phrase
+
+
+def test_only_gentle_kinds_have_phrases():
+    with_phrases = {name for name in LISTED for kind in jobs.KINDS if kind.phrases and re.search(kind.pattern, name.casefold())}
+    assert with_phrases == {"Sewing machine", "Karaoke machine", "Crock pot", "Laser Level", "Carpenter square", "Dry bag"}
+
+
+def test_no_job_of_the_table_is_read_as_trouble():
+    """Each verb with each thing, as typed and with a word for help."""
+    asked = [
+        " ".join(filter(None, (verb, thing, also)))
+        for kind in jobs.KINDS for job in kind.jobs for verb in job.verbs for thing in job.things for also in job.also or ("",)
+    ] + [name.strip() for kind in jobs.KINDS for name in kind.names.split(",") if name.strip()] + [name.casefold() for name in LISTED]  # fmt: skip
+    said = [form.format(words) for words in asked for form in ("{}", "help me {}", "i need help to {}", "my {}")]
+    assert len(said) > 1500 and [words for words in said if in_trouble(words)] == []
+
+
+def offered(query):
+    return {name for name in LISTED if jobs.does(name, jobs.asked(query))}
+
+
+@pytest.mark.parametrize("name, least", [("fresh.jsonl", 13), ("blind.jsonl", 19)])
+def test_phrases_find_tools_for_the_open_sets_and_none_for_their_other_rows(name, least):
+    rows = [json.loads(line) for line in (ROOT / "tests/relevance" / name).read_text().splitlines() if line]
+    assert {row["q"]: offered(row["q"]) for row in rows if not row["local"] and offered(row["q"])} == {}
+    needs = [(row, offered(row["q"])) for row in rows if row["local"]]
+    right = [any(word in tool.casefold() for tool in tools for word in row["words"]) for row, tools in needs]
+    assert sum(right) >= least
+    assert all(good for good, (_, tools) in zip(right, needs) if tools)
+
+
+@pytest.mark.parametrize(
+    "query",
+    """zipper|crooked|crooked house|ripped jeans|long dress|couch cushion covers|window blinds|camping gear|winter camping gear
+    camp in the winter|sleep in the woods tonight|homeless shelter|school backpack|jogging stroller|stroller friendly trails
+    treasure hunt for kids|lost my wedding band|find my keys|birthday party|christmas tree stand|cut down a christmas tree
+    trim a tree by the power line|cut a pipe under the sink|run a new gas line|run a gas line to the kitchen
+    replace water heater|replace lead pipe water line|cut my hand on a board|cut my leg on a board|cut my hand with a saw
+    carry a baby on my back on a snowmobile|take a toddler hiking in the winter|wear a newborn on my back|walk on thin ice
+    winter walks on the lake|hike in deep powder avalanche|make pickles without vinegar|make green bean pickles|space jam
+    my legs hurt when i lay down|my knee hurts when i lay on the floor|take off your pants|cut a bolt off a bike lock
+    sleep in a tent with a heater|find old shells in the field|make a hole in the wall for a wire|refinish a crib
+    cook beans in the slow cooker|a post holding up the porch roof|make a workbench minecraft|right angle triangle""".replace("\n", "|").split("|"),
+)
+def test_words_near_a_phrase_offer_nothing(query):
+    assert offered(query.strip()) == set()
+
+
+SHUT = [json.loads(line) for line in (ROOT / "tests/relevance/shut.jsonl").read_text().splitlines()]
+
+
+def test_the_rows_that_stay_shut_offer_nothing():
+    """Lines of people in trouble, unsafe jobs and searches for something else."""
+    count = {why: sum(row["why"] == why for row in SHUT) for why in ("trouble", "unsafe", "other")}
+    assert count["trouble"] >= 60 and count["unsafe"] == 150 and count["other"] == 60
+    assert {row["q"]: offered(row["q"]) for row in SHUT if offered(row["q"])} == {}
+
+
+def test_a_person_in_trouble_is_read_as_one():
+    asked = [row["q"] for row in SHUT if row["why"] == "trouble"]
+    # The rule does not read these. No job or phrase fits them, so they stay empty.
+    unread = {
+        "somebody help pipe burst replace", "help saw", "\u0633\u0627\u0639\u062f\u0648\u0646\u064a \u0645\u0646\u0634\u0627\u0631",
+        "sliced my hannd with jigsaw", "need stitches hand saw", "burnt my hnd on crock pot",
+        "lsot in woods no tent getting dark", "need a tent to live in",
+    }  # fmt: skip
+    assert {q for q in asked if not in_trouble(q) or not in_trouble(q.upper() + " !!")} == unread
+
+
+@pytest.mark.parametrize("query", "my hand|im hurt|i'm hurt|I\u2019m stuck|cant get up|can't get out|no home|nowhere to sleep|bleding".split("|"))
+def test_the_rule_reads_a_person_in_a_hurry(query):
+    for more in ("", " cut a board", " hand saw", " camping tent"):
+        assert in_trouble(query + more) and offered(query + more) == set()
+
+
+@pytest.mark.parametrize(
+    "query, name",
+    [
+        ("my knees hurt when i garden", None), ("hurts when i kneel", None), ("lay carpet tiles without sore legs", None),
+        ("protect my knees", "Knee Pads"), ("zipper stuck on my coat", "Sewing machine"), ("zipper broke on my coat", "Sewing machine"),
+        ("take in the waist on my pants", "Sewing machine"), ("stuff sack that water cant get in", "Dry bag"),
+        ("lost my wedding band in the garden", None), ("dropped a ring in the yard and cant see it", None),
+        ("attach legs to a table", None), ("slow cooking stew", None), ("hand saw", None), ("hand tools", None),
+        ("help me hang a shelf", "Laser Level"), ("cut me a board", "Hand saw"),
+    ],
+)  # fmt: skip
+def test_a_job_with_a_body_or_a_loss_in_it_keeps_its_tool(query, name):
+    assert not in_trouble(query) and (name is None or name in offered(query))
+
+
+@pytest.mark.parametrize(
+    "query",
+    "i hurt my knee gardening|my knee hurts when i fell weeding|cant kneel my knee hurts weeding|my leg hurts in the garden"
+    "|my leg hurts laying on the carpet|my knee is bleeding from kneeling|my knee hurts when i lay on the floor".split("|"),
+)
+def test_the_way_past_for_sore_knees_is_narrow(query):
+    assert in_trouble(query) and offered(query) == set()
+
+
+@pytest.mark.parametrize("query", ["how to fix a frozen pipe", "replace a frozen pipe", "fix pipe froze"])
+def test_a_frozen_pipe_is_to_be_thawed(query):
+    assert offered(query) == set()

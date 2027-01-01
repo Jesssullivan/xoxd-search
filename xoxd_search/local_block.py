@@ -34,6 +34,7 @@ from . import local_index, zone
 from . import place as places
 from .place import Place
 from .sources import jobs
+from .sources.trouble import in_trouble
 from .sources.unsafe import unsafe
 from .stage import LOCALES, page_code
 
@@ -384,6 +385,8 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     if place.elsewhere or not place.block:
         return []
     items = _usable(getattr(answer, "items", ()), now)
+    if in_trouble(place.query):
+        items = [i for i in items if i.kind != "tool"]
     sure = [i for i in items if i.score >= FLOOR] if getattr(answer, "strong", False) else []
     if place.whole_kind:
         asked = [i for i in items if i.kind in place.kinds]
@@ -404,7 +407,7 @@ def may_ask(place: Place) -> bool:
     ``sources/unsafe.py``, a search with an intent of its own or one that went
     out with other words than were typed: its vector is of those."""
     here = place.block and not place.elsewhere and not place.intent and place.web_query == place.query
-    return here and not unsafe(place.query)
+    return here and not unsafe(place.query) and not in_trouble(place.query)
 
 
 def by_meaning(place: Place, near: Near, seconds: float, now: dt.datetime) -> list[t.Any]:
