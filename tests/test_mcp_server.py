@@ -305,7 +305,25 @@ def test_http_from_initialize_to_each_call(fake):
         status, answer, _ = send(server.port, body=b"{")
         assert status == 400 and answer["error"]["code"] == -32700
         assert send(server.port, "GET", "/healthz")[:2] == (200, {"ok": True, "version": mcp.VERSION})
-    assert "zanzibar" not in server.rest
+    assert "zanzibar" not in server.rest and server.returncode == 0
+
+
+def test_sigterm_stops_the_server_between_two_connections(monkeypatch):
+    """The handler only leaves a mark. One that raises can have its SystemExit replaced by another error."""
+    handlers = {}
+    returned = []
+    serve = mcp.Server.serve_forever
+
+    def serve_after_sigterm(self):
+        returned.append(handlers[mcp.signal.SIGTERM](mcp.signal.SIGTERM, None))
+        serve(self, 0.02)
+
+    monkeypatch.setattr(mcp.Server, "stopping", False)  # Put back after the test.
+    monkeypatch.setattr(mcp.signal, "signal", handlers.__setitem__)
+    monkeypatch.setattr(mcp.Server, "serve_forever", serve_after_sigterm)
+    with pytest.raises(SystemExit) as stop:
+        mcp.main(["--http", "127.0.0.1:0"])
+    assert stop.value.code == 0 and returned == [None]
 
 
 def test_http_refusals(fake):
@@ -434,9 +452,83 @@ def test_host_and_origin_are_checked_before_the_body(fake, extra):
 
 def test_a_body_that_stops_short_is_refused(fake):
     with http_server(fake) as server, socket.create_connection(("127.0.0.1", server.port), 10) as link:
-        link.sendall(f"POST /mcp HTTP/1.1\r\nHost: localhost:{server.port}\r\nContent-Length: 9\r\n\r\n{{}}".encode())
+        # What did arrive is a whole request, so only its length tells that it stopped short.
+        raw = json.dumps(rpc("ping")).encode()
+        head = f"POST /mcp HTTP/1.1\r\nHost: localhost:{server.port}\r\nContent-Length: {len(raw) + 1}\r\n\r\n"
+        link.sendall(head.encode() + raw)
         link.shutdown(socket.SHUT_WR)
         assert until_closed(link).startswith(b"HTTP/1.1 400 ")
+
+
+def test_a_refused_client_can_finish_sending(site, monkeypatch):
+    """A server that closes at once resets the connection, and the client may lose the answer."""
+    monkeypatch.setattr(mcp, "DRAIN_SECONDS", 20)
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        with socket.create_connection(("127.0.0.1", server.server_address[1]), 10) as link:
+            link.sendall(b"POST /mcp HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 60000\r\n\r\n")
+            assert until_closed(link).startswith(b"HTTP/1.1 403 ")
+            for _ in range(5):
+                time.sleep(0.05)
+                link.sendall(b"x" * 1000)
+        server.shutdown()
+
+
+def test_a_search_longer_than_the_deadline_is_still_answered(site, fake, monkeypatch):
+    monkeypatch.setattr(mcp, "HTTP_SECONDS", 1)
+    fake.delay = 1.5
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        status, answer, _ = send(server.server_address[1], body=CALLS[0])
+        assert status == 200 and answer["result"]["isError"] is False
+        server.shutdown()
+
+
+def test_a_client_that_reads_its_answer_can_make_room(site, monkeypatch):
+    seen = []
+    reply = mcp.Handler.reply
+
+    def watched(self, *args, **headers):
+        seen.append(self.connection in self.server.waiting)
+        reply(self, *args, **headers)
+
+    monkeypatch.setattr(mcp.Handler, "reply", watched)
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        assert send(server.server_address[1], body=rpc("ping"))[0] == 200
+        server.shutdown()
+    assert seen == [True]
+
+
+@pytest.mark.parametrize("thread_ends_first", [True, False])
+def test_an_interrupt_as_a_connection_starts_is_not_lost(site, monkeypatch, thread_ends_first):
+    """The main thread is interrupted just after the connection's thread has started. The slot goes back once."""
+    go = threading.Event()
+    started = []
+
+    def serve(self, request, _address):
+        go.wait(10)
+        self.shutdown_request(request)
+
+    def start_and_stop(self, request, client_address):
+        started.append(threading.Thread(target=self.process_request_thread, args=(request, client_address)))
+        started[0].start()
+        if thread_ends_first:
+            go.set()
+            started[0].join(10)
+        raise SystemExit(0)
+
+    failed = []
+    monkeypatch.setattr(threading, "excepthook", failed.append)
+    monkeypatch.setattr(http.server.ThreadingHTTPServer, "process_request_thread", serve)
+    monkeypatch.setattr(http.server.ThreadingHTTPServer, "process_request", start_and_stop)
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        with socket.create_connection(server.server_address, 10), pytest.raises(SystemExit):
+            server.handle_request()
+        go.set()
+        started[0].join(10)
+        assert server.connections._value == 2 * mcp.HTTP_REQUESTS
+        assert not failed and not server.holding and not server.waiting
 
 
 @pytest.mark.parametrize("where", ["0.0.0.0:0", "[::]:0", "192.0.2.1:0", "example.org:0", ":8080", "127.0.0.1", "x:y"])
@@ -551,8 +643,10 @@ def test_search_web_output(site):
 
 
 @pytest.mark.parametrize("query", [
-    "ip", "IP", "ip address", "iphone 17", "ipv6", "user-agent", "User-Agent string", "user agent", "!g ip",
-    ":en <3 user-agent", "my ip", "what is my ip", "What's my public IP address?", "whatismyip", "my user agent",
+    "ip", "IP", "ip address", "user-agent", "User-Agent string", "!g ip", ":en <3 user-agent", "my ip",
+    "what is my ip", "What's my public IP address?", "whatismyip", "my user agent",
+    "\u200b ip", "\u00ad ip", "\ufeff user-agent", "\ufe0f ip", "\u3164 ip", " \u200b \u00ad ip", "!g \u200b ip",
+    "i\u034fp", "ip \u200b",
 ])
 def test_no_answer_about_the_machine_that_asks(site, query):
     found = ask(site, "search_web", query=query)
@@ -560,7 +654,21 @@ def test_no_answer_about_the_machine_that_asks(site, query):
     assert len(found["results"]) == 2
 
 
-@pytest.mark.parametrize("query", ["zip code", "my trip to Maine", "ship ip", "agent", "recipe", "!g moose ip"])
+@pytest.mark.parametrize("given", ["\u200b ip", "\u00ad  ip", "ip \ufeff", "\u200b \u200b ip"])
+def test_the_checked_query_is_the_sent_query(site, fake, given):
+    assert ask(site, "search_web", query=given)["query"] == "ip"
+    assert fake.asked[0][1]["q"] == "ip"
+
+
+def test_a_query_of_hidden_characters_is_empty(site, fake):
+    assert "1 to 400 characters" in refusal(site, "search_web", query="\u200b \u3164")
+    assert fake.asked == []
+
+
+@pytest.mark.parametrize("query", [
+    "zip code", "my trip to Maine", "ship ip", "agent", "recipe", "!g moose ip", "iphone 17", "ipad", "ipv6",
+    "IPCC report", "user agent", "user-agents", "economy ip strategy", "army ip address",
+])
 def test_other_queries_keep_their_answers(site, query):
     found = ask(site, "search_web", query=query)
     assert found["answers"] == ["42"] and "answers_note" not in found
@@ -577,6 +685,11 @@ def test_other_queries_keep_their_answers(site, query):
 ])
 def test_variation_selectors(given, kept):
     assert mcp.clean(given) == kept
+
+
+@pytest.mark.parametrize("hidden", ["\u034f", "\u180b", "\u180c", "\u180d", "\u180f", "\u3164", "\u200b", "\u00ad"])
+def test_hidden_characters_are_removed(hidden):
+    assert mcp.clean(f"{hidden} a{hidden}b {hidden} c {hidden}") == "ab c"
 
 
 def test_max_results_cuts(site):
@@ -708,6 +821,18 @@ def test_https_has_the_deadline_and_checks_certificates():
     link = mcp.TimedTLSConnection("example.org", timeout=5)
     assert link.response_class.func is mcp.TimedResponse
     assert link._context.check_hostname and link._context.verify_mode == ssl.CERT_REQUIRED
+
+
+def test_an_https_site_is_asked_under_the_deadline(monkeypatch):
+    asked = []
+
+    def connect(self):
+        asked.append(type(self))
+        raise OSError
+
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", connect)
+    assert "could not be reached" in refusal(mcp.Site("https://search.example"), "search_web", query="x")
+    assert asked == [mcp.TimedTLSConnection]
 
 
 def test_a_defect_gives_no_traceback(site, monkeypatch, capsys):

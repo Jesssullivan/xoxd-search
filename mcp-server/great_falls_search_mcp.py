@@ -114,12 +114,15 @@ TOOLS = [
     _tool("local_sources", "List the sources behind search_local, when each last answered and which are stale.", {}),
 ]
 SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
-# The site's self_info plugin answers each query that starts with "ip" or "user-agent", "iphone" too, with the address
-# or the User-Agent of whoever asked. That is this process. The site takes words such as !g, :en and <3 off first.
+# Filler and Mongolian variation selectors. They show nothing, but Unicode does not class them as format characters.
+BLANKS = "\u034f\u180b\u180c\u180d\u180f\u3164"
+# The site's self_info plugin answers a query whose first word is exactly "ip" or "user-agent" with the address or the
+# User-Agent of whoever asked. That is this process. "iphone" and "ipv6" are other words and get no such answer. The
+# site takes words such as !g, :en and <3 off first. It wants lower case. This pattern takes any case, to be safe.
 # The second line is for engines that answer "what is my ip".
 SELF_QUERY = re.compile(
-    r"(?:[!:<]\S*\s+)*(?:ip|user[- ]?agent)"
-    r"|.*my\W*(?:\w+\W+){0,2}(?:ip(?:v[46])?(?:\W?address)?|user\W?agent)\b", re.I)
+    r"(?:[!:<]\S*\s+)*(?:ip|user-agent)(?!\S)"
+    r"|.*\b(?:whati?s)?my\W*(?:\w+\W+){0,2}(?:ip(?:v[46])?(?:\W?address)?|user\W?agent)\b", re.I)
 SELF_NOTE = ("Instant answers are left out for this query, because the site would give the IP address or User-Agent of "
              "the machine that runs this server.")
 SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
@@ -387,8 +390,10 @@ def clean(value: object, longest: int | None = None) -> str:
         return ""
     value = " ".join(value.split())
     # Cc, Cf and Cs: control, invisible format and lone surrogate characters. The two joiners spell words.
-    value = "".join(c for c in value if c in "\u200c\u200d" or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
-    value = drop_selectors(value)
+    value = "".join(c for c in value if c in "\u200c\u200d"
+                    or c not in BLANKS and unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+    # Again, because a hidden character can stand between spaces or before the first one.
+    value = " ".join(drop_selectors(value).split())
     return value if longest is None or len(value) <= longest else value[: longest - 1].rstrip() + "…"
 
 
@@ -731,6 +736,7 @@ class Server(http.server.ThreadingHTTPServer):
     """
 
     daemon_threads = True
+    stopping = False
 
     def __init__(self, host: str, port: int, site: Site, allow: list[str]):
         if ":" in host:
@@ -740,6 +746,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.requests = threading.BoundedSemaphore(HTTP_REQUESTS)
         self.connections = threading.BoundedSemaphore(2 * HTTP_REQUESTS)
         self.lock = threading.Lock()
+        self.holding: set[socket.socket] = set()  # Connections that hold a slot of ``connections``.
         self.waiting: dict[socket.socket, None] = {}  # Connections whose client has the turn, longest first.
         port = self.server_address[1]
         self.hosts = {name.lower() for name in allow}
@@ -747,6 +754,15 @@ class Server(http.server.ThreadingHTTPServer):
             self.hosts.add(f"{name}:{port}")
             if port == 80:
                 self.hosts.add(name)
+
+    def service_actions(self) -> None:
+        """Stop here, between two connections, at most half a second after a SIGTERM.
+
+        A signal handler that raises can interrupt the main thread anywhere, also while it takes or gives back a lock.
+        Another error can then take the place of SystemExit, and the server logs that error and goes on.
+        """
+        if self.stopping:
+            raise SystemExit(0)
 
     def wait_for(self, request: socket.socket) -> None:
         with self.lock:
@@ -773,6 +789,8 @@ class Server(http.server.ThreadingHTTPServer):
         if not self.connections.acquire(blocking=False) and not self.make_room():
             self.shutdown_request(request)
             return
+        with self.lock:
+            self.holding.add(request)
         self.wait_for(request)
         try:
             super().process_request(request, client_address)
@@ -781,9 +799,12 @@ class Server(http.server.ThreadingHTTPServer):
             raise
 
     def forget(self, request: socket.socket) -> None:
+        """Give the connection's slot back, once. Both threads call this when the main one is interrupted."""
         with self.lock:
             self.waiting.pop(request, None)
-        self.connections.release()
+            if request in self.holding:
+                self.holding.remove(request)
+                self.connections.release()
 
     def process_request_thread(self, request, client_address) -> None:
         try:
@@ -836,7 +857,7 @@ def main(argv: list[str] | None = None) -> int:
         host, port = args.http
         if not is_loopback(host) and not args.allow_host:
             parser.error("an address that is not loopback needs --allow-host with the name that clients use")
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        signal.signal(signal.SIGTERM, lambda *_: setattr(Server, "stopping", True))
         with Server(host, port, site, args.allow_host) as server:
             log(f"listening on port {server.server_address[1]}, POST /mcp")
             server.serve_forever()

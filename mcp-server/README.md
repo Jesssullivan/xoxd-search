@@ -13,7 +13,7 @@ Every tool only reads. No tool opens a page, so an agent needs its own way to re
 
 Results are text from other websites. Every answer says so in `notice`.
 
-The site answers a query that starts with `ip` or `user-agent` with the address or the User-Agent of whoever asked, which here is the machine that runs this server. So `search_web` leaves `answers` empty for such a query, for "iphone" too, and for one such as "what is my ip". `answers_note` says why. The results stay.
+The site answers a query whose first word is exactly `ip` or `user-agent` with the address or the User-Agent of whoever asked, which here is the machine that runs this server. So `search_web` leaves `answers` empty for such a query and for one such as "what is my ip". `answers_note` says why. The results stay. A query such as "iphone 17" keeps its answers.
 
 ## Set up
 
