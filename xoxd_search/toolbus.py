@@ -18,8 +18,11 @@ links to its page on the members site, the one tool list (Jess, TIN-8889
   link. Kept of a notice: its title, text, day, link and its event's place
   and times. Every other key is dropped as the feed is read: the photo, what
   comes with a tool, and any key added later.
-- A sentence with an email address, a telephone number, a Tool ID or the place
-  a tool lives is dropped. A tool or notice with one in its name is skipped.
+- A sentence with an email address, a telephone number, a Tool ID, a street
+  address or a storage place is dropped, also when only the pattern of one is
+  there: a wrong drop costs a sentence, a miss shows where a neighbor lives. A
+  tool with one in its name is skipped. A notice's title and its event's place
+  may hold a street address, since that is where people are asked to come.
 - Each feed keeps its last good copy when a refresh fails. An availability
   line older than ``AVAILABILITY_SECONDS`` is not shown, and neither is a
   notice after its day.
@@ -31,6 +34,7 @@ It imports nothing from ``searx``.
 
 from __future__ import annotations
 
+import bisect
 import dataclasses
 import datetime as dt
 import json
@@ -40,6 +44,7 @@ import re
 import threading
 import time
 import typing as t
+import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import config, gftb, match
@@ -67,6 +72,8 @@ AVAILABILITY_SECONDS = 1800.0
 NAME_CHARS = 160
 LABEL_CHARS = 80
 TEXT_CHARS = 2000
+# Read of a text before the filter. The members site keeps 4,000 or fewer.
+SCAN_CHARS = 4000
 
 # The bus's own clock, which the feed's notice days follow. A system with no
 # time zone data gets standard time, an hour off in summer.
@@ -91,14 +98,63 @@ _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _NOTICE_URL = re.compile(re.escape(ORIGIN) + r"/notices/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _TOOL_URL = re.compile(re.escape(ORIGIN) + r"/tools/[a-z0-9]+(?:-[a-z0-9]+)*")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+# What a kept sentence may not hold. Each pattern reads a line that _folded
+# made, with single spaces and plain hyphens, and every repeat is bounded, so
+# the time grows with the length of the text and no faster.
+_TOP = r"(?:com|org|net|edu|gov|us|me|io|info|biz|co)"
 _CONTACT = re.compile(
-    r"\S+@\S+"
-    r"|\S+\s*[\[(]\s*at\s*[\])]\s*\S+"
-    r"|(?<!\d)(?:\+?1[\s.-]*)?(?:\(\d{3}\)\s*|\d{3}[\s.-]*)\d{3}[\s.-]*\d{4}(?!\d)"
-    r"|(?<!\d)\d{3}[.-]\d{4}(?!\d)"
-    r"|\btel:|\blives?\s*(?:at|with)?\s*:|\btool\s*id\b",
+    # An email address, also one spelled out.
+    r"@"
+    r"|[\[({<] ?(?:at|dot) ?[\])}>]"
+    rf"|\bat [\w.-]{{1,80}}\.[a-z]{{2}}|(?: dot | \.){_TOP}\b|\bdot {_TOP}\b"
+    # A telephone number: seven digits or more in a row, groups of three and
+    # four, or single digits with a space or mark between them.
+    r"|\d{7}"
+    r"|(?<!\d)\d{3}\)?[ ./-]{0,3}\d{3}[ ./-]{1,3}\d{4}(?!\d)"
+    r"|(?<!\d)\d{3}[ ./-]{1,3}\d{4}(?!\d)"
+    r"|(?<!\d)(?:\d[ .-]){6}\d(?!\d)"
+    r"|\btel ?:|\b(?:phone|telephone|email|e-mail) ?:"
+    # Where a tool lives, as the members site labels it, and its number.
+    r"|\blives? ?(?:at|with)? ?:|\btool ?id\b",
     re.I,
 )
+
+# Words that follow a number without making it an address: "4 wheel drive".
+_NOT_A_STREET = (
+    r"(?!(?:inch|inches|in|foot|feet|ft|mm|cm|m|volts?|v|amps?|watts?|w|pounds?|lbs?|ounces?|oz|gallons?|quarts?|rpm|hp|psi"
+    r"|pieces?|pcs?|points?|teeth|tooth|speeds?|wheels?|person|ways?|hex|square|bits?|sockets?|degrees?|hours?|days?|x"
+    r"|a|an|and|or|the|of|on|for|to|with|per)\b)"
+)
+_STREET_WORD = (
+    r"(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|court|ct|circle|cir|way|place|pl|square|sq"
+    r"|terrace|ter|highway|hwy|parkway|pkwy|route|rte|row|trail|alley|hill|extension|ext)"
+)
+_PLACE = re.compile(
+    # A street address: a number, one to three words and a word for a street.
+    rf"(?<![\d/.])\d{{1,5}}[a-z]?,?(?: {_NOT_A_STREET}[\w.'-]{{1,30}}){{1,3}} {_STREET_WORD}\b"
+    # A named street without a number. Here the capital letters count.
+    r"|(?-i:\b[A-Z][\w'-]{1,30} (?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Boulevard|Blvd)\b)"
+    r"|\bp\.? ?o\.? box\b|\b(?:apt|apartment|suite)\.? ?#? ?\d|(?<!\d)0[34]\d{3}(?!\d)"
+    # A storage place.
+    r"|\b(?:lives?|living|stored|stores|kept|located|housed|stays) (?:[\w'-]{1,30} ){0,2}"
+    r"(?:at|in|inside|on|with|by|under|behind|near|next|beside|over|above|below)\b"
+    r"|\b(?:keep|store|return|find|get|pick) (?:it|them|this)(?: up| back)? (?:at|in|inside|on|with|from|to|under|behind|by|near)\b"
+    r"|\b(?:found|picked up|pick up|pickup|returned) (?:at|in|from|on|to|by)\b"
+    r"|\b(?:at|in|inside|on|under|behind|from|near) (?:[\w'-]{1,30} ){0,3}"
+    r"(?:garage|basement|cellar|shed|attic|closet|locker|warehouse|barn|porch|shelf|shelves|storage)\b"
+    r"|\bat (?:[\w-]{1,30} ){0,2}[\w-]{1,30}'s\b"
+    r"|\b(?:location|address|storage|stored) ?:",
+    re.I,
+)
+_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-") | {"\u2019": "'"})
+
+
+def _folded(text: str) -> str:
+    """``text`` as the patterns read it: wide letters and digits, odd spaces
+    and dashes made plain, and characters that show nothing taken out."""
+    plain = unicodedata.normalize("NFKC", text).translate(_DASHES)
+    return " ".join("".join(c for c in plain if unicodedata.category(c) != "Cf").split())
 
 
 # --- fetching -----------------------------------------------------------------
@@ -143,20 +199,49 @@ def is_public_link(url: str) -> bool:
     return url == TOOLS_PAGE or bool(_TOOL_URL.fullmatch(url) or _NOTICE_URL.fullmatch(url))
 
 
-def without_contacts(text: str) -> str:
-    """``text`` on one line, less each sentence that holds a contact."""
-    kept = " ".join(s for s in _SENTENCE.split(text) if not _CONTACT.search(s))
-    line = " ".join(kept.split())
-    return "" if _CONTACT.search(line) else line
+def _whole(text: str) -> str:
+    """At most ``SCAN_CHARS`` of ``text``. The sentence the cut falls in goes
+    whole: half a telephone number would pass the filter."""
+    if len(text) <= SCAN_CHARS:
+        return text
+    return "\n".join(_SENTENCE.split(text[:SCAN_CHARS])[:-1])
 
 
-def _text(value: t.Any, most: int) -> str:
-    return without_contacts(value)[:most].strip() if isinstance(value, str) else ""
+def without_contacts(text: str, places: bool = True) -> str:
+    """``text`` on one line, less each sentence that holds a contact and, with
+    ``places``, a street address or a storage place. One that runs over two
+    sentences takes both."""
+    # Each sentence as it is shown and as the patterns read it.
+    kept = [(shown, _folded(s)) for s in _SENTENCE.split(_whole(text)) if (shown := " ".join(s.split()))]
+    patterns = (_CONTACT, _PLACE) if places else (_CONTACT,)
+    for _ in range(4):
+        line, spans, bad = " ".join(read for _, read in kept), [], set()
+        at = 0
+        for _, read in kept:
+            spans.append((at, at + len(read)))
+            at += len(read) + 1
+        for found in (m for p in patterns for m in p.finditer(line)):
+            first = bisect.bisect_right(spans, (found.start(), len(line) + 1)) - 1
+            while first < len(spans) and spans[first][0] < found.end():
+                bad.add(first)
+                first += 1
+        if not bad:
+            return " ".join(shown for shown, _ in kept)
+        kept = [s for i, s in enumerate(kept) if i not in bad]
+    return ""
 
 
-def _name(value: t.Any) -> str:
-    """A name whole, or empty when any part of it is a contact."""
-    if not isinstance(value, str) or _CONTACT.search(value):
+def _text(value: t.Any, most: int, places: bool = True) -> str:
+    return without_contacts(value, places)[:most].strip() if isinstance(value, str) else ""
+
+
+def _name(value: t.Any, places: bool = True) -> str:
+    """A name whole, or empty when any part of it is a contact or, with
+    ``places``, a place."""
+    if not isinstance(value, str) or len(value) > SCAN_CHARS:
+        return ""
+    line = _folded(value)
+    if _CONTACT.search(line) or (places and _PLACE.search(line)):
         return ""
     return " ".join(value.split())[:NAME_CHARS].strip()
 
@@ -215,7 +300,7 @@ def _instant(value: t.Any) -> dt.datetime | None:
 def parse_notice(row: t.Any) -> Notice | None:
     if not isinstance(row, dict):
         return None
-    title, url, day = _name(row.get("title")), row.get("url"), row.get("date")
+    title, url, day = _name(row.get("title"), places=False), row.get("url"), row.get("date")
     if not title or not isinstance(url, str) or not _NOTICE_URL.fullmatch(url) or not isinstance(day, str):
         return None
     try:
@@ -229,7 +314,7 @@ def parse_notice(row: t.Any) -> Notice | None:
         url=url,
         body=_text(row.get("body"), TEXT_CHARS),
         day=date,
-        place=_text(event.get("place"), LABEL_CHARS) if starts else "",
+        place=_text(event.get("place"), LABEL_CHARS, places=False) if starts else "",
         is_event=starts is not None,
         starts_at=starts,
         ends_at=_instant(event.get("end")) if starts else None,

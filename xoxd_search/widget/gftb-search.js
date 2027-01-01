@@ -82,9 +82,11 @@
     }
   }
 
-  // The view for one JSON reply: not ready, empty or results, cut to limit.
+  // The view for one JSON reply, cut to limit: the results when there are any,
+  // also while the club's pages are still being read. Without one, a reply that
+  // is not ready says so, since a page may still match.
   function viewOf(doc, query, limit) {
-    if (!doc || doc.ready !== true) return { state: "notready", query: query };
+    if (!doc) return { state: "notready", query: query };
     var raw = Array.isArray(doc.results) ? doc.results : [];
     var results = [];
     for (var i = 0; i < raw.length && results.length < limit; i++) {
@@ -96,7 +98,8 @@
         content: String(raw[i].content || ""),
       });
     }
-    return results.length ? { state: "results", query: query, results: results } : { state: "empty", query: query };
+    if (results.length) return { state: "results", query: query, results: results };
+    return { state: doc.ready === true ? "empty" : "notready", query: query };
   }
 
   // The search logic, apart from the page. env holds fetch, the timers,

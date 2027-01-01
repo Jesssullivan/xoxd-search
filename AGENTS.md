@@ -662,9 +662,13 @@ publishes its public tool list and its notices as two JSON feeds.
   pages"). Each tool links to its page there. This service makes no tool page.
 - Kept of a tool: name, category, use, description, availability line and
   link. Kept of a notice: title, text, day, link and the place and times of
-  its event. Any other key is dropped as the feed is read. A sentence with an
-  email address, a telephone number, a Tool ID or the place a tool lives is
-  dropped.
+  its event. Any other key is dropped as the feed is read.
+- A text is cut to 4,000 characters, then each sentence with an email address,
+  a telephone number, a Tool ID, a street address or a storage place is
+  dropped (`toolbus.without_contacts`). It works by pattern and drops too much
+  rather than too little. An address without a number or a street word, or a
+  neighbor's bare name, is not recognized. A notice's title and its event's
+  place may hold a street address. They are still held to the rest.
 - Each Granian worker reads both feeds at start and then every 5 to 6 minutes,
   or 2 to 3 after a failure, with 8 seconds and 1 MiB a feed. A feed that
   fails keeps its last good copy. After 30 minutes without a read the results
@@ -674,9 +678,17 @@ publishes its public tool list and its notices as two JSON feeds.
   drops words around the tool, such as "borrow", "near me" and "Lewiston", and
   a slip such as "borow". A query with a word left over needs a sure match on
   the name, so a general search does not list tools by chance.
+- "and" and the other joining words are never in the index. In the label
+  "Build and fix" the word made "land for rent" list 23 of 25 tools.
+- The matcher stops after 0.1 seconds, or half of a shorter deadline, and
+  ranks what it has read. It reads the words of names first.
+- An event's text says its day, time and place, on the club's clock.
 - `local.lookup(query, lang, limit, deadline_s)` is the one interface to local
   results. `strong` is true when an item scores `local.STRONG` or more: it
-  answers the query itself. "drill" is strong. "apache drill" is not. A new
+  answers the query itself. "drill" is strong. "apache drill" is not. A word
+  that means much else (`local.GENERAL`), such as "router", "square" or
+  "metal", is not strong alone. It is when the query is the tool's own name or
+  asks to borrow: "dry bag", "borrow a router". A new
   source is a provider in its own file and one line in `local.PROVIDERS`.
 - `gftb` stays `disabled: true` in the general search. Turning it on there
   would switch the result cache off for every search (`SITE_ENGINES`).

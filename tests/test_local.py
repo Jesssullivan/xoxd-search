@@ -137,6 +137,105 @@ def test_an_ordinary_query_is_never_strong(query):
     assert all(item.score < local.STRONG for item in answer.items)
 
 
+# Ordinary searches that have nothing to do with the club. Many share a word, or
+# a near word, with a tool, a category, a use label or the filler list.
+ORDINARY = """
+land for rent|land for rent auburn|rent land|rent a band|land loan|hand|sand|band|land|and|the
+router|square|level|machine|metal|dry|power|laser|pack|bag|pot|saw movie cast|router login|best wifi router
+times square|square root of 2|square feet to acres|sea level rise|entry level jobs|level up|washing machine repair
+machine tools|time machine|slot machine|heavy metal bands|metal prices|sheet metal screws|hand|hand foot and mouth disease
+second hand clothes|dry cleaning|dry eyes|dry january|sand dunes|snow|snow day|snow tires|power bank|power of attorney
+director|deflector|protector|scanning tools|planning tools|build tools|visual studio build tools|free tools|what is a tool
+seo tools|tool band|rent a car|car rental|car loan|auto loan|student loan|home equity loan|apartments for rent|loan calculator
+yard sale|kitchen cabinets|bike trails|camp counselor jobs|play store|cook county|how to sew a button|hiking trails
+slaw|shaw|trent|tenet|stent|dill|wench|slander|defector|saner|adam sandler|sandler|drill down meaning|fire drill|pot roast|crock|baby|baby shower|carpenter
+backpacking europe|laser eye surgery|karaoke songs|palm beach|palm oil|knee pain|frame|circular economy|hacksaw ridge
+weather|youtube|translate|recipes for dinner|income tax calculator|who won the game|cheap flights|minecraft
+help us|photo tools|help tools|open source|4 piece|1 4|18v
+""".replace("\n", "|").strip("|").split("|")
+
+# Tools the club does not list today. Their words reach further into ordinary
+# searches than those of the recorded list.
+MORE_TOOLS = [
+    ("Bike pump", "Bike and auto", "ride", "For home or car use. Fits any car tire."),
+    ("Car jack", "Bike and auto", "ride", "Lifts a car at home."),
+    ("Leaf blower", "Garden and yard", "grow", "For a yard or an apartment lot."),
+    ("Pressure canner", "Kitchen and canning", "cook", "Cans food safely."),
+    ("Wire stripper", "Electronics", "build", ""),
+    ("Hand plane", "Hand tools", "build", "For students and land work."),
+    ("Wrench set", "Hand tools", "build", ""),
+    ("Camp stove", "Other", "camp", "Cooks at camp."),
+]
+
+
+@pytest.fixture
+def longer_list(monkeypatch):
+    rows = [
+        {"slug": f"more-{i}", "name": name, "categoryLabel": category, "use": use, "description": text, "availability": None}
+        for i, (name, category, use, text) in enumerate(MORE_TOOLS)
+    ]
+    monkeypatch.setattr(toolbus, "FEEDS", feeds(cards={"tools": CARDS["tools"] + rows}))
+
+
+def test_there_are_enough_ordinary_searches():
+    assert len(set(ORDINARY)) >= 60
+
+
+@pytest.mark.parametrize("query", dict.fromkeys(ORDINARY))
+def test_a_search_for_something_else_is_never_strong(query, longer_list):
+    answer = local.lookup(query, limit=50)
+    assert answer.strong is False, [i for i in answer.items if i.score >= local.STRONG]
+
+
+@pytest.mark.parametrize("query", ["land for rent", "land for rent auburn", "rent land", "rent a band", "land loan", "hand", "sand"])
+def test_a_joining_word_in_a_label_matches_nothing(query):
+    """ "and" of "Build and fix" is not in the index. Each of these gave 23 of
+    the 25 tools through it."""
+    answer = local.lookup(query, limit=50)
+    assert not answer.strong
+    names = {i.title for i in answer.items if i.kind == "tool"}
+    assert names <= {"Hand saw", "Palm sander", "Power Sander", "Sewing machine"}
+    for word in toolbus.match.JOINING_WORDS:
+        assert word not in toolbus.FEEDS.current.tools and word not in toolbus.FEEDS.current.notices
+
+
+@pytest.mark.parametrize(
+    "query,title",
+    [
+        ("borrow a router", '1/4" Trimmer Router'),
+        ("rent a laser level", "Laser Level"),
+        ("borrow a level near me", "Laser Level"),
+        ("borrow a square", "Carpenter square"),
+        ("borrow a dewalt", "DeWalt Cordless Drill (18v)"),
+        ("carpenter square", "Carpenter square"),
+        ("dry bag", "Dry bag"),
+        ("dry bags", "Dry bag"),
+        ("hand saw", "Hand saw"),
+        ("metal detector", "Metal Detector"),
+        ("metal detector rental", "Metal Detector"),
+        ("karaoke machine", "Karaoke machine"),
+        ("crock pot", "Crock pot"),
+        ("trimmer router", '1/4" Trimmer Router'),
+        ("power tools", "DeWalt Cordless Drill (18v)"),
+        ("power sander", "Power Sander"),
+        ("snowshoes", "Snowshoes"),
+        ("rent a tent", "Backpacking Tent"),
+        ("borrow a leaf blower", "Leaf blower"),
+        ("bike pump", "Bike pump"),
+        ("car jack", "Car jack"),
+    ],
+)
+def test_a_general_word_is_strong_in_a_tools_own_name_or_when_it_asks_to_borrow(query, title, longer_list):
+    answer = local.lookup(query)
+    assert answer.strong and answer.items[0].title == title
+
+
+def test_a_tool_named_by_one_general_word_answers_to_it(monkeypatch):
+    row = {"slug": "router", "name": "Router"}
+    monkeypatch.setattr(toolbus, "FEEDS", feeds(cards={"tools": [row]}))
+    assert local.lookup("router").strong and not local.lookup("router login").strong
+
+
 @pytest.mark.parametrize(
     "query",
     ["python tutorial", "test results", "usb c", "blender", "bus schedule", "baby names", "events this weekend", "near me", "la"],
@@ -180,8 +279,72 @@ def test_notices_and_events_are_found_until_their_day(monkeypatch):
     event = local.lookup("repair night").items[0]
     assert (event.kind, event.place) == ("event", "The bus")
     assert event.starts_at == dt.datetime(2027, 1, 4, 23, tzinfo=dt.timezone.utc)
+    assert event.snippet.startswith("Event from the Great Falls Tool Bus. Monday, January 4, 6:00 PM. The bus. 23 of")
     monkeypatch.setattr(local.time, "time", lambda: NOW + 30 * 86400)
     assert not [i for i in local.lookup("repair night").items if i.kind == "event"]
+
+
+@pytest.mark.parametrize(
+    "start,end,want",
+    [
+        ("2027-01-04T23:00:00Z", "2027-01-05T01:30:00Z", "Monday, January 4, 6:00 PM to 8:30 PM"),
+        ("2027-01-05T04:00:00Z", "2027-01-05T06:00:00Z", "Monday, January 4, 11:00 PM to Tuesday, January 5, 1:00 AM"),
+        ("2027-07-04T16:00:00Z", None, "Sunday, July 4, 12:00 PM"),
+        ("2027-01-04T23:00:00Z", "2027-01-04T22:00:00Z", "Monday, January 4, 6:00 PM"),
+    ],
+)
+def test_an_event_says_its_day_time_and_place_in_the_widget_too(start, end, want):
+    row = {
+        **NOTICES["notices"][0],
+        "title": "Repair night",
+        "body": "Bring a lamp.",
+        "event": {"start": start, "end": end, "place": "Library, 12 Oak Street"},
+    }
+    got = json.loads(widget.search_reply("repair night", "", "", None, feeds(notices={"notices": [row]}).current)[1])
+    (event,) = [r for r in got["results"] if r["kind"] == "event"]
+    assert event["content"] == f"Event from the Great Falls Tool Bus. {want}. Library, 12 Oak Street. Bring a lamp."
+
+
+def test_a_long_list_cannot_hold_a_search_past_its_time():
+    """200 tools, 40 words each, 12 words asked: the reader's case. The clock
+    here moves on every look, so the test does not depend on the machine."""
+    rows = [
+        {"slug": f"t-{i}", "name": f"Widget{i} drill", "description": " ".join(f"wo{i}rd{j}ing" for j in range(40))}
+        for i in range(200)
+    ]
+    index = feeds(cards={"tools": rows}).current.tools
+    looks = []
+
+    class Clock:
+        @staticmethod
+        def monotonic():
+            looks.append(1)
+            return float(len(looks))
+
+    real, toolbus.match.time = toolbus.match.time, Clock
+    try:
+        hits = index.search("drill", ["drill"], until=300.0)
+    finally:
+        toolbus.match.time = real
+    # Names are read first, so the tools are found although time ran out.
+    assert len(looks) == 300 < len(index._postings) and len(hits) == 200
+    assert index.search("drill", ["drill"], until=0.0) == []
+
+
+def test_every_way_in_gives_the_matcher_its_time(monkeypatch):
+    seen = []
+    search = toolbus.match.Index.search
+
+    def spy(self, raw, tokens=None, until=None):
+        seen.append(until - local.time.monotonic())
+        return search(self, raw, tokens, until)
+
+    monkeypatch.setattr(toolbus.match.Index, "search", spy)
+    local.lookup("drill")
+    local.lookup("drill", deadline_s=0.05)
+    widget.search_reply("drill", "", "", PAGES)
+    assert len(seen) == 6 and all(left <= local.MATCH_SECONDS for left in seen)
+    assert all(left <= 0.025 for left in seen[2:4])
 
 
 def test_pages_come_back_and_stay_weak_unless_the_club_is_named():
@@ -262,6 +425,11 @@ def test_the_engine_and_the_widget_give_the_tool_first(query, first):
     assert status == 200 and doc["ready"] is True
     assert doc["results"][0]["url"] == first and doc["results"][0]["kind"] == "tool"
     assert [r["url"] for r in doc["results"]] == [r["url"] for r in results]
+
+
+def test_a_tool_is_in_the_reply_before_the_pages_are_read():
+    doc = json.loads(widget.search_reply("drill", "", "", None)[1])
+    assert doc["ready"] is False and doc["results"][0]["url"] == DRILL
 
 
 def test_a_page_and_a_tool_share_one_reply():

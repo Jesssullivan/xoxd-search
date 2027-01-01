@@ -232,6 +232,24 @@ test("before the first crawl it says the index is loading", async () => {
   assert.equal(core.describe(s.last()), "The site index is still loading. Try again in a minute.");
 });
 
+test("a tool found before the first crawl is listed", async () => {
+  const s = setup();
+  s.search.submit("drill");
+  const tool = { url: "https://members.greatfallstoolbus.org/tools/drill", title: "Drill", content: "Tool to borrow.", kind: "tool" };
+  s.f.calls[0].resolve(reply({ query: "drill", ready: false, results: [tool] }));
+  await settle();
+  assert.equal(s.last().state, "results");
+  assert.deepEqual(plain(s.last().results), [{ url: tool.url, title: "Drill", content: "Tool to borrow." }]);
+  assert.equal(core.describe(s.last()), "1 result found.");
+});
+
+test("before the first crawl a reply with no usable link still says the index is loading", () => {
+  const bad = [{ url: "javascript:alert(1)", title: "bad", content: "" }];
+  assert.equal(core.viewOf({ ready: false, results: bad }, "drill", 5).state, "notready");
+  assert.equal(core.viewOf({ ready: true, results: bad }, "drill", 5).state, "empty");
+  assert.equal(core.viewOf(null, "drill", 5).state, "notready");
+});
+
 test("a link that is not https never reaches the list", async () => {
   const s = setup();
   s.search.submit("x1");

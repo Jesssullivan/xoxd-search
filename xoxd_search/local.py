@@ -40,6 +40,8 @@ Kind = t.Literal["tool", "event", "business", "news", "page", "notice"]
 STRONG = 0.6
 MAX_QUERY_CHARS = 200
 MAX_LIMIT = 50
+# The most the matcher may take for one search.
+MATCH_SECONDS = 0.1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -132,6 +134,19 @@ FILLER = (
     | _stems("near nearby nearest here local locally around close by at from library bus")
     | _stems("lewiston auburn maine la great falls")
 )
+# Of those, the ones that ask for a loan outright, and the ones that say where.
+ASKING = LENDING - _stems("tool toolbus")
+PLACES = _stems("near nearby nearest library lewiston auburn maine")
+# Words of tool names that mean much else alone. "router" is as often a box for
+# the internet, and "hand", "dry" and "metal" name no tool.
+GENERAL = _stems(
+    "back bag bar base battery bit block board box brush cable camera car card carrier case chain chair clock"
+    " compass control cover cutter dry fan file fire frame game garden gas guard hand heat heater home hook iron"
+    " jack key kit lamp level light line lock machine mat metal meter mixer monitor mouse pack pad paper picture"
+    " piece pipe plane plate play pot power press printer projector pump punch rack roller router rule saddle scale"
+    " screen set sheet speaker spring square stand staple steel stick supply switch table tank tap tape test timer"
+    " tower track trap tree trimmer vacuum washer water wheel wire wood"
+)
 # A slip in one of these, such as "borow", is still that word. The list is
 # short: "blender" is one letter from "lender".
 _MISSPELT = ("borrow", "borrowing", "library", "lewiston", "auburn", "nearby")
@@ -142,41 +157,70 @@ def _is_slip(token: str, word: str) -> bool:
     return match.edit_distance(token, word, 1) == 1 and match.is_sure(token, word, match.FUZZY_ONE)
 
 
-def _tool_words(query: str, known: match.Index) -> tuple[list[str], bool, bool]:
-    """The words that name a tool, whether the query asks to borrow and
-    whether it says "tool". Filler goes, misspelled filler too unless a
-    tool carries that word."""
-    words, lending, says_tool = [], False, False
+def _tool_words(query: str, known: match.Index) -> tuple[list[str], set[str]]:
+    """The words that name a tool, and the filler the query held. Misspelled
+    filler is filler too, unless a tool carries that word."""
+    words: list[str] = []
+    filler: set[str] = set()
     for token in dict.fromkeys(match.tokenize(match.cap_query(query))):
         said = token if token in FILLER else None
         if said is None and len(token) >= 5 and token not in known:
             said = next((w for w in _MISSPELT if _is_slip(token, w)), None)
         if said is None:
             words.append(token)
-            continue
-        lending = lending or said in LENDING
-        says_tool = says_tool or said in ("tool", "toolbus")
-    return words, lending, says_tool
+        else:
+            filler.add(said)
+    return words, filler
 
 
-def _last_word(name: str) -> str:
-    """The word that says what the tool is: "drill" of "Cordless Drill (18v)"."""
+def _name_words(name: str) -> list[str]:
+    """The words of a name without its brackets: "Cordless Drill (18v)"."""
     words = match.tokenize(re.sub(r"\([^)]*\)", " ", name)) or match.tokenize(name)
-    return words[-1] if words else ""
+    return [word for word in words if word not in match.JOINING_WORDS]
 
 
-def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], lending: bool) -> bool:
-    """Every word is a sure match. A query that asks to borrow may match any
-    field. Any other must match the name, and one word alone must be the word
-    that says what the tool is: "drill" and not "metal"."""
-    if lending:
-        return all(m is not None and m.sure for m in hit.matches)
-    if not all(m is not None and m.sure_name for m in hit.matches):
-        return False
-    if len(words) > 1:
+def _surely(word: str, token: str) -> bool:
+    return match.is_sure(word, token, match.token_match(word, token))
+
+
+def _tells(token: str) -> bool:
+    """False for a word too general to say which tool, and for a number."""
+    return token not in GENERAL and token not in FILLER and not token.isdigit()
+
+
+def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[str]) -> bool:
+    """True when the query asks for this tool and not for something else that
+    shares its words.
+
+    - The tool's own name is always strong, its numbers aside.
+    - Every word must be a sure match, and at least one of them in the name.
+      What a tool is for ("Bike and car") and its description do not carry a
+      query alone, or "rent a car" would give a pump.
+    - A query that asks for a loan needs no more than that, but one general
+      word alone must say what the tool is: "level" and not the "car" of a jack.
+    - Any other must match the name alone, with a word that tells the tool
+      from other things. One word alone must be the one that says what the
+      tool is: "drill" and not "cordless".
+    - With "tool", a category by its own name is strong: "power tools".
+    """
+    name = _name_words(hit.item.name)
+    if words == name or words == [word for word in name if not word.isdigit()]:
         return True
-    last = _last_word(hit.item.name)
-    return match.is_sure(words[0], last, match.token_match(words[0], last))
+    if "tool" in filler and [*words, "tool"] == match.tokenize(hit.item.category):
+        return True
+    if not all(m is not None and m.sure for m in hit.matches) or not any(m.sure_name for m in hit.matches):
+        return False
+    last = name[-1] if name else ""
+    if filler & ASKING:
+        return len(words) > 1 or _surely(words[0], last) or any(_tells(x) and _surely(words[0], x) for x in name)
+    if not all(m.sure_name for m in hit.matches):
+        return False
+    if len(words) == 1 and "tool" not in filler:
+        # The start of a longer word is not the word, as "snow" of "snowshoes".
+        # One letter short is a slip: "dril".
+        cut_short = last.startswith(words[0]) and len(last) > len(words[0]) + 1
+        return _tells(last) and _surely(words[0], last) and not cut_short
+    return any(_tells(token) and _surely(word, token) for word in words for token in name)
 
 
 def _cut(text: str) -> str:
@@ -188,21 +232,25 @@ def _line(*parts: str) -> str:
     return _cut(" ".join(p if p.endswith((".", "!", "?")) else p + "." for p in parts if p))
 
 
-def _tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
+def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
     if not len(feeds.tools):
         return []
-    words, lending, says_tool = _tool_words(query, feeds.tools)
+    words, filler = _tool_words(query, feeds.tools)
     if not words:
-        if not lending:
+        if not filler & LENDING:
             return []
-        # "borrow a tool", "tool library": the whole list answers.
-        asked = says_tool and len(match.normalize(query).split()) > 1
+        # "borrow a tool", "tool library": the whole list answers. "free
+        # tools" and "what is a tool" ask for something else.
+        asked = bool(_CLUB_NAMED.search(match.normalize(query)) or ("tool" in filler and filler & (ASKING | PLACES)))
         count = len(feeds.tools)
         snippet = f"{count} tool{'' if count == 1 else 's'} on the {CLUB} Tools page."
         return [LocalItem(SOURCE, "tool", "Tools to borrow", toolbus.TOOLS_PAGE, snippet, score=0.75 if asked else 0.55)]
     out = []
     top = 4.0 * len(words) + match.NAME_EXACT_BONUS
-    for hit in feeds.tools.search(query, words):
+    for at, hit in enumerate(feeds.tools.search(query, words, until)):
+        # Best first, so what the time runs out on is the tail.
+        if at >= MAX_LIMIT and time.monotonic() >= until:
+            break
         # With a word left over, a loose match of the rest is chance.
         if None in hit.matches and not any(m and m.sure_name for m in hit.matches):
             continue
@@ -215,30 +263,57 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
                 tool.name,
                 tool.url,
                 _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description),
-                score=0.8 + 0.2 * part if _is_strong_tool(hit, words, lending) else 0.2 + 0.2 * part,
+                score=0.8 + 0.2 * part if _is_strong_tool(hit, words, filler) else 0.2 + 0.2 * part,
             )
         )
     return out
 
 
-def _notices(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
+def _clock(at: dt.datetime) -> str:
+    return f"{at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
+
+
+def _when(notice: toolbus.Notice) -> str:
+    """An event's day and time on the club's clock, in words."""
+    if notice.starts_at is None:
+        return ""
+    start = notice.starts_at.astimezone(toolbus.ZONE)
+    text = f"{start:%A, %B} {start.day}, {_clock(start)}"
+    if notice.ends_at is None or notice.ends_at <= notice.starts_at:
+        return text
+    end = notice.ends_at.astimezone(toolbus.ZONE)
+    day = "" if end.date() == start.date() else f"{end:%A, %B} {end.day}, "
+    return f"{text} to {day}{_clock(end)}"
+
+
+def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
     """Notices that hold every word of the query. Strong: two words or more,
-    each a sure match in the title."""
+    each a sure match in the title, and one of them in the title as typed that
+    is more than a general word."""
     words = match.query_tokens(query)
     top = 4.0 * len(words) + match.NAME_EXACT_BONUS
     out = []
-    for hit in feeds.notices.search(query, words):
+    for hit in feeds.notices.search(query, words, until):
         notice = hit.item
         if None in hit.matches or not all(m.sure for m in hit.matches) or not toolbus.is_current(notice, now):
             continue
-        strong = len(words) > 1 and all(m.sure_name for m in hit.matches)
+        strong = (
+            len(words) > 1
+            and all(m.sure_name for m in hit.matches)
+            and any(w != "help" and _tells(w) and m.score >= match.NAME for w, m in zip(words, hit.matches))
+        )
         out.append(
             LocalItem(
                 SOURCE,
                 "event" if notice.is_event else "notice",
                 notice.title,
                 notice.url,
-                _line(f"{'Event' if notice.is_event else 'Notice'} from the {CLUB}", notice.body),
+                _line(
+                    f"{'Event' if notice.is_event else 'Notice'} from the {CLUB}",
+                    _when(notice),
+                    notice.place,
+                    notice.body,
+                ),
                 notice.place or None,
                 notice.starts_at,
                 notice.ends_at,
@@ -260,12 +335,21 @@ def _pages(query: str, index: gftb.Index | None, limit: int) -> list[LocalItem]:
 
 
 def club_items(
-    query: str, limit: int, index: gftb.Index | None, feeds: toolbus.Feeds, now: float | None = None
+    query: str,
+    limit: int,
+    index: gftb.Index | None,
+    feeds: toolbus.Feeds,
+    now: float | None = None,
+    deadline_s: float = 2 * MATCH_SECONDS,
 ) -> list[LocalItem]:
     """Tools, notices and pages that match, best first: sure matches, then
-    pages, then tools and notices that share some words."""
+    pages, then tools and notices that share some words. The matcher stops
+    after ``MATCH_SECONDS``, or half of ``deadline_s`` if that is less, and
+    the words it has read by then count."""
     now = time.time() if now is None else now
-    found = _tools(query, feeds, now) + _notices(query, feeds, now) + _pages(query, index, limit)
+    until = time.monotonic() + min(MATCH_SECONDS, deadline_s / 2)
+    # Notices first: they are few, and a long tool list cannot starve them.
+    found = _notices(query, feeds, now, until) + _tools(query, feeds, now, until) + _pages(query, index, limit)
     found = [item for item in found if item.kind == "page" or toolbus.is_public_link(item.url)]
     return sorted(found, key=lambda item: -item.score)[:limit]
 
@@ -273,4 +357,4 @@ def club_items(
 def memory_items(query: str, lang: str, limit: int, deadline_s: float) -> list[LocalItem]:
     """The provider over this process's memory. It waits on nothing. The feeds
     and the site are in English, so ``lang`` changes nothing."""
-    return club_items(query, limit, gftb.INDEX.index, toolbus.FEEDS.current)
+    return club_items(query, limit, gftb.INDEX.index, toolbus.FEEDS.current, deadline_s=deadline_s)
