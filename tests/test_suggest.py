@@ -600,3 +600,27 @@ def test_the_seed_list_names_this_place_and_marks_the_drafts():
     for text in [t for texts in seeds.values() for t in texts]:
         assert any(w in text for w in ("Maine", "Lewiston-Auburn", "Great Falls Tool Bus", "لويستون")), text
     assert all(local_suggest.SEED["review"][lang] == "needs native review" for lang in seeds if lang != "en")
+
+
+def test_the_runtime_hands_the_typeahead_a_bounded_local_lookup(monkeypatch):
+    from xoxd_search import local_block, runtime
+
+    gate = threading.Event()
+
+    def hung(*_args):
+        gate.wait(30)
+
+    monkeypatch.setattr(local_block, "lookup", lambda: hung)
+    for name in ("XOXD_LOCAL", "SEARXNG_PG_CACHE_URL", "XOXD_EMBED_URL", "XOXD_SUGGEST_EMBED_URL"):
+        monkeypatch.delenv(name, raising=False)
+    runtime.reset()
+    try:
+        find = runtime.suggester(FakeValkey()).local_lookup
+        with pytest.raises(local_block.Late):
+            find("dril", "en", 8, 0.02)
+        runtime.reset()
+        monkeypatch.setenv("XOXD_LOCAL", "false")
+        assert runtime.suggester(FakeValkey()).local_lookup is None
+    finally:
+        gate.set()
+        runtime.reset()

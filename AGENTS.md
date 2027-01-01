@@ -790,8 +790,8 @@ off in the preferences, and then no query is read as local either.
   search gets nothing, and so do page 2 and the JSON.
 - **The cache.** SearXNG keeps its plugins in a set, so their order differs by
   process. `searx/plugins/xoxd_local.py` therefore works from `after_close`, on
-  a hit and on a miss. It never touches the result container, so a stored row
-  is the same with the plugin on or off.
+  a hit and on a miss. It never touches the result container, so no local item
+  and no local order is ever stored.
 - **Place sense.** `xoxd_search/place.py` reads the query before the search
   starts. "LA events" asks the engines for "events Lewiston Auburn Maine", and
   a query made only of the words in `local_intents.json` gets "Lewiston Maine"

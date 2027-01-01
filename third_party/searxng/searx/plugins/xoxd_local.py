@@ -9,7 +9,7 @@ SearXNG keeps its plugins in a set, so their order differs by process. The
 lookup therefore runs from ``after_close``, when every plugin has answered and
 the container is closed. That holds for a cache hit and for a miss. It writes
 one attribute of the search and never touches the container, so ``pg_cache``
-stores the same row with this plugin on or off.
+never stores a local item.
 """
 
 from __future__ import annotations
