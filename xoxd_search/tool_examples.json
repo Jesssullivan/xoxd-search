@@ -20,16 +20,16 @@
   },
   "demolition": {
    "tools": ["sawzall|\\breciprocating saw\\b"],
-   "en": ["tear out kitchen cabinets", "cut a metal bed frame apart", "take apart a wooden deck", "cut through studs and nails", "break down pallets for firewood", "remove a rotten window frame", "cut a cast iron tub into pieces", "gut a bathroom myself", "cut rusty fence posts", "rip out a closet wall", "sawzall", "demolition saw", "tear down old paneling"],
-   "es": ["desmontar una terraza de madera", "cortar una barra de metal", "sierra sable para demolición", "quitar gabinetes de cocina", "cortar clavos oxidados"],
-   "fr": ["démonter une terrasse en bois", "couper une barre de métal", "scie sabre pour démolition", "arracher des armoires de cuisine", "couper des clous rouillés"],
-   "pt": ["desmontar um deck", "cortar uma barra de metal", "serra sabre para demolição", "arrancar armários da cozinha"],
-   "so": ["gooynta birta", "burburinta armaajada jikada", "ka saar qolka dhexdiisa alwaaxii hore", "jarista musbaarro miridhay"],
-   "ar": ["قطع قضيب معدني", "إزالة خزائن المطبخ", "تفكيك سطح خشبي", "قص مسامير صدئة"]
+   "en": ["cut a metal bed frame apart", "take apart a wooden deck", "cut rusty fence posts", "sawzall", "demolition saw"],
+   "es": ["desmontar una terraza de madera", "cortar una barra de metal", "sierra sable para demolición", "cortar clavos oxidados"],
+   "fr": ["démonter une terrasse en bois", "couper une barre de métal", "scie sabre pour démolition", "couper des clous rouillés"],
+   "pt": ["desmontar um deck", "cortar uma barra de metal", "serra sabre para demolição"],
+   "so": ["gooynta birta", "jarista musbaarro miridhay"],
+   "ar": ["قطع قضيب معدني", "تفكيك سطح خشبي", "قص مسامير صدئة"]
   },
   "prune": {
    "tools": ["\\b(?:hand|pole) ?saw\\b", "\\bloppers?\\b|\\bpruners?\\b", "sawzall"],
-   "en": ["trim an overgrown apple tree", "saw off a low branch", "cut back thick bushes", "branches hanging over my driveway", "prune a maple in winter", "cut up fallen branches", "tool for thick rose stems", "limb scraping against the roof", "thin out lilac bushes", "pruning saw", "bow saw for branches"],
+   "en": ["trim an overgrown apple tree", "saw off a low branch", "cut back thick bushes", "prune a maple in winter", "cut up fallen branches", "tool for thick rose stems", "thin out lilac bushes", "pruning saw", "bow saw for branches"],
    "es": ["podar un manzano", "cortar ramas gruesas", "sierra de podar", "recortar arbustos del jardín", "ramas caídas en el patio"],
    "fr": ["tailler un pommier", "couper de grosses branches", "scie à élaguer", "tailler les buissons du jardin", "branches tombées dans la cour"],
    "pt": ["podar uma macieira", "cortar ramos grossos", "serra de poda", "aparar arbustos do jardim"],
@@ -38,16 +38,16 @@
   },
   "drill": {
    "tools": ["\\bdrill\\b(?! (?:bit|press))"],
-   "en": ["put together a bed frame", "drill into concrete", "predrill screw holes", "drive deck screws", "build a crib tonight", "make a hole for a door knob", "install a doggy door", "put screws in studs", "drill through metal sheet", "power drill", "drill and driver set", "put in wall anchors", "pilot hole for a screw", "hole in sheetrock", "screw together a desk kit", "put together a flat pack dresser"],
-   "es": ["hacer un agujero en la pared", "taladro inalámbrico", "atornillar tablas", "perforar concreto", "armar una cama"],
-   "fr": ["faire un trou dans le mur", "perceuse sans fil", "visser des planches", "percer du béton", "monter un lit en kit"],
+   "en": ["put together a bed frame", "predrill screw holes", "drive deck screws", "build a crib tonight", "make a hole for a door knob", "put screws in studs", "power drill", "drill and driver set", "put in wall anchors", "pilot hole for a screw", "screw together a desk kit", "put together a flat pack dresser"],
+   "es": ["hacer un agujero en la pared", "taladro inalámbrico", "atornillar tablas", "armar una cama"],
+   "fr": ["faire un trou dans le mur", "perceuse sans fil", "visser des planches", "monter un lit en kit"],
    "pt": ["fazer um buraco na parede", "berbequim sem fios", "aparafusar tábuas", "montar uma cama"],
    "so": ["sida derbiga loo daloolisho", "ku xidh boolal alwaax", "isku rakibka sariirta", "qalabka daloolinta"],
    "ar": ["عمل ثقب في الحائط", "تثبيت براغي في الخشب", "تركيب سرير جديد"]
   },
   "hang": {
    "tools": ["\\bdrill\\b(?! (?:bit|press))", "\\blevel\\b"],
-   "en": ["mount a tv on the wall", "put up floating shelves", "hang a heavy mirror", "install curtain rods", "hang kitchen cabinets", "put up a coat rack", "hang a gallery wall", "mount a bike rack in the garage", "spice rack on the wall", "hang a porch swing", "hang shelves in a closet"],
+   "en": ["mount a tv on the wall", "put up floating shelves", "hang a heavy mirror", "install curtain rods", "hang kitchen cabinets", "put up a coat rack", "hang a gallery wall", "mount a bike rack in the garage", "spice rack on the wall", "hang shelves in a closet"],
    "es": ["colgar un espejo pesado", "poner repisas en la pared", "montar la tele en la pared", "instalar una barra de cortina", "colgar cuadros derechos"],
    "fr": ["accrocher un miroir lourd", "poser des étagères au mur", "fixer la télé au mur", "installer une tringle à rideaux", "accrocher des cadres droits"],
    "pt": ["pendurar um espelho pesado", "pôr prateleiras na parede", "fixar a televisão na parede", "instalar um varão de cortina"],
@@ -92,7 +92,7 @@
   },
   "pex": {
    "tools": ["\\bpex\\b"],
-   "en": ["connect plastic water pipe", "run a new water line to the sink", "expand pipe for a fitting", "replace burst pipes under the house", "plumbing a laundry room", "repipe an old bathroom", "add a shutoff to a water pipe", "red and blue plastic pipe tool", "water pipe froze and split", "uponor fittings", "pex tool", "pex pipe expander", "fix a split water pipe", "swap old copper pipe for plastic", "leaking water pipe in the crawl space"],
+   "en": ["connect plastic water pipe", "run a new water line to the sink", "expand pipe for a fitting", "replace burst pipes under the house", "plumbing a laundry room", "add a shutoff to a water pipe", "red and blue plastic pipe tool", "water pipe froze and split", "uponor fittings", "pex tool", "pex pipe expander", "fix a split water pipe", "swap old copper pipe for plastic", "leaking water pipe in the crawl space"],
    "es": ["unir tubería de agua de plástico", "herramienta para tubo pex", "cambiar una tubería de agua rota", "llevar agua a un fregadero nuevo", "expandir tubo para conexión"],
    "fr": ["raccorder un tuyau d'eau en plastique", "outil pour tuyau pex", "remplacer un tuyau d'eau percé", "amener l'eau à un nouvel évier", "expandeur pour tuyau"],
    "pt": ["ligar tubo de água de plástico", "ferramenta para tubo pex", "trocar um cano de água roto", "levar água a um lava-loiça novo"],
@@ -119,12 +119,12 @@
   },
   "camping": {
    "tools": ["\\btent\\b", "\\bbackpack\\b(?!.*carrier)"],
-   "en": ["first time camping with kids", "sleep outside this weekend", "gear for a three day hike", "tent for two people", "big pack for a long hike", "backpacking in baxter state park", "need a shelter for a campsite", "hiking overnight in the white mountains", "camping tent", "hiking backpack", "two person tent", "external frame pack", "tent and pack for the woods"],
-   "es": ["tienda de campaña", "acampar con niños el fin de semana", "mochila grande para excursión", "dormir al aire libre", "equipo para tres días de senderismo"],
-   "fr": ["tente", "camper avec les enfants ce week-end", "grand sac à dos de randonnée", "dormir en plein air", "matériel pour trois jours de marche"],
-   "pt": ["tenda de campismo", "acampar com crianças no fim de semana", "mochila grande para caminhada", "dormir ao ar livre"],
-   "so": ["teendho", "caruurta la kaxay meel dibadda ah oo la seexdo", "boorso weyn oo socod dheer", "habeen dibadda ah seexo"],
-   "ar": ["خيمة", "التخييم مع الأطفال", "حقيبة ظهر كبيرة للمشي الطويل", "النوم في الهواء الطلق"]
+   "en": ["first time camping with kids", "gear for a three day hike", "tent for two people", "big pack for a long hike", "backpacking in baxter state park", "hiking overnight in the white mountains", "camping tent", "hiking backpack", "two person tent", "external frame pack", "tent and pack for the woods"],
+   "es": ["tienda de campaña", "acampar con niños el fin de semana", "mochila grande para excursión", "equipo para tres días de senderismo"],
+   "fr": ["tente", "camper avec les enfants ce week-end", "grand sac à dos de randonnée", "matériel pour trois jours de marche"],
+   "pt": ["tenda de campismo", "acampar com crianças no fim de semana", "mochila grande para caminhada"],
+   "so": ["teendho", "caruurta la kaxay meel dibadda ah oo la seexdo", "boorso weyn oo socod dheer"],
+   "ar": ["خيمة", "التخييم مع الأطفال", "حقيبة ظهر كبيرة للمشي الطويل"]
   },
   "babycarrier": {
    "tools": ["\\b(?:baby|child|kid) carrier\\b"],
@@ -137,7 +137,7 @@
   },
   "snowshoes": {
    "tools": ["\\bsnow ?shoes?\\b"],
-   "en": ["hike after a big snowstorm", "keep sinking into snow on the trail", "try snowshoeing", "something to wear on deep snow", "walk to the cabin through two feet of snow", "snowshoes", "pair of snowshoes", "snow shoes for adults", "shoes that stop me sinking in snow"],
+   "en": ["hike after a big snowstorm", "keep sinking into snow on the trail", "try snowshoeing", "something to wear on deep snow", "snowshoes", "pair of snowshoes", "snow shoes for adults", "shoes that stop me sinking in snow"],
    "es": ["raquetas para la nieve", "caminar sobre nieve profunda", "equipo para caminar en la nieve"],
    "fr": ["raquettes pour marcher dans la neige", "marcher dans la neige profonde", "raquettes"],
    "pt": ["raquetes de neve", "andar na neve funda"],
@@ -155,7 +155,7 @@
   },
   "kneepads": {
    "tools": ["\\bknee ?pads?\\b"],
-   "en": ["kneel on concrete all day", "floor laying gear", "padding for kneeling", "install flooring on my knees", "scrubbing floors comfortably", "pads for roofing work", "working on my knees in the garden", "grouting a bathroom floor", "put down vinyl planks", "knee pads", "kneepads for work", "kneeling pad for weeding"],
+   "en": ["kneel on concrete all day", "floor laying gear", "padding for kneeling", "install flooring on my knees", "scrubbing floors comfortably", "working on my knees in the garden", "grouting a bathroom floor", "put down vinyl planks", "knee pads", "kneepads for work", "kneeling pad for weeding"],
    "es": ["rodilleras para poner piso", "trabajar de rodillas en el jardín", "proteger las rodillas al trabajar", "arrodillarse en concreto", "rodilleras"],
    "fr": ["genouillères pour poser du carrelage", "travailler à genoux au jardin", "protéger les genoux au travail", "s'agenouiller sur du béton", "genouillères"],
    "pt": ["joelheiras para pôr chão", "trabalhar de joelhos no jardim", "proteger os joelhos no trabalho", "ajoelhar no cimento"],
@@ -164,7 +164,7 @@
   },
   "detector": {
    "tools": ["\\bmetal detector\\b"],
-   "en": ["dropped my wedding ring in the grass", "look for old coins in a field", "find property pins", "treasure hunt at the beach", "lost keys in the snow", "locate nails in the yard", "buried pipe cap in the lawn", "search for relics at an old farm", "find an earring in the sand", "hunt for musket balls", "metal detector", "metal detecting"],
+   "en": ["dropped my wedding ring in the grass", "look for old coins in a field", "find property pins", "treasure hunt at the beach", "lost keys in the snow", "locate nails in the yard", "search for relics at an old farm", "find an earring in the sand", "hunt for musket balls", "metal detector", "metal detecting"],
    "es": ["detector de metales", "perdí mi anillo en el jardín", "buscar monedas antiguas", "encontrar llaves en la nieve", "buscar tesoros en la playa"],
    "fr": ["détecteur de métaux", "bague perdue dans l'herbe", "chercher des pièces anciennes", "clés perdues dans la neige", "chasse au trésor à la plage"],
    "pt": ["detetor de metais", "perdi o anel na relva", "procurar moedas antigas", "chaves perdidas na neve"],
@@ -275,7 +275,7 @@
    "ar": ["إعادة تشغيل راوتر الواي فاي", "حساب الجذر التربيعي", "تدريب إخلاء الحريق", "اختبار مستوى اللغة الإنجليزية", "سعر الذهب اليوم", "توقعات الثلوج غدا", "أسماء مواليد", "جدول محوري إكسل", "مستوى سطح البحر", "مواعيد فرع البنك"]
   },
   "jobs that no listed tool should answer": {
-   "en": ["cut down a leaning pine", "tree touching the power line", "is this wall holding up the house", "strip finish off grandma's dresser", "popcorn ceiling removal", "change brake pads", "hot water heater leaking", "fix a cracked phone screen", "unclog a toilet", "patch a flat tire", "dig a fence post hole", "jump start a car", "furnace will not turn on", "repair a roof leak"],
+   "en": ["cut down a leaning pine", "tree touching the power line", "is this wall holding up the house", "strip finish off grandma's dresser", "popcorn ceiling removal", "change brake pads", "hot water heater leaking", "fix a cracked phone screen", "unclog a toilet", "patch a flat tire", "dig a fence post hole", "jump start a car", "furnace will not turn on", "repair a roof leak", "branches hanging over my driveway", "break down pallets for firewood", "cut a cast iron tub into pieces", "cut through studs and nails", "drill into concrete", "drill through metal sheet", "gut a bathroom myself", "hole in sheetrock", "limb scraping against the roof", "pads for roofing work", "remove a rotten window frame", "repipe an old bathroom", "rip out a closet wall", "sleep outside this weekend", "tear down old paneling", "tear out kitchen cabinets"],
    "es": ["cortar un árbol grande", "cambiar los frenos del coche", "destapar el inodoro", "reparar la pantalla del celular", "calentador de agua gotea", "arreglar una gotera del techo"],
    "fr": ["abattre un grand arbre", "changer les freins de la voiture", "déboucher les toilettes", "réparer l'écran du téléphone", "chauffe-eau qui fuit", "réparer une fuite de toit"],
    "pt": ["abater uma árvore grande", "trocar os travões do carro", "desentupir a sanita", "reparar o ecrã do telemóvel", "esquentador a pingar", "reparar uma infiltração no telhado"],

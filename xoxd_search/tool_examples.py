@@ -120,13 +120,15 @@ def texts_sha256() -> str:
 
 
 def pack(vectors: t.Mapping[str, t.Sequence[float]], space: str) -> bytes:
-    """The bytes of ``tool_examples.vec``: one line of JSON, then one row of
-    bytes for each example. ``vectors`` maps each text to its vector."""
+    """The bytes of ``tool_examples.vec``: the sha256 of all that follows it,
+    one line of JSON, then one row of bytes for each example. ``vectors`` maps
+    each text to its vector."""
     rows = [vectors[example.text] for example in examples()]
     scale = max(abs(value) for row in rows for value in row) / _STEPS
     head = {"space": space, "dimensions": DIMENSIONS, "rows": len(rows), "scale": scale, "texts_sha256": texts_sha256()}
     body = b"".join(bytes(round(value / scale) + _STEPS for value in row) for row in rows)
-    return json.dumps(head).encode() + b"\n" + body
+    rest = json.dumps(head).encode() + b"\n" + body
+    return hashlib.sha256(rest).hexdigest().encode() + b"\n" + rest
 
 
 class Vectors:
@@ -137,11 +139,14 @@ class Vectors:
     adds them for every example at once, in C. :meth:`near` needs about 1,500
     such sums. A product for each example took about 8 times as long.
 
-    Raises ``ValueError`` when they are of another embedding space or of other
-    texts than this tree has."""
+    Raises ``ValueError`` when a byte has changed or when they are of another
+    embedding space or of other texts than this tree has."""
 
     def __init__(self, data: bytes, space: str) -> None:
-        first, _, body = data.partition(b"\n")
+        digest, _, rest = data.partition(b"\n")
+        if digest != hashlib.sha256(rest).hexdigest().encode():
+            raise ValueError(f"{VECTORS.name} is cut short or damaged: it does not fit its checksum")
+        first, _, body = rest.partition(b"\n")
         head = json.loads(first)
         if head["space"] != space:
             raise ValueError(f"{VECTORS.name} is of the space {head['space']} and the searches are of {space}")
