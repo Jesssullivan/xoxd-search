@@ -1,0 +1,15 @@
+# The MCP server for agents (TIN-8889). It is not in the image: a person runs
+# it on their own machine. README.md says how.
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "files",
+    srcs = [
+        "BUILD.bazel",
+        "README.md",
+        "great_falls_search_mcp.py",
+        "pyproject.toml",
+        "tools.json",
+    ],
+)

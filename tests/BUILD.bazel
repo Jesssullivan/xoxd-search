@@ -529,6 +529,25 @@ pytest_test(
     deps = ["//xoxd_search"],
 )
 
+# The server runs as a subprocess against a fake site on loopback.
+pytest_test(
+    name = "mcp_server_test",
+    size = "small",
+    src = "test_mcp_server.py",
+    data = ["//mcp-server:files"],
+)
+
+pytest_test(
+    name = "skill_test",
+    size = "small",
+    src = "test_skill.py",
+    data = [
+        "//:README.md",
+        "//mcp-server:files",
+        "//skills:files",
+    ],
+)
+
 test_suite(
     name = "all",
     tests = [
@@ -552,9 +571,11 @@ test_suite(
         ":local_pg_test",
         ":local_sources_test",
         ":local_test",
+        ":mcp_server_test",
         ":onion_test",
         ":settings_test",
         ":site_identity_test",
+        ":skill_test",
         ":smoke_test",
         ":pilot_test",
         ":place_test",
