@@ -11,8 +11,9 @@ A club page embeds the widget with the two lines :func:`embed_lines` gives:
   search page, which asks the ``gftb`` engine alone.
 
 With scripts on, the script asks ``SEARCH_PATH`` and lists the answers under
-the form. That reply holds only pages of the ``gftb`` index, so only the
-club's public pages. It sets no cookie, logs no query and stores nothing:
+the form. That reply holds the club's public pages (the ``gftb`` index) and
+the tools and notices of its public feeds (``toolbus.py``), each tool linked
+to its page on the members site. It sets no cookie, logs no query and stores nothing:
 ``Cache-Control: no-store``. The script sends no cookie and no referrer, and
 asks nothing but the origin of the form's own ``action``.
 
@@ -37,7 +38,7 @@ import string
 import typing as t
 from pathlib import Path
 
-from . import gftb
+from . import gftb, local, toolbus
 
 SITE = "https://search.xoxd.ai"
 ENGINE = "gftb"
@@ -73,11 +74,11 @@ ELEMENT_LABEL = "Search the Tool Bus site"
 DEMO_WORDS = {
     "title": "Site search element for the Great Falls Tool Bus",
     "scope": (
-        "This box searches the public pages of greatfallstoolbus.org that its sitemap lists. "
-        "It does not search the members site, so it lists no tool to borrow."
+        "This box searches the tools to borrow and the notices of the Great Falls Tool Bus, "
+        "and the public pages of greatfallstoolbus.org. A tool opens on the members site."
     ),
     "keys": (
-        "Type two letters or more. The list shows at most five pages. Escape clears it. "
+        "Type two letters or more. The list shows at most five results. Escape clears it. "
         "The arrow keys move between results."
     ),
     "embed_title": "Put it on a page",
@@ -223,23 +224,29 @@ def refused_reply(request_origin: str, allowed: str) -> tuple[int, bytes, dict[s
 
 
 def search_reply(
-    query: str, request_origin: str, allowed: str, index: gftb.Index | None
+    query: str,
+    request_origin: str,
+    allowed: str,
+    index: gftb.Index | None,
+    feeds: toolbus.Feeds | None = None,
 ) -> tuple[int, bytes, dict[str, str]]:
     """Status, JSON body and headers of ``GET SEARCH_PATH?q=<query>``.
 
     The body is ``{"query", "ready", "results"}``. ``results`` holds
-    at most ``MAX_RESULTS`` pages of ``index``, each ``{"url", "title",
-    "content"}``, and only URLs the host rule accepts. ``ready`` is false
-    before the first crawl ends. An empty query is 400."""
+    at most ``MAX_RESULTS`` pages of ``index`` and tools and notices of
+    ``feeds``, by default this process's copy. Each is ``{"url", "title",
+    "content", "kind"}``, and only URLs the host rules accept. ``kind`` is
+    ``page``, ``tool``, ``notice`` or ``event``. ``ready`` is false before the
+    first crawl of the pages ends. An empty query is 400."""
     headers = reply_headers(request_origin, allowed)
     text = " ".join((query or "").split())[:MAX_QUERY_CHARS]
     if not text:
         return 400, _json({"error": "no query"}), headers
-    found = [r for r in gftb.search(index, text, MAX_RESULTS) if gftb.refusal(r["url"]) is None]
+    found = local.club_items(text, MAX_RESULTS, index, toolbus.FEEDS.current if feeds is None else feeds)
     body = {
         "query": text,
         "ready": index is not None,
-        "results": [{"url": r["url"], "title": r["title"], "content": r["content"]} for r in found],
+        "results": [{"url": r.url, "title": r.title, "content": r.snippet, "kind": r.kind} for r in found],
     }
     return 200, _json(body), headers
 

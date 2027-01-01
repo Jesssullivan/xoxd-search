@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from xoxd_search import gftb
+from xoxd_search import gftb, toolbus
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party" / "searxng" / "searx"
@@ -528,10 +528,12 @@ def test_the_engine_is_offline_and_reads_the_index(monkeypatch):
     si.refresh()
     started = []
     monkeypatch.setattr(si, "start", lambda: started.append(True))
+    monkeypatch.setattr(toolbus, "FEEDS", toolbus.FeedReader(fetch=None))
+    monkeypatch.setattr(toolbus.FEEDS, "start", lambda: started.append("feeds"))
     eng = _engine(monkeypatch, si)
     assert eng.engine_type == "offline"
     assert eng.paging is False
-    assert eng.init({}) is True and started == [True]
+    assert eng.init({}) is True and started == [True, "feeds"]
     assert [r["url"] for r in eng.search("tool library", {})] == [O + "/", O + "/join/"]
     assert eng.search("zxqv wobblefrank", {}) == []
     # searx.engines refuses a module attribute that is None.

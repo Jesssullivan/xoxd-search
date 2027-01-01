@@ -209,7 +209,7 @@ def test_the_bytes_of_a_200_a_400_and_a_429():
         200,
         b'{"query": "m\xc3\xa9taux scie", "ready": true, "results": ['
         b'{"url": "https://greatfallstoolbus.org/tools/saw/", "title": "Scie \xc3\xa0 m\xc3\xa9taux", '
-        b'"content": "A <b> \\"saw\\" & \xc2\xbd inch blade"}]}',
+        b'"content": "A <b> \\"saw\\" & \xc2\xbd inch blade", "kind": "page"}]}',
     )
     none = widget.search_reply("anvil", CLUB, CLUB, idx)[:2]
     assert none == (200, b'{"query": "anvil", "ready": true, "results": []}')
@@ -462,7 +462,7 @@ ADDITIVE_ONLY = "additive only: gftb-site reads this body; announce before merge
 REQUIRED_TOP = {"query": str, "ready": bool, "results": list}
 REQUIRED_ITEM = {"url": str, "title": str, "content": str}
 SNAPSHOT_TOP = frozenset({"query", "ready", "results"})
-SNAPSHOT_ITEM = frozenset({"url", "title", "content"})
+SNAPSHOT_ITEM = frozenset({"url", "title", "content", "kind"})
 NO_QUERY = {"error": "no query"}
 
 
@@ -568,7 +568,8 @@ def test_gftb_site_every_reply_is_no_store_and_allows_the_club_alone(no_network,
 
 def test_gftb_site_a_removed_or_renamed_key_fails_and_a_new_key_passes():
     """The checks above, run on edited bodies, so the promise is tested too."""
-    good = {"query": "q", "ready": True, "results": [{"url": O + "/", "title": "t", "content": "c"}]}
+    item = {"url": O + "/", "title": "t", "content": "c", "kind": "page"}
+    good = {"query": "q", "ready": True, "results": [item]}
     for bad in (
         {"ready": True, "results": []},
         {"q": "q", "ready": True, "results": []},

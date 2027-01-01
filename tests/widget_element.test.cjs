@@ -197,9 +197,9 @@ test("results are listed with words and cut to the limit", async () => {
   const v = s.last();
   assert.equal(v.state, "results");
   assert.equal(v.results.length, 3);
-  assert.equal(core.describe(v), "3 pages found.");
+  assert.equal(core.describe(v), "3 results found.");
   assert.deepEqual(plain(v.results[0]), { url: "https://greatfallstoolbus.org/p0/", title: "Page 0", content: "About page 0" });
-  assert.equal(core.describe({ state: "results", results: page(1) }), "1 page found.");
+  assert.equal(core.describe({ state: "results", results: page(1) }), "1 result found.");
 });
 
 test("the limit is 1 to 10, default 5", () => {
@@ -220,7 +220,7 @@ test("no result says so with the query", async () => {
   s.f.calls[0].resolve(reply({ query: "anvil", ready: true, results: [] }));
   await settle();
   assert.equal(s.last().state, "empty");
-  assert.equal(core.describe(s.last()), "No page matches “anvil”.");
+  assert.equal(core.describe(s.last()), "Nothing matches “anvil”.");
 });
 
 test("before the first crawl it says the index is loading", async () => {
@@ -555,7 +555,7 @@ test("a result that has focus is never removed: the typed search waits until foc
   await e.answer(1, 2);
   assert.equal(e.links().length, 2);
   assert.equal(e.dom.active, e.input);
-  assert.deepEqual(e.dom.status, ["Searching…", "2 pages found."]);
+  assert.deepEqual(e.dom.status, ["Searching…", "2 results found."]);
 });
 
 test("a visit to the results with nothing typed since asks nothing", async () => {
@@ -577,5 +577,5 @@ test("every state has words, and loading states are not empty", () => {
     assert.ok(core.describe({ state, query: "q" }).length > 5, state);
   }
   // A query that looks like a pattern is shown as typed.
-  assert.equal(core.describe({ state: "empty", query: "$& {query}" }), "No page matches “$& {query}”.");
+  assert.equal(core.describe({ state: "empty", query: "$& {query}" }), "Nothing matches “$& {query}”.");
 });

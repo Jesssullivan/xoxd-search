@@ -32,14 +32,14 @@
   // page's own form. {n} is the count and {query} the text searched for.
   var WORDS = {
     button: "Search",
-    hint: "Searches the public pages of greatfallstoolbus.org.",
+    hint: "Searches the tools, notices and pages of the Great Falls Tool Bus.",
     idle: "",
     short: "Type at least 2 letters to search.",
     loading: "Searching…",
     slow: "Still searching. This is taking longer than usual.",
-    one: "1 page found.",
-    many: "{n} pages found.",
-    empty: "No page matches “{query}”.",
+    one: "1 result found.",
+    many: "{n} results found.",
+    empty: "Nothing matches “{query}”.",
     notready: "The site index is still loading. Try again in a minute.",
     error: "Search is not available right now.",
     timeout: "The search took too long and was stopped.",
