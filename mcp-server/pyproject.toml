@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "great-falls-search-mcp"
+version = "0.1.0"
+description = "Great Falls Metasearch as an MCP server: web search and the Lewiston-Auburn, Maine area"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+dependencies = []
+
+[project.urls]
+Source = "https://github.com/xoxd-ai/xoxd-search"
+
+[project.scripts]
+great-falls-search-mcp = "great_falls_search_mcp:main"
+
+[tool.setuptools]
+py-modules = ["great_falls_search_mcp"]

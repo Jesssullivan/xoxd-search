@@ -93,11 +93,13 @@ KINDS: tuple[Kind, ...] = (
         "jig saw, jigsaw, saber saw, sabre saw",
         jobs=(_job("cut cutting", "curve wood plywood", extra="circle shape hole board"),),
     ),
-    Kind(r"\brotosaw\b", "spiral saw", jobs=(_job("cut cutting", "drywall tile", extra="hole opening wall"),)),
+    # Not tile: that takes a bit of its own, and none is listed.
+    Kind(r"\brotosaw\b", "spiral saw", jobs=(_job("cut cutting", "drywall", extra="hole opening wall"),)),
     Kind(
         r"sawzall|\breciprocating saw\b",
         "reciprocating saw, recip saw, sawsall, demolition saw",
-        jobs=(_job("cut cutting", "pipe metal"),),
+        # Not metal alone: the blade for it is not the one for wood.
+        jobs=(_job("cut cutting", "pipe", extra="metal"),),
         words="demolition",
     ),
     Kind(

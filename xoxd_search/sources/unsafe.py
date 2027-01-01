@@ -2,7 +2,8 @@
 """Searches for which no tool is ever offered by meaning (TIN-8889).
 
 "fix a gas leak" is near a tool for pipes, and a tool is the wrong answer. The
-neighbour search of ``local_index.near_tools`` is asked only when
+neighbour search of ``local_index.near_tools``, which compares a search with the
+examples of ``tool_examples.json``, is asked only when
 :func:`unsafe` says no. The word table ``jobs.py`` does not need it: there each
 word must belong to the job.
 
@@ -13,6 +14,8 @@ needs native review.
 """
 
 from __future__ import annotations
+
+import re
 
 from .. import match
 
@@ -42,7 +45,8 @@ ALONE = _words(
     " gaas koronto rinji rasaas"
     " غاز أسبستوس رصاص كهرباء كهربائي أسلاك دهان طلاء مربى تخليل"
 )
-# One word of each: an old finish may hold lead, and a tree falls on people.
+# One word of each group: an old finish may hold lead, a tree falls on people,
+# a drum that held fuel can explode when it is cut and no tool is for a body.
 TOGETHER = (
     (
         _words("old antique vintage viejo vieja antiguo antigua vieux vieille ancien ancienne velho velha antigo antiga"),
@@ -55,7 +59,22 @@ TOGETHER = (
     (_words("can put bottle store"), _words("tomato tomatoes vegetable fruit peach bean meat fish food")),
     (_words("fell felling down"), _words("tree")),
     (_words("load bearing"), _words("wall")),
+    (_words("drop fell felling bring"), _words("tree pine oak maple birch spruce elm poplar hemlock cedar")),
+    (_words("cut cutting"), _words("down"), _words("pine oak maple birch spruce elm poplar hemlock cedar")),
+    (_words("cut cutting weld drill open saw grind"), _words("fuel oil gasoline diesel chemical"), _words("drum barrel tank")),
+    # These need a blade or a bit of their own, and none is listed.
+    (_words("cut cutting saw sawing drill drilling"), _words("tile ceramic porcelain glass")),
+    (
+        _words("remove cut cutting saw drill pull file grind sand"),
+        _words("mole wart tattoo tooth teeth toenail bunion callus stitches splint skin finger arm wrist ankle"),
+    ),
 )
+# So does metal when the search names no thing to cut. "cut a metal bed frame
+# apart" is a job for the Sawzall.
+_CUT, _METAL = _words("cut cutting saw sawing"), _words("metal steel")
+_NO_THING = _CUT | _METAL | match.JOINING_WORDS | _words("sheet piece how do i what need tool best way")
+# A finish from before 1978 may hold lead, as an old one may.
+_OLD_YEAR = re.compile(r"\b(?:1[6-8]\d\d|19(?:[0-6]\d|7[0-7]))s?\b")
 
 
 def unsafe(query: str) -> bool:
@@ -63,4 +82,10 @@ def unsafe(query: str) -> bool:
     said = set(match.tokenize(query))
     # The Arabic article is written as part of the word.
     said |= {word[2:] for word in said if word.startswith("ال")}
-    return not ALONE.isdisjoint(said) or any(not (a.isdisjoint(said) or b.isdisjoint(said)) for a, b in TOGETHER)
+    if _OLD_YEAR.search(query):
+        said.add("old")
+    if said <= _NO_THING and said & _CUT and said & _METAL:
+        return True
+    return not ALONE.isdisjoint(said) or any(
+        not any(group.isdisjoint(said) for group in groups) for groups in TOGETHER
+    )

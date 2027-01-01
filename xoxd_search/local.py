@@ -306,15 +306,12 @@ def _able_tool(tool: toolbus.Tool, feeds: toolbus.Feeds, now: float) -> LocalIte
     return LocalItem(SOURCE, "tool", tool.name, tool.url, line, score=ABLE)
 
 
-def listed_tools(urls: t.Iterable[str]) -> list[LocalItem] | None:
-    """The cards in memory of the tools at ``urls``, in that order, without
-    those that left the list. None while no list is read."""
+def listed_tools() -> list[LocalItem]:
+    """A card of each listed tool in the order of the feed. Empty while no
+    list is read."""
     feeds = toolbus.FEEDS.current
-    if not len(feeds.tools):
-        return None
     now = time.time()
-    known = {entry.item.url: entry.item for entry in feeds.tools.entries}
-    return [_able_tool(known[url], feeds, now) for url in urls if url in known]
+    return [_able_tool(entry.item, feeds, now) for entry in feeds.tools.entries]
 
 
 def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:

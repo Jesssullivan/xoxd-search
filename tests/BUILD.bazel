@@ -379,6 +379,14 @@ pytest_test(
 )
 
 pytest_test(
+    name = "tool_examples_test",
+    size = "small",
+    src = "test_tool_examples.py",
+    data = ["fixtures/toolbus-cards.json"],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
     name = "toolbus_test",
     size = "small",
     src = "test_toolbus.py",
@@ -495,6 +503,9 @@ pytest_test(
     src = "test_relevance.py",
     data = [
         "fixtures/toolbus-cards.json",
+        "relevance/blind.jsonl",
+        "relevance/blind.vec",
+        "relevance/fresh.jsonl",
         "relevance/near_grid.py",
         "relevance/queries.jsonl",
         "relevance/score.py",
@@ -545,6 +556,25 @@ pytest_test(
     deps = ["//xoxd_search"],
 )
 
+# The server runs as a subprocess against a fake site on loopback.
+pytest_test(
+    name = "mcp_server_test",
+    size = "small",
+    src = "test_mcp_server.py",
+    data = ["//mcp-server:files"],
+)
+
+pytest_test(
+    name = "skill_test",
+    size = "small",
+    src = "test_skill.py",
+    data = [
+        "//:README.md",
+        "//mcp-server:files",
+        "//skills:files",
+    ],
+)
+
 test_suite(
     name = "all",
     tests = [
@@ -570,9 +600,11 @@ test_suite(
         ":local_pg_test",
         ":local_sources_test",
         ":local_test",
+        ":mcp_server_test",
         ":onion_test",
         ":settings_test",
         ":site_identity_test",
+        ":skill_test",
         ":smoke_test",
         ":pilot_test",
         ":place_test",
@@ -583,6 +615,7 @@ test_suite(
         ":theme_test",
         ":timing_test",
         ":toolbus_test",
+        ":tool_examples_test",
         ":tool_page_test",
         ":ux_test",
         ":valkey_test",

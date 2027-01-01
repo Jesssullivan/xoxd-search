@@ -20,7 +20,7 @@ import babel.dates
 
 from searx.plugins import Plugin, PluginInfo
 
-from xoxd_search import local_block, local_index, runtime
+from xoxd_search import local_block, local_index, runtime, tool_examples
 from xoxd_search.cache import SearchParams
 
 if t.TYPE_CHECKING:
@@ -37,15 +37,22 @@ def date_text(at, code: str, day: bool) -> str:
 
 def near_tools(search: "SearchWithPlugins") -> local_block.Near | None:
     """Tools by meaning, with the vector ``pg_cache`` already has for this
-    search. None while the setting is off or the cache did not look this search
-    up, as for a visitor who turned it off. It starts no embed."""
+    search. None while the setting is off, for a search in a language that may
+    not open the block and when the cache did not look this search up, as for a
+    visitor who turned it off. It starts no embed."""
+    cfg = runtime.config()
+    if not cfg.local_tool_near:
+        return None
+    asked = search.search_query
+    if not tool_examples.may_open(asked.query, asked.lang, cfg.local_tool_langs):
+        return None
     # Set by pg_cache before the engines ran, on every search it looks up.
     tried = getattr(search, "_xoxd_embed_tried", None)
-    cache = runtime.result_cache() if runtime.config().local_tool_near and tried is not None else None
+    cache = runtime.result_cache() if tried is not None else None
     if cache is None:
         return None
     vec, key = cache.vector_at_hand(
-        SearchParams.from_search_query(search.search_query),
+        SearchParams.from_search_query(asked),
         getattr(search, "_xoxd_embedding", None),
         getattr(search, "_xoxd_pending", None),
         tried,
