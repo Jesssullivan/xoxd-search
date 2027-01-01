@@ -13,13 +13,16 @@ that file's table of queries against this one.
   from four letters, two edits 0.35 from eight, one edit against the start of
   a longer word 0.4. Two swapped neighbours are one edit.
 - The score is multiplied by the weight of the best field that holds the word.
+- Joining words such as "and" are never in the index, so "land" is no slip of
+  the "and" in a label.
 - An item must match every query word but one. A name that holds the whole
   query gains a bonus.
 - Order: score, then name, then id.
 
-It differs in one way. :class:`Hit` also says how each query word matched, so
-a caller can tell a sure match from a loose one. It has no exact keys: the
-public feed carries no tool number.
+It differs in three ways. :class:`Hit` also says how each query word matched,
+so a caller can tell a sure match from a loose one. Joining words are left out
+of the index as well as the query. A search can be given a time to stop at. It
+has no exact keys: the public feed carries no tool number.
 
 It imports nothing from ``searx`` and reads no network.
 """
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import time
 import typing as t
 import unicodedata
 
@@ -49,6 +53,14 @@ NAME_PHRASE_BONUS = 2.0
 NAME_EXACT_BONUS = 3.0
 
 JOINING_WORDS = frozenset("a an and or the of for to with in on my".split())
+# Everyday words one slip or a few letters from the word for a tool: "dill"
+# and "drill", "wench" and "wrench". They are never a sure match of another word.
+REAL_WORDS = frozenset(
+    (
+        "bower clam clap defector dill hater heather plan plane planet planner route sand sandier sandler saner"
+        " saunder slander snow stander wench"
+    ).split()
+)
 
 _ASCII = re.compile(r"[a-z]+")
 _ES = re.compile(r"(?:ches|shes|sses|xes|zes)$")
@@ -109,6 +121,31 @@ def edit_distance(a: str, b: str, most: int) -> int:
     return prev[-1]
 
 
+def _one_edit(a: str, b: str) -> bool:
+    """``edit_distance(a, b, 1) <= 1`` without the table. Most pairs of words
+    fail it after one or two comparisons."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    at = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        at += 1
+    rest_a, rest_b = a[at:], b[at:]
+    if len(a) != len(b):
+        return rest_a[1:] == rest_b if len(a) > len(b) else rest_a == rest_b[1:]
+    return rest_a[1:] == rest_b[1:] or (rest_a[:2] == rest_b[1::-1] and rest_a[2:] == rest_b[2:])
+
+
+def _two_edits(a: str, b: str) -> bool:
+    """``edit_distance(a, b, 2) <= 2``. One edit takes out at most one letter
+    and brings in at most one, which settles most pairs without the table."""
+    if abs(len(a) - len(b)) > 2:
+        return False
+    in_a, in_b = set(a), set(b)
+    return len(in_a - in_b) <= 2 and len(in_b - in_a) <= 2 and edit_distance(a, b, 2) <= 2
+
+
 def token_match(query: str, token: str) -> float:
     """How well one query word matches one word of the list, 0 to 1."""
     if query == token:
@@ -120,31 +157,37 @@ def token_match(query: str, token: str) -> float:
         return 0.0
     if query in token:
         return SUBSTRING
-    most = 2 if size >= 8 else 1 if size >= 4 else 0
-    if not most:
+    if size < 4:
         return 0.0
-    distance = edit_distance(query, token, most)
-    if distance == 1:
+    if _one_edit(query, token):
         return FUZZY_ONE
-    if distance == 2 and most == 2:
+    if size >= 8 and _two_edits(query, token):
         return FUZZY_TWO
-    if len(token) > size and edit_distance(query, token[:size], 1) <= 1:
+    if len(token) > size and _one_edit(query, token[:size]):
         return FUZZY_PREFIX
     return 0.0
 
 
 def is_sure(query: str, token: str, quality: float) -> bool:
     """True when the match is unlikely to be another real word. "dril" is sure
-    of "drill". "test" is not sure of "tent": one letter swapped for another in
-    a short word is as often a different word as a slip."""
+    of "drill". Not sure are "test" of "tent", one letter for another in a
+    short word, "slaw" of "saw", a letter more or less in a very short one,
+    "scanning" of "canning", another first letter, and "director" of
+    "detector", two edits in fewer than ten letters."""
     if quality == EXACT:
         return True
+    if query in REAL_WORDS:
+        return False
     if quality == PREFIX:
         return len(query) >= 4
+    if sorted(query) == sorted(token):
+        return quality == FUZZY_ONE
+    if query[0] != token[0]:
+        return False
     if quality == FUZZY_TWO:
-        return True
+        return len(query) >= 10
     if quality == FUZZY_ONE:
-        return len(query) >= 7 or len(query) != len(token) or sorted(query) == sorted(token)
+        return len(query) >= 7 or (len(query) != len(token) and len(token) >= 5)
     return False
 
 
@@ -191,9 +234,13 @@ class Index(t.Generic[T]):
             best: dict[str, float] = {}
             for text, weight in entry.fields:
                 for token in tokenize(text):
-                    best[token] = max(best.get(token, 0.0), weight)
+                    if token not in JOINING_WORDS:
+                        best[token] = max(best.get(token, 0.0), weight)
             for token, weight in best.items():
                 self._postings.setdefault(token, []).append((doc, weight))
+        # Words of names first, so a search that runs out of time has read them.
+        heaviest = {token: max(weight for _, weight in docs) for token, docs in self._postings.items()}
+        self._postings = dict(sorted(self._postings.items(), key=lambda kv: -heaviest[kv[0]]))
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -201,14 +248,17 @@ class Index(t.Generic[T]):
     def __contains__(self, token: str) -> bool:
         return token in self._postings
 
-    def search(self, raw: str, tokens: list[str] | None = None) -> list[Hit[T]]:
+    def search(self, raw: str, tokens: list[str] | None = None, until: float | None = None) -> list[Hit[T]]:
         """Best first. ``tokens`` replaces the words of ``raw`` when the caller
-        dropped some. ``raw`` still gives the phrase for the name bonus."""
+        dropped some. At ``until``, a time of ``time.monotonic``, it stops
+        reading words and ranks what it has."""
         words = query_tokens(raw) if tokens is None else tokens[:TOKENS_MAX]
         if not words:
             return []
         found: dict[int, list[Match | None]] = {}
         for token, docs in self._postings.items():
+            if until is not None and time.monotonic() >= until:
+                break
             for at, word in enumerate(words):
                 quality = token_match(word, token)
                 if not quality:

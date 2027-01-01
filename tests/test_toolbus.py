@@ -13,7 +13,9 @@ import dataclasses
 import datetime as dt
 import json
 import logging
+import random
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -232,6 +234,17 @@ def test_only_the_named_fields_are_kept():
         "Lives: a garage shelf.",
         "Lives at: a garage shelf.",
         "Tool ID 42.",
+        "Call 555 0123 first.",
+        "Call 5550123 first.",
+        "Call 207\u2011555\u20110100 first.",
+        "Call 207 \u2013 555 \u2013 0100 first.",
+        "Call 2 0 7 5 5 5 0 1 0 0 first.",
+        "Call \uff12\uff10\uff17 555 0100 first.",
+        "Write to bob at example dot org first.",
+        "Write to bob [at] example [dot] org first.",
+        "Write to bob at example.org first.",
+        "Write to bob @ example.org first.",
+        "Write to bob\u200b@example.org first.",
     ],
 )
 def test_a_sentence_with_a_contact_or_a_place_is_dropped(contact):
@@ -239,6 +252,84 @@ def test_a_sentence_with_a_contact_or_a_place_is_dropped(contact):
     assert tool.description == "Six feet tall. Rated for 250 pounds."
     assert toolbus.parse_tool(card(name=contact)) is None
     assert toolbus.parse_notice(notice(title=contact)) is None
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        "Stored at 12 Oak Street, Lewiston.",
+        "The drill lives in the garage of Bob Smith, 12 Oak Street.",
+        "Pick it up at 12 oak st.",
+        "Ask at 7 Old Farm Rd for the key.",
+        "It is at 200B Elm Drive.",
+        "Ask on Oak Street.",
+        "Mail to P.O. Box 7.",
+        "Lewiston, ME 04240.",
+        "Stored in a shed.",
+        "Kept with Bob.",
+        "It is in the basement.",
+        "On the third shelf.",
+        "Find it at Bob's.",
+        "Get it from Bob.",
+        "Address: see the board.",
+    ],
+)
+def test_a_sentence_with_a_street_address_or_a_storage_place_is_dropped(place):
+    tool = toolbus.parse_tool(card(description=f"Six feet tall. {place} Rated for 250 pounds."))
+    assert tool.description == "Six feet tall. Rated for 250 pounds."
+    assert toolbus.parse_notice(notice(body=f"Bring a lamp. {place}")).body == "Bring a lamp."
+
+
+@pytest.mark.parametrize(
+    "text,want",
+    [
+        ("Six feet tall. Stored at 12 N. Main Street. Rated.", "Six feet tall. Rated."),
+        ("Six feet tall. Call 207. 555. 0100. Rated.", "Six feet tall. Rated."),
+        ("Six feet tall.\nCall 207\n555-0100.\nRated.", "Six feet tall. Rated."),
+    ],
+)
+def test_a_contact_cut_over_two_sentences_takes_both(text, want):
+    assert toolbus.without_contacts(text) == want
+
+
+def test_an_event_may_name_the_street_it_is_on():
+    event = {"start": "2027-01-04T23:00:00.000Z", "end": None, "place": "The library, 200 Oak Street"}
+    n = toolbus.parse_notice(notice(title="Repair night on Oak Street", event=event))
+    assert (n.title, n.place) == ("Repair night on Oak Street", "The library, 200 Oak Street")
+    assert toolbus.parse_notice(notice(event={**event, "place": "Call 207-555-0100"})).place == ""
+
+
+def test_a_text_is_cut_before_the_filter_and_no_half_sentence_stays(monkeypatch):
+    seen = []
+    folded = toolbus._folded
+    monkeypatch.setattr(toolbus, "_folded", lambda text: seen.append(len(text)) or folded(text))
+    # The cut falls inside the number, which would hide it from the filter.
+    lead = "A fine saw. " * 400
+    lead = lead[: toolbus.SCAN_CHARS - 14] + ". "
+    got = toolbus.without_contacts(lead + "Call 207-555-0100 first.")
+    assert "207" not in got and got.startswith("A fine saw.") and sum(seen) <= toolbus.SCAN_CHARS
+    assert toolbus.without_contacts("x" * 10**6) == "" and toolbus.parse_tool(card(name="x" * 10**6)) is None
+
+
+HOSTILE = ["a", "1", "1 ", "a ", "1-", "a@", "(", "[ ", "1 a ", "at a", "12 oak ", "Oak ", "stored a ", "at a.", "in a ", "dot ", "1.", "\ufdfa"]
+
+
+@pytest.mark.parametrize("unit", HOSTILE)
+def test_the_filter_takes_time_in_step_with_the_text(unit):
+    """Four times the text may not take near sixteen times the time. Both are
+    processor time, the least of a few runs, so a busy machine does not count."""
+
+    def cost(size):
+        line = (unit * size)[:size]
+        best = 9.0
+        for _ in range(5):
+            at = time.thread_time()
+            toolbus._CONTACT.sub("", line)
+            toolbus._PLACE.sub("", line)
+            best = min(best, time.thread_time() - at)
+        return best
+
+    assert cost(32_000) <= 10 * cost(8_000) + 0.005
 
 
 def test_the_recorded_notice_loses_its_address_and_nothing_else():
@@ -255,6 +346,14 @@ def _read(r):
 def test_measures_are_not_taken_for_telephone_numbers():
     text = "A 7 1/4 inch blade, 5500 rpm, 120 V, 45 mm, 1920 x 1080, built 2019-2021."
     assert toolbus.without_contacts(text) == text
+    for text in (
+        "A 3/8 inch drive socket set with 40 pieces.",
+        "A 4 wheel drive cart, 250 pounds at most.",
+        "A 12 inch square and an 18 volt drill.",
+        "Blade \u00bd inch, 7\u00bc long.",
+        "Keep the blade dry. Comes with a case.",
+    ):
+        assert toolbus.without_contacts(text) == text
 
 
 @pytest.mark.parametrize(
@@ -473,6 +572,40 @@ def test_the_members_sites_table_of_queries(table, query, first, includes):
     got = [hit.item for hit in table.search(query)]
     assert (got[0] if got else None) == first
     assert set(includes) <= set(got)
+
+
+def test_a_joining_word_is_not_in_the_index(table):
+    assert not [word for word in match.JOINING_WORDS if word in table]
+    assert table.search("land") == [] or all("and" not in match.tokenize(h.item) for h in table.search("land"))
+
+
+def test_the_quick_edit_checks_agree_with_the_table():
+    rng = random.Random(8889)
+    for _ in range(20_000):
+        a = "".join(rng.choices("abc", k=rng.randint(1, 7)))
+        b = "".join(rng.choices("abc", k=rng.randint(1, 7)))
+        assert match._one_edit(a, b) == (match.edit_distance(a, b, 1) <= 1), (a, b)
+        assert match._two_edits(a, b) == (match.edit_distance(a, b, 2) <= 2), (a, b)
+
+
+@pytest.mark.parametrize(
+    "query,token,sure",
+    [
+        ("dril", "drill", True),
+        ("drlil", "drill", True),
+        ("machne", "machine", True),
+        ("screwdirvr", "screwdriver", True),
+        ("land", "hand", False),
+        ("slaw", "saw", False),
+        ("trent", "tent", False),
+        ("dill", "drill", False),
+        ("scanning", "canning", False),
+        ("director", "detector", False),
+        ("snow", "snowshoe", False),
+    ],
+)
+def test_a_sure_match_is_a_slip_and_not_another_word(query, token, sure):
+    assert match.is_sure(query, token, match.token_match(query, token)) is sure
 
 
 def test_the_matchers_bounds(table):
