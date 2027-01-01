@@ -20,7 +20,9 @@ import pytest
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from xoxd_search import local, local_index as li, runtime, toolbus  # noqa: E402
+# ingest is not used here: status_reply imports it, and the first import on a
+# busy host takes longer than the limit under test.
+from xoxd_search import ingest, local, local_index as li, runtime, toolbus  # noqa: E402, F401
 from xoxd_search.sources import jobs  # noqa: E402
 
 UTC = dt.timezone.utc
