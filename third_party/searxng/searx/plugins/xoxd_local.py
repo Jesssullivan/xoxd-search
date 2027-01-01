@@ -29,9 +29,10 @@ if t.TYPE_CHECKING:
     from searx.search import SearchWithPlugins
 
 
-def date_text(at, code: str, day: bool) -> str:
-    """The day, and the hour when there is one, as the page's language writes them."""
-    text = babel.dates.format_skeleton("MMMEd", at, locale=code)
+def date_text(at, code: str, day: bool, year: bool = False) -> str:
+    """The day, its year when asked, and the hour when there is one, as the
+    page's language writes them."""
+    text = babel.dates.format_skeleton("yMMMEd" if year else "MMMEd", at, locale=code)
     return text if day else f"{text}, {babel.dates.format_time(at, 'short', locale=code)}"
 
 

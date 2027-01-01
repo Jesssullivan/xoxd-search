@@ -185,7 +185,7 @@ def test_meetings_come_after_public_events(db):
 @pytest.mark.parametrize(
     "query, strong",
     [
-        ("school-age storytime", True), ("storytime lewiston", False), ("library closed", True), ("haiku workshop", True),
+        ("school-age storytime", True), ("storytime lewiston", True), ("library closed", True), ("haiku workshop", True),
         ("martin luther king jr day", False), ("homelessness committee", True), ("community forest", False),
         ("community forest working group", True), ("community forest lewiston", True),
     ],
@@ -289,6 +289,99 @@ def test_a_list_for_one_city_starts_with_its_own(cities):
 )
 def test_everyday_words_open_no_block(cities, query):
     assert all(i.score < STRONG for i in found(cities, query))
+
+
+SORTS = [
+    # source, title, days from now
+    ("lewiston-library", "SCHOOL-AGE STORYTIME", 33), ("lewiston-library", "Baby Storytime", 4),
+    ("lewiston-library", "Toddler Story Time", 9), ("lewiston-library", "Preschool Playdates", 1),
+    ("lewiston-library", "Genre Roulette Book Club: Quick Classics", 20), ("lewiston-library", "Teen Night at the Library", 6),
+    ("lewiston-library", "Adult Craft Group", 8), ("lewiston-library", "CLAY LOVE BUGS", 12),
+    ("lewiston-library", "Teen Video Games", 3), ("auburn", "Gentle Yoga", 5), ("auburn", "Conservation Working Group", 4),
+]
+# The tags that the library gives two of them.
+TAGS = {"Baby Storytime": "family kids", "Preschool Playdates": "family kids"}
+STORYTIMES = ["Baby Storytime", "Toddler Story Time", "SCHOOL-AGE STORYTIME"]
+
+
+@pytest.fixture
+def sorts(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for n, (source, title, days) in enumerate(SORTS):
+            _add(db, source, "event", title, f"s{n}", starts=f"now() + interval '{days} days'")
+        for title, tags in TAGS.items():
+            db.execute("UPDATE local_docs SET match_terms = %s WHERE title = %s", (tags, title))
+        yield db
+
+
+@pytest.mark.parametrize(
+    "query, titles",
+    [
+        ("storytime", STORYTIMES), ("story time", STORYTIMES), ("story time lewiston", STORYTIMES),
+        ("library story time", STORYTIMES), ("playdate", ["Preschool Playdates"]), ("play date", ["Preschool Playdates"]),
+        ("book club", ["Genre Roulette Book Club: Quick Classics"]), ("teen night", ["Teen Night at the Library"]),
+        ("craft group", ["Adult Craft Group"]), ("auburn community forest", []),
+        ("teen events lewiston", ["Teen Video Games", "Teen Night at the Library"]),
+        ("kids events lewiston", ["Preschool Playdates", "Baby Storytime"]),
+        # One city's event does not answer for the other, and these ask for something else.
+        ("storytime auburn", []), ("yoga", []), ("story time app", []), ("bedtime story", []), ("toy story", []),
+        ("west side story", []), ("book club picks 2027", []), ("love bugs", []), ("bugs near me", []), ("what is a playdate", []),
+        ("working group", []), ("night", []), ("group", []), ("teen", []),
+    ],
+)
+def test_a_sort_of_event_shows_the_coming_ones(sorts, query, titles):
+    strong = [i.title for i in found(sorts, query) if i.score >= STRONG]
+    assert strong == titles
+
+
+def test_a_sort_of_event_on_a_day_is_the_one_of_that_day(sorts):
+    for days, titles in ((4, ["Baby Storytime"]), (33, ["SCHOOL-AGE STORYTIME"]), (20, [])):
+        on = (dt.datetime.now(UTC) + dt.timedelta(days=days)).astimezone(zone.EASTERN)
+        items = found(sorts, f"storytime {on:%B} {on.day}")
+        assert [i.title for i in items if i.score >= STRONG] == titles
+
+
+@pytest.mark.parametrize(
+    "closings, shown",
+    [
+        # Days from now of New Year's Day and Martin Luther King Jr. Day.
+        ((0, 17), ["n0"]),  # read on January 1
+        ((13,), []),  # on January 5
+        ((7,), ["n7"]), ((8,), []),
+    ],
+)
+def test_library_hours_shows_a_closing_of_the_next_7_days(db, closings, shown):
+    day = "(date_trunc('day', now() AT TIME ZONE 'America/New_York') + interval '{} days') AT TIME ZONE 'America/New_York'"
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for days in closings:
+            _add(db, "lewiston-library", "notice", f"Library CLOSED for holiday {days}", f"n{days}", starts=day.format(days), expires=day.format(days + 1))
+
+        def strong(query):
+            return [i.url.rpartition("/")[2] for i in found(db, query) if i.score >= STRONG]
+
+        for query in ("library hours", "public library hours", "lewiston library hours"):
+            assert strong(query) == shown, query
+        assert strong("auburn library hours") == strong("boston public library hours") == []
+        # The day it names, however far, and no other.
+        today = dt.datetime.now(zone.EASTERN).date()
+        on, after = (today + dt.timedelta(days=closings[-1] + more) for more in (0, 1))
+        assert strong(f"library hours {on:%B} {on.day}") == [f"n{closings[-1]}"]
+        assert strong(f"library hours {after:%B} {after.day}") == []
+        assert len(strong("library closed")) == len(closings)
+
+
+def test_a_far_date_starts_from_that_date(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for days in (2, 100, 130):
+            _add(db, "dla-events", "event", f"Band {days}", f"b{days}", starts=f"now() + interval '{days} days'", expires="now() + interval '1 year'")
+        for days, titles in ((-5, ["Band 100", "Band 130", "Band 2"]), (90, ["Band 100", "Band 130"]), (110, ["Band 130"]), (200, [])):
+            on = dt.datetime.now(zone.EASTERN).date() + dt.timedelta(days=days)
+            for query in (f"events {on:%B} {on.day}", f"band events {on:%B} {on.day}"):
+                items = found(db, query)
+                assert sorted(i.title for i in items) == titles and (days < 0 or all(i.score < STRONG for i in items)), query
 
 
 def test_named_titles_still_answer(cities):

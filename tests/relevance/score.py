@@ -23,7 +23,8 @@ Three numbers, over what the page would show:
 
 ``block`` is the share of local queries whose page shows the block and not
 the strip. ``right_block`` is the share whose block has a right item in its
-first 3: a tool the page does not show helps nobody. Rows marked ``needs native review`` are counted apart as well.
+first 3: a tool the page does not show helps nobody. ``hit_at_3`` counts an
+item that was found and not shown, so the command also names those queries. Rows marked ``needs native review`` are counted apart as well.
 """
 
 from __future__ import annotations
@@ -131,9 +132,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         args.json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     missed = [o["q"] for o in result["rows"] if o["local"] and not o["hit"]]
+    hidden = [o["q"] for o in result["rows"] if o["local"] and o["hit"] and not o["block"]]
     false = [o["q"] for o in result["rows"] if not o["local"] and o["block"]]
     print(json.dumps({k: v for k, v in result.items() if k != "rows"}, indent=1))
     print("missed:", "; ".join(missed) or "none")
+    print("found, not shown:", "; ".join(hidden) or "none")
     print("false block:", "; ".join(false) or "none")
     return 0
 

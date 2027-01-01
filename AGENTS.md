@@ -832,6 +832,16 @@ processes. `xoxd_search/local_index.py` is the provider
   area, asks for events or has a word for a public meeting, the library or the
   city's offices. "video games" with "teen", "near me" or "events" is not enough,
   and neither is "working group" alone or a "group" of another sort.
+- A search may name a sort of event: "storytime", "story time", "book club".
+  The sorts are read from the titles in the index. The query ends in the word
+  that the name in a title ends in, and all its other words are in that name.
+  Without "library" in the query, that word must be one for a gathering, such
+  as "club" or "night", or a whole sort in one word, such as "playdate". So
+  "bugs near me" does not show "CLAY LOVE BUGS". Such events are strong and show
+  the soonest first (`local_index._names_kind`). "storytime january 12" shows
+  the one of that day. "kids events lewiston" goes by the source's own tags.
+  "library hours" shows a closing of the next 7 days, or of the day it names,
+  and else the strip: no source lists the hours.
 - A query that names one of the two cities is not answered by the other. An
   item belongs to the cities in its title, its place and its source
   (`local_index._CITY_OF`), and one of the other city alone is never strong. A
@@ -853,7 +863,9 @@ processes. `xoxd_search/local_index.py` is the provider
   the newest news, with every source in turn. "this
   weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
   that names days gets those days and after them the next
-  events, none of which is strong. `local_index.days_asked` gives a caller the
+  events, none of which is strong. With none on those days the next ones are
+  still those after them, not those after today. A day with no year that was
+  over 60 days ago or less names none, so the list starts today. `local_index.days_asked` gives a caller the
   days. "live music" and "concerts" list the events with a word for music in
   the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
   "lewiston" and "auburn" are put right. "lewistown" is a town of its own and
@@ -1035,6 +1047,8 @@ off in the preferences, and then no query is read as local either.
   any sort in both cities. For "concerts tomorrow" or "events in auburn
   tomorrow" the line is "The next events:". A month shows at most two of each
   source, so the calendar with the most days does not fill it.
+- **Year.** A date that is not in this year or is more than 300 days away shows
+  its year (`zone.names_year`).
 - **One city.** "auburn events" shows Auburn's events alone when there are any.
   `xoxd_search/day_words.py` puts the words for a day, a week or a weekend in
   the other five languages into English, so "eventos hoy" asks for "events

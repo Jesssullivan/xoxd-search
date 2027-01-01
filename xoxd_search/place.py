@@ -286,7 +286,8 @@ def _days_kept(words: list[str]) -> list[str]:
 
 
 def _past(words: list[str], found: list[_Phrase | None], ours: bool, now: dt.datetime | None) -> bool:
-    """Whether a query for events names a date in the past. ``ours`` says that
+    """Whether a query for events names a date in the past, or a February 29
+    that the year does not have. ``ours`` says that
     it names this place: then a date with no year is the next one to come."""
     events = not local_index.EVENT_WORDS.isdisjoint(words)
     if not (
@@ -295,7 +296,10 @@ def _past(words: list[str], found: list[_Phrase | None], ours: bool, now: dt.dat
         or any(p is not None and p.intent == "events" for p in found)
     ):
         return False
-    today = when.to_local(now or dt.datetime.now(when.UTC)).date()
+    now = now or dt.datetime.now(when.UTC)
+    if local_index.no_such_day(words, now):
+        return True
+    today = when.to_local(now).date()
     return day_words.over(words, today) or (events and not ours and day_words.remembered(words))
 
 
