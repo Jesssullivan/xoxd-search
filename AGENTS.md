@@ -723,9 +723,23 @@ processes. `xoxd_search/local_index.py` is the provider
   the warning.
 - `xoxd_search/sources/registry.py` lists every source with its terms, robots
   rule, interval, stale time, contact and licence note. Each reader is one
-  function. A source that is off names its reason and is never asked. Auburn,
-  both libraries and the LA Metro Chamber are off: each needs a check or a
-  permission first.
+  function. A source that is off names its reason and is never asked. Auburn
+  Public Library, The Maine Monitor, the Bangor Daily News, maine.gov and the LA
+  Metro Chamber need a permission first. Auburn's news, parking and trash pages
+  have no feed.
+- Lewiston Public Library comes from the event list of its site's JSON API, in
+  the order of the last change, so one page holds all that is to come. An event
+  with many days is stored for its next one. The City of Auburn's calendar is the
+  JSON its public calendar page loads. `sources/auburn.py` keeps the next
+  meeting of each name and reads one kind of series, "the third Tuesday of each
+  month". Any other series shows its first day alone.
+- A calendar title that says "closed", "cancelled" or the like is a notice, so
+  no list of events holds it. The paragraph of an event's text that has a mail
+  address or a phone number is left out whole, since a name stands beside it.
+- The City of Lewiston's Alert Center is read every 30 minutes. An alert goes at
+  most 3 hours after the feed last held it, so a parking ban that is over does
+  not stay. The feed was empty on January 1, 2027, also while the site showed an
+  alert of April 2026. That it carries parking bans is not proven.
 - News keeps the headline, an excerpt of at most 200 characters and the link.
   No author, picture, full text or model summary is stored. Obituaries, death
   notices, letters and police logs are skipped. Mail addresses, phone numbers
@@ -741,7 +755,11 @@ processes. `xoxd_search/local_index.py` is the provider
   the status names it. News dated more than an hour ahead is not usable.
 - `embed` in the registry says whose text may go to the embedder. The City of
   Lewiston closes its feed path to named AI crawlers, so its text stays out.
-  The Sun Journal's stays out too. The registry says why.
+  The Sun Journal's and the Maine Morning Star's stay out too. The registry says
+  why. A row whose vector fails is followed by one call for a known text. When
+  that one answers, the row is skipped and the next row is asked for. A refusal
+  or a fault of the network ends the step. Both calls count toward the 60 of a
+  run, so 30 rows that always fail would still hold back the rest.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
   keeps its last good rows until they expire. So does one that answers with no
   item at all. The status names it under `empty`, and it is no failure. Only a
@@ -764,7 +782,11 @@ processes. `xoxd_search/local_index.py` is the provider
 - `strong` follows the rules of `local.py` and `match.py`, by the same
   functions as the copy in memory. Job words, a trigram and a neighbour find
   an item and never make it strong. A headline is strong only when the query
-  says "news" or names this area.
+  says "news" or names this area. Titles of the library and of Auburn are
+  everyday words, such as "Teen Video Games" and "Library CLOSED for Memorial
+  Day". They are strong only when the query says the whole title, names this
+  area, asks for events or has a word for a public meeting, the library or the
+  city's offices.
 - The deadline holds when the database says nothing: a watchdog shuts the
   connection's socket. That, any other database error and a pool that gives no
   connection count as failures in a statement that had 0.05 seconds or more.

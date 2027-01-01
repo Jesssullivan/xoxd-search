@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Maine Morning Star</title>
+	<atom:link href="https://mainemorningstar.com/feed/localFeed/" rel="self" type="application/rss+xml" />
+	<link>https://mainemorningstar.com/</link>
+	<description>Policy and Politics for the Pine Tree State</description>
+	<lastBuildDate>Fri, 01 Jan 2027 09:14:18 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=6.9.12</generator>
+
+<image>
+	<url>https://mainemorningstar.com/wp-content/uploads/2023/08/cropped-ME-MS-Icon-2-32x32.png</url>
+	<title>Maine Morning Star</title>
+	<link>https://mainemorningstar.com/</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>Commentary: In 2026, we made history</title>
+		<link>https://mainemorningstar.com/2026/12/31/in-2026-we-made-history/</link>
+		
+        <dc:creator>A Reporter</dc:creator>
+
+		<pubDate>Thu, 31 Dec 2026 09:40:56 +0000</pubDate>
+				<category><![CDATA[Commentary]]></category>
+				<category><![CDATA[Election 2026]]></category>
+		<category><![CDATA[Government + Politics]]></category>
+		<category><![CDATA[Immigration]]></category>
+		<category><![CDATA[Justice]]></category>
+		<category><![CDATA[Labor + the Economy]]></category>
+		<category><![CDATA[Public Health]]></category>
+		<guid isPermaLink="false">https://mainemorningstar.com/?p=19021</guid>
+        <description><![CDATA[Each passing day is part of the human and historic record. But these days, it seems, are particularly historic.  It was a relentless year for news in Maine. From a federal immigration enforcement crackdown in January to a lethal summer shooting; a packed primary; the rise and fall of Graham Platner, highlighting deep fissures within [&#8230;]]]></description>
+
+		
+		
+			</item>
+<item>
+		<title>As Christmas storm cleanup continues, Mainers brace for another nor’easter to hit Monday</title>
+		<link>https://mainemorningstar.com/2026/12/28/as-christmas-storm-clean-up-continues-mainers-brace-for-another-noreaster-to-hit-monday/</link>
+		
+        <dc:creator>A Reporter</dc:creator>
+
+		<pubDate>Mon, 28 Dec 2026 19:17:19 +0000</pubDate>
+						<category><![CDATA[Environment]]></category>
+		<category><![CDATA[Government + Politics]]></category>
+		<category><![CDATA[Central Maine Power]]></category>
+		<category><![CDATA[energy]]></category>
+		<category><![CDATA[extreme weather]]></category>
+		<category><![CDATA[Versant]]></category>
+		<guid isPermaLink="false">https://mainemorningstar.com/?p=19106</guid>
+        <description><![CDATA[As Maine recovers from last week’s Christmas storm that caused flooding and knocked out power for over 200,000 residents, the state is preparing for another round of severe weather Monday.  The Maine Emergency Management Agency said in a statement Monday that the coming storm could compound existing damage and create new hazards around the state. [&#8230;]]]></description>
+
+		
+		
+			</item>
+<item>
+		<title>Maine’s heating costs are already a crisis. But the solutions are slow-going.</title>
+		<link>https://mainemorningstar.com/2026/12/25/maines-heating-costs-are-already-a-crisis-but-the-solutions-are-slow-going/</link>
+		
+        <dc:creator>A Reporter</dc:creator>
+
+		<pubDate>Fri, 25 Dec 2026 10:35:36 +0000</pubDate>
+						<category><![CDATA[Environment]]></category>
+		<category><![CDATA[Government + Politics]]></category>
+		<category><![CDATA[Housing]]></category>
+		<category><![CDATA[Department of Energy Resources]]></category>
+		<category><![CDATA[energy]]></category>
+		<category><![CDATA[foreign policy]]></category>
+		<category><![CDATA[Hannah Pingree]]></category>
+		<category><![CDATA[Janet Mills]]></category>
+		<category><![CDATA[Maine Legislature]]></category>
+		<category><![CDATA[war and peace]]></category>
+		<guid isPermaLink="false">https://mainemorningstar.com/?p=19068</guid>
+        <description><![CDATA[As a lifelong Caribou resident, 83-year-old Norma Milton is used to being economical about heating her home.  Like many Mainers, she has a patchwork system in place: heating oil for the house, a heat pump for her living room, and an electric blanket she uses overnight. In the mornings, Milton said, she turns on the [&#8230;]]]></description>
+
+		
+		
+			</item>
+</channel>
+</rss>

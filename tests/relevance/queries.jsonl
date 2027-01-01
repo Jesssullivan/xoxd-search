@@ -110,6 +110,19 @@
 {"q": "noticias locales", "lang": "es", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
 {"q": "prohibición de estacionamiento", "lang": "es", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban", "review": "needs native review"}
 {"q": "préstamo de herramientas", "lang": "es", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "baby storytime", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "storytime lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "library storytime", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "book club lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["book club"], "want": 2}
+{"q": "lewiston public library events", "lang": "en", "local": true, "kinds": ["event"], "words": ["library"], "want": 3, "intent": "library"}
+{"q": "is the library closed today", "lang": "en", "local": true, "kinds": ["notice"], "words": ["library"], "want": 1}
+{"q": "library closed", "lang": "en", "local": true, "kinds": ["notice"], "words": ["library"], "want": 1}
+{"q": "maker monday", "lang": "en", "local": true, "kinds": ["event"], "words": ["maker monday"], "want": 1}
+{"q": "kids events lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["library"], "want": 3}
+{"q": "auburn city council", "lang": "en", "local": true, "kinds": ["event"], "words": ["auburn city council"], "want": 1, "intent": "city"}
+{"q": "planning board meeting", "lang": "en", "local": true, "kinds": ["event"], "words": ["planning board"], "want": 2}
+{"q": "auburn school committee", "lang": "en", "local": true, "kinds": ["event"], "words": ["school committee"], "want": 1}
+{"q": "maine news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
 {"q": "python tutorial", "lang": "en", "local": false}
 {"q": "python list sort", "lang": "en", "local": false}
 {"q": "javascript events", "lang": "en", "local": false}
@@ -142,3 +155,12 @@
 {"q": "história de portugal", "lang": "pt", "local": false, "review": "needs native review"}
 {"q": "taariikhda soomaaliya", "lang": "so", "local": false, "review": "needs native review"}
 {"q": "تاريخ الأندلس", "lang": "ar", "local": false, "review": "needs native review"}
+{"q": "video games", "lang": "en", "local": false}
+{"q": "magic the gathering", "lang": "en", "local": false}
+{"q": "martin luther king jr day", "lang": "en", "local": false}
+{"q": "book club movie", "lang": "en", "local": false}
+{"q": "parks and recreation", "lang": "en", "local": false}
+{"q": "storytime app", "lang": "en", "local": false}
+{"q": "new york public library", "lang": "en", "local": false}
+{"q": "christmas closing times", "lang": "en", "local": false}
+{"q": "minimum wage by state", "lang": "en", "local": false}

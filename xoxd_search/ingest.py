@@ -15,8 +15,9 @@ PostgreSQL advisory lock sends the second one home.
   items, failures in a row and the last error.
 - New and changed rows of the sources that allow it get a bge-m3 vector, at
   most ``MAX_EMBEDS`` a run and one a second, because searches share the
-  gateway's caller row. The first refusal or failure ends that step, and the
-  next run goes on.
+  gateway's caller row. A refusal or a fault of the network ends that step, and
+  the next run goes on. A row that fails alone is left for the next run and the
+  step goes on to the rows after it.
 
 Exit status: 0 when a due source answered or none was due, 1 when every due
 source failed, 2 when the database cannot be used. A source that failed while
@@ -41,7 +42,7 @@ import time
 import typing as t
 
 from .config import Config
-from .embed import EmbedClient, normalize_query, vector_literal
+from .embed import SKIP_FAILED, EmbedClient, normalize_query, vector_literal
 from .sources import Doc, Source, SourceError
 from .sources.fetch import Fetcher
 from .sources.registry import BY_NAME, SOURCES
@@ -52,6 +53,8 @@ log = logging.getLogger("xoxd_search.ingest")
 LOCK_KEY = 0x6C6F6361  # "loca"
 MAX_EMBEDS = 60
 EMBED_GAP = 1.0
+# Asked after a row that failed. A vector for it says that the row is at fault.
+EMBED_PROBE = "tool library"
 # One ingest embed has no visitor waiting for it.
 EMBED_TIMEOUT = 10.0
 # A run that starts a little early still counts as due.
@@ -149,15 +152,30 @@ def embed_pending(
     sources: list[str],
     pause: t.Callable[[float], None] = time.sleep,
 ) -> int:
+    """Embed the rows that have no vector of ``space``. A row that fails is
+    followed by one call for a known text. When that one answers, the row alone
+    is at fault and is skipped. A refusal, or a known text that fails too, ends
+    the step. Every call counts toward ``MAX_EMBEDS``."""
     rows = conn.execute(UNEMBEDDED_SQL, {"sources": sources, "model": space, "limit": MAX_EMBEDS}).fetchall()
-    done = 0
-    for row_id, title, match_terms, text, sha in rows:
-        if done:
+    done = calls = 0
+
+    def ask(text: str) -> tuple[list[float] | None, str | None]:
+        nonlocal calls
+        if calls:
             pause(EMBED_GAP)
-        vec = embedder.embed(normalize_query(f"{title}. {match_terms} {text}"[:1000]))
-        if vec is None:
-            log.warning("embedding stopped after %d of %d rows", done, len(rows))
+        calls += 1
+        return embedder.embed_result(text)
+
+    for row_id, title, match_terms, text, sha in rows:
+        if calls >= MAX_EMBEDS:
             break
+        vec, reason = ask(normalize_query(f"{title}. {match_terms} {text}"[:1000]))
+        if vec is None:
+            if reason != SKIP_FAILED or embedder.refused or ask(EMBED_PROBE)[0] is None:
+                log.warning("embedding stopped after %d of %d rows", done, len(rows))
+                break
+            log.warning("row %d has no vector, the embedder answers others", row_id)
+            continue
         conn.execute(EMBEDDED_SQL, {"vec": vector_literal(vec), "model": space, "id": row_id, "sha": sha})
         done += 1
     return done

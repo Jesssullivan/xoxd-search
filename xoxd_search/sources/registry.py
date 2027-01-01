@@ -11,14 +11,15 @@ never asked.
 named AI crawlers. Its file does not name this reader, which reads the feed for
 word search, and the city's text stays out of the embeddings. The Sun Journal's
 robots file allows search use and grants nothing on input to models, so its
-text stays out too. Items of both are matched by words alone.
+text stays out too. The Maine Morning Star's file says the same and its text
+stays out. Items of all three are matched by words alone.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 
-from . import Source, dla, lewiston, mainepublic, sunjournal, toolbus
+from . import Source, auburn, dla, lewiston, lpl, mainepublic, morningstar, sunjournal, toolbus
 
 MINUTES = dt.timedelta(minutes=1)
 HOURS = dt.timedelta(hours=1)
@@ -106,6 +107,58 @@ SOURCES: tuple[Source, ...] = (
         read=lewiston.read_news,
     ),
     Source(
+        name="lewiston-alerts",
+        title="City of Lewiston alerts",
+        url="https://www.lewistonmaine.gov/RSSFeed.aspx?ModID=63&CID=All-0",
+        terms="No reuse terms were found with the feed.",
+        robots=_CITY_ROBOTS,
+        contact="https://www.lewistonmaine.gov/AlertCenter.aspx",
+        licence_note="Alert title, a short excerpt and a link to the city's page.",
+        area="Lewiston",
+        # An alert that is over must not stay. An empty feed takes no row away,
+        # so each one goes this soon after it was last read.
+        interval=MINUTES * 30,
+        stale_after=2 * HOURS,
+        keep=3 * HOURS,
+        read=lewiston.read_alerts,
+    ),
+    Source(
+        name="auburn",
+        title="City of Auburn calendar",
+        url=(
+            "https://www.auburnmaine.gov/_assets_/plugins/revizeCalendar/calendar_data_handler.php"
+            "?webspace=auburnme&relative_revize_url=%2F%2Fcms2.revize.com&protocol=https%3A"
+        ),
+        terms="No reuse terms were found. It is the JSON that the public calendar page loads, and no feed is announced.",
+        robots="The site has no robots.txt: it answers 404.",
+        contact="https://www.auburnmaine.gov/",
+        licence_note="Event facts, a short excerpt and a link to the city's page.",
+        area="Auburn",
+        interval=3 * HOURS,
+        stale_after=12 * HOURS,
+        min_items=1,
+        embed=True,
+        read=auburn.read,
+    ),
+    Source(
+        name="lewiston-library",
+        title="Lewiston Public Library events",
+        url=(
+            "https://lplonline.org/wp-json/wp/v2/event"
+            "?per_page=100&orderby=modified&_fields=link,title,meta,content,class_list"
+        ),
+        terms="No reuse terms were found with the feed or under the library's policies.",
+        robots="Open. Only one image crawler is refused.",
+        contact="https://lplonline.org/",
+        licence_note="Event facts, a short excerpt and a link to the library's page.",
+        area="Lewiston Public Library",
+        interval=3 * HOURS,
+        stale_after=12 * HOURS,
+        min_items=1,
+        embed=True,
+        read=lpl.read,
+    ),
+    Source(
         name="sunjournal",
         title="Sun Journal",
         url="https://www.sunjournal.com/feed/",
@@ -138,37 +191,78 @@ SOURCES: tuple[Source, ...] = (
         read=mainepublic.read,
     ),
     Source(
-        name="auburn",
-        title="City of Auburn",
-        url="https://www.auburnmaine.gov/",
+        name="maine-morning-star",
+        title="Maine Morning Star",
+        url="https://mainemorningstar.com/feed/localFeed/",
+        terms=(
+            "Content signals in robots.txt: search=yes, ai-train=no, use=reference. Its stories are CC BY-NC-ND 4.0 "
+            "with credit and a link."
+        ),
+        robots="Open to agents the file does not name.",
+        contact="https://mainemorningstar.com/",
+        licence_note=_NEWS_NOTE,
+        area="Maine",
+        interval=3 * HOURS,
+        stale_after=12 * HOURS,
+        keep=14 * DAYS,
+        min_items=1,
+        accumulate=True,
+        read=morningstar.read,
+    ),
+    Source(
+        name="auburn-news",
+        title="City of Auburn news",
+        url="https://www.auburnmaine.gov/newslist.php",
         terms="Not read.",
-        robots="Not read.",
+        robots="The site has no robots.txt: it answers 404.",
         contact="https://www.auburnmaine.gov/",
         licence_note="",
         area="Auburn",
-        off_reason="Check needed: no feed was found. The calendar is a web page.",
-    ),
-    Source(
-        name="lewiston-library",
-        title="Lewiston Public Library",
-        url="https://lplonline.org/events/",
-        terms="Not read.",
-        robots="Not read.",
-        contact="https://lplonline.org/",
-        licence_note="",
-        area="Lewiston",
-        off_reason="Check needed: the events page links no feed.",
+        off_reason="Check needed: news, parking and trash are web pages and no feed was found.",
     ),
     Source(
         name="auburn-library",
         title="Auburn Public Library",
-        url="https://auburnpubliclibrary.org/",
+        url="https://www.auburnpubliclibrary.org/events/upcoming",
         terms="Not read.",
-        robots="Not read.",
-        contact="https://auburnpubliclibrary.org/",
+        robots="Closed to every agent the file does not name.",
+        contact="https://www.auburnpubliclibrary.org/",
         licence_note="",
         area="Auburn",
-        off_reason="Check needed: events are single web pages and no feed was found.",
+        off_reason="Permission needed: robots.txt is open to named search engines only.",
+    ),
+    Source(
+        name="mainemonitor",
+        title="The Maine Monitor",
+        url="https://themainemonitor.org/feed/",
+        terms="Its republication policy is for approved outlets and rules out automatic republication.",
+        robots="Open, with a 10 second crawl delay.",
+        contact="https://themainemonitor.org/",
+        licence_note="",
+        area="Maine",
+        off_reason="Permission needed: its policy allows no automatic republication.",
+    ),
+    Source(
+        name="bangordailynews",
+        title="Bangor Daily News",
+        url="https://www.bangordailynews.com/feed/",
+        terms="The terms of service forbid any robot or automatic means without written consent.",
+        robots="Open to agents the file does not name.",
+        contact="https://www.bangordailynews.com/",
+        licence_note="",
+        area="Maine",
+        off_reason="Permission needed: its terms ask for written consent.",
+    ),
+    Source(
+        name="maine-gov",
+        title="State of Maine news and alerts",
+        url="https://www.maine.gov/",
+        terms="Not read.",
+        robots="Not read: the site answered 403.",
+        contact="https://www.maine.gov/",
+        licence_note="",
+        area="Maine",
+        off_reason="Permission needed: the site refused a scripted reader.",
     ),
     Source(
         name="la-metro-chamber",

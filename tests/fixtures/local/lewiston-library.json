@@ -1,0 +1,94 @@
+[
+ {
+  "link": "https://lplonline.org/events/school-age-storytime/",
+  "title": {
+   "rendered": "SCHOOL-AGE STORYTIME"
+  },
+  "content": {
+   "rendered": "\r\n<p></p>\r\n<h5 style=\"text-align: center;\"><span style=\"color: #000080;\">Join us after school for Storytime! 📖</span></h5>\r\n<p>&nbsp;</p>\r\n<p>Starting on February 3<sup>rd</sup>, the Lewiston Public Library will be offering a story time for the school-aged children in our communities and their families.</p>\r\n<p><strong>This is a free and public event that will take place every 1<sup>st</sup>, 3<sup>rd</sup>, and 5<sup>th</sup> (when applicable) Wednesday at 3:30pm.</strong></p>\r\n<hr />\r\n<p>Story times will consist of a book being read aloud followed by songs and an activity. Each week will follow a different theme for the book, songs, and activity.</p>\r\n<hr />\r\n<p>This program is recommended for children in kindergarten through 3<sup>rd</sup> grade and their families. Siblings are welcome to join. Children under 8 years old must be supervised by a caregiver.</p>\r\n<hr />\r\n<p>This program will take place in the Program Room in the Children’s Department on the third floor of the library.</p>\r\n<hr />\r\n<p>School-age storytime is free, and no registration is required. All materials will be provided.</p>\r\n<hr />\r\n<p>The Lewiston Public Library is located downtown at 200 Lisbon Street at the corner of Pine Street.</p>\r\n<p>More information on this event is available by contacting the Lewiston Public Library at 555-0100 or <a href=\"mailto:someone@example.org\">someone@example.org</a>.</p>\r\n<p>&nbsp;</p>"
+  },
+  "meta": {
+   "_Event Date": [
+    "2027-02-03",
+    "2027-02-17",
+    "2027-03-03",
+    "2027-03-17",
+    "2027-03-31",
+    "2027-04-07",
+    "2027-04-21"
+   ],
+   "_Event Time": "15:30",
+   "_EventEndTime": "16:30",
+   "_Event Group Occasions": false,
+   "_event_location": "",
+   "_event_location_coords": ""
+  },
+  "class_list": [
+   "post-18127",
+   "event",
+   "type-event",
+   "status-publish",
+   "has-post-thumbnail",
+   "hentry",
+   "event-tag-crafts",
+   "event-tag-family",
+   "event-tag-kids",
+   "event-tag-music",
+   "event-tag-story-time"
+  ]
+ },
+ {
+  "link": "https://lplonline.org/events/library-closed-for-martin-luther-king-jr-day-4/",
+  "title": {
+   "rendered": "Library CLOSED for Martin Luther King Jr. Day"
+  },
+  "content": {
+   "rendered": "\n\n<div class=\"wp-block-image\">\n<figure class=\"aligncenter size-large\"><a href=\"https://lplonline.org/wp-content/uploads/2026/12/IG-SQUARE-Martin-Luther-King-Jr.-Day-2027.png\" target=\"_blank\" rel=\" noopener\"></a></figure>\n</div>\n\n\n<p class=\"has-text-align-center wp-block-paragraph\">The Library will be <strong>CLOSED </strong>on Monday, January 18th in observance of Martin Luther King Jr. Day. <br />We will reopen at 9:30am on Tuesday, January 19th.</p>\n"
+  },
+  "meta": {
+   "_Event Date": [
+    "2027-01-18"
+   ],
+   "_Event Time": "",
+   "_EventEndTime": "",
+   "_Event Group Occasions": false,
+   "_event_location": "",
+   "_event_location_coords": ""
+  },
+  "class_list": [
+   "post-18163",
+   "event",
+   "type-event",
+   "status-publish",
+   "hentry"
+  ]
+ },
+ {
+  "link": "https://lplonline.org/events/haiku-workshop/",
+  "title": {
+   "rendered": "Haiku Workshop"
+  },
+  "content": {
+   "rendered": "\n\n<div class=\"wp-block-image\">\n<figure class=\"aligncenter size-large is-resized\"></figure>\n</div>\n\n\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n\n\n\n<h4 class=\"wp-block-heading\">For further information, contact:</h4>\n\n\n\n<h4 class=\"wp-block-heading\">·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; A Librarian, Lewiston Public Library, someone@example.org</h4>\n\n\n\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n\n\n\n<p class=\"wp-block-paragraph\"><strong>Join the Lewiston Public Library</strong> as we partner with a poet for a Haiku Workshop<strong>.</strong> We will be meeting on <a>Saturday, January 23<sup>rd</sup>, from 10:00-11:30am in the Couture Room at Lewiston Public Library,</a> 200 Lisbon Street, Lewiston, ME 04240.</p>\n\n\n\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n\n\n\n<p class=\"wp-block-paragraph\"></p>"
+  },
+  "meta": {
+   "_Event Date": [
+    "2027-01-23"
+   ],
+   "_Event Time": "10:00",
+   "_EventEndTime": "11:30",
+   "_Event Group Occasions": false,
+   "_event_location": "",
+   "_event_location_coords": ""
+  },
+  "class_list": [
+   "post-18160",
+   "event",
+   "type-event",
+   "status-publish",
+   "has-post-thumbnail",
+   "hentry",
+   "event-tag-adults"
+  ]
+ }
+]

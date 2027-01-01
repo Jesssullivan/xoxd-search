@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""City of Lewiston calendar and news flash feeds."""
+"""City of Lewiston calendar, news flash and alert feeds."""
 
 from __future__ import annotations
 
@@ -19,6 +19,31 @@ _GLUED = re.compile(r"(?<=[a-z0-9.])(?=(?:Lewiston|Auburn), ME)")
 
 def read_news(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
     return rss.news(src, get, now)
+
+
+def read_alerts(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
+    """What the Alert Center shows now. An alert says in words when it ends, so
+    it stays for ``src.keep`` after the feed last held it and no longer."""
+    host = urlsplit(src.url).netloc
+    docs = []
+    rows = rss.items(get(src.url))
+    for row in rows:
+        title, url = text.plain(rss.first(row, "title")), text.link_on(rss.first(row, "link"), host)
+        if not title or not url:
+            continue
+        docs.append(
+            Doc(
+                kind="notice",
+                title=title,
+                url=url,
+                text=text.cut(text.plain(rss.first(row, "description")), 300),
+                place=src.area,
+                published_at=rss.published(row),
+                expires_at=now + src.keep,
+            )
+        )
+    some_usable(len(rows), len(docs))
+    return docs
 
 
 def read_calendar(src: Source, get: Get, now: dt.datetime) -> list[Doc]:

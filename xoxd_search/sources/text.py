@@ -30,6 +30,8 @@ _TAG = re.compile(r"<(?=[A-Za-z/!?])")
 MAX_ESCAPES = 4
 _LINK = re.compile(r"(?:https?://|www\.)\S+", re.I)
 _SPACE = re.compile(r"\s+")
+_BLOCK_END = re.compile(r"</(?:p|h[1-6]|li|div)>", re.I)
+_CLOSURE = re.compile(r"\bclos(?:ed|ure)\b|\bclosing (?:at|early)\b|\bcancell?ed\b|\bpostponed\b", re.I)
 
 
 class _Text(html.parser.HTMLParser):
@@ -84,12 +86,27 @@ def plain(markup: object) -> str:
     return scrub(strip_tags(markup)) if isinstance(markup, str) else ""
 
 
+def about(markup: object) -> str:
+    """``plain`` of the paragraphs that name no one to write to or to call. What
+    stands beside a mail address or a phone number is most often a name."""
+    if not isinstance(markup, str):
+        return ""
+    words = (strip_tags(part) for part in _BLOCK_END.split(markup))
+    return " ".join(w for w in words if w and scrub(w) == w and not w.casefold().endswith("contact:"))
+
+
 def cut(text: str, limit: int) -> str:
     """At most ``limit`` characters, ending at a word."""
     if len(text) <= limit:
         return text
     head = text[: limit - 3]
     return (head.rpartition(" ")[0] or head).rstrip(" ,.;:") + "..."
+
+
+def is_closure(title: str) -> bool:
+    """Whether a calendar title says that something does not take place, such as
+    "Library CLOSED for Juneteenth". That is a notice and nothing to go to."""
+    return bool(_CLOSURE.search(title))
 
 
 def link_on(url: object, host: str) -> str | None:

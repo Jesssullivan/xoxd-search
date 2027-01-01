@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(not URL or psycopg is None, reason="XOXD_TEST_PG
 
 from xoxd_search import ingest, migrate, runtime  # noqa: E402
 from xoxd_search.local import STRONG  # noqa: E402
-from xoxd_search.local_index import LocalIndex, bounded  # noqa: E402
+from xoxd_search.local_index import LocalIndex, bounded, is_meeting  # noqa: E402
 from xoxd_search.sources import SourceError  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
@@ -52,8 +52,12 @@ FILES = {
         "dla-events": "local/dla-events.json",
         "lewiston-calendar": "local/lewiston-calendar.xml",
         "lewiston-news": "local/lewiston-news.xml",
+        "lewiston-alerts": "local/lewiston-alerts.xml",
+        "auburn": "local/auburn-calendar.json",
+        "lewiston-library": "local/lewiston-library.json",
         "sunjournal": "local/sunjournal.xml",
         "mainepublic": "local/mainepublic.xml",
+        "maine-morning-star": "local/morningstar.xml",
     }.items()
 }
 
@@ -157,8 +161,23 @@ def test_no_ordinary_search_is_strong(db):
 
 def test_meetings_come_after_public_events(db):
     items = found(db, "LA events")
-    assert items[-1].title == "City Council Workshop & Meeting" and "Meeting" in items[-2].title
-    assert items[0].starts_at < items[1].starts_at and items[1].starts_at > items[-1].starts_at
+    meetings = [is_meeting(i.title) for i in items]
+    assert meetings == sorted(meetings) and meetings[-1]
+    public = [i.starts_at for i in items if not is_meeting(i.title)]
+    assert len(public) >= 2 and public == sorted(public) and items[-1].starts_at < public[-1]
+
+
+@pytest.mark.parametrize(
+    "query, strong",
+    [
+        ("school-age storytime", True), ("storytime lewiston", False), ("library closed", True), ("haiku workshop", True),
+        ("martin luther king jr day", False), ("homelessness committee", True), ("community forest", False),
+        ("community forest working group", True), ("community forest lewiston", True),
+    ],
+)
+def test_everyday_titles_answer_strongly_only_when_they_are_meant(db, query, strong):
+    items = found(db, query)
+    assert items and (items[0].score >= STRONG) is strong
 
 
 def _add(conn, source, kind, title, url, text="", starts=None, ends=None, published=None, expires="now() + interval '40 days'"):
@@ -251,9 +270,9 @@ def test_a_loose_match_is_there_and_not_strong(db):
 
 
 def test_a_short_list_holds_every_calendar(db):
-    items = LocalIndex(Pool(db)).items("events", 2, 5.0)
-    assert {i.source for i in items} == {"dla-events", "lewiston-calendar"}
-    assert items[0].starts_at < items[1].starts_at
+    items = LocalIndex(Pool(db)).items("events", 3, 5.0)
+    assert {i.source for i in items} == {"dla-events", "lewiston-calendar", "lewiston-library"}
+    assert items[0].starts_at < items[1].starts_at < items[2].starts_at
 
 
 @pytest.mark.parametrize("change", ["expires_at = now()", "ends_at = now() - interval '1 minute'"])
@@ -266,8 +285,13 @@ def test_expired_and_past_rows_are_never_shown(db, change):
 
 
 class Near:
+    refused = False
+
     def embed(self, text):
         return [1.0] + [0.0] * 1023
+
+    def embed_result(self, text):
+        return self.embed(text), None
 
 
 def test_neighbours_of_the_same_space_within_the_floor(db):

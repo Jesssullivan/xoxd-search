@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from xoxd_search import ingest  # noqa: E402
+from xoxd_search import embed, ingest  # noqa: E402
 from xoxd_search.sources import Doc, Source, SourceError  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
@@ -166,20 +166,59 @@ def test_news_that_left_the_feed_stays():
 
 
 class Embedder:
-    def __init__(self, good):
-        self.good, self.texts = good, []
+    """Answers each text but those of ``bad``, until ``good`` calls are done."""
 
-    def embed(self, text):
+    refused = False
+
+    def __init__(self, good=1000, bad=(), reason=embed.SKIP_FAILED):
+        self.good, self.bad, self.reason, self.texts = good, bad, reason, []
+
+    def embed_result(self, text):
         self.texts.append(text)
-        return [1.0] + [0.0] * 1023 if len(self.texts) <= self.good else None
+        if len(self.texts) > self.good:
+            return None, self.reason
+        if text.split(".")[0] in self.bad:
+            return None, embed.SKIP_FAILED
+        return [1.0] + [0.0] * 1023, None
 
 
-def test_embedding_asks_for_allowed_sources_and_stops_at_the_first_refusal():
-    conn, gateway = Conn(), Embedder(good=1)
+def embedded(conn):
+    return [p["id"] for p in conn.given(ingest.EMBEDDED_SQL)]
+
+
+def test_embedding_asks_for_allowed_sources_and_stops_at_a_refusal():
+    conn, gateway = Conn(), Embedder(good=1, reason=embed.SKIP_REFUSED)
     code, _ = run(conn, [source("a", embed=True), source("b")], embedder=gateway, space="bge-m3-q8_0")
     assert code == 0  # words still answer
     assert conn.given(ingest.UNEMBEDDED_SQL)[0]["sources"] == ["a"]
-    assert len(gateway.texts) == 2 and [p["id"] for p in conn.given(ingest.EMBEDDED_SQL)] == [0]
+    assert len(gateway.texts) == 2 and embedded(conn) == [0]
+
+
+def test_a_row_that_fails_alone_holds_back_no_other():
+    conn, gateway = Conn(), Embedder(bad=("t0",))
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [1, 2] and gateway.texts[1] == ingest.EMBED_PROBE
+
+
+def test_a_fault_of_the_network_ends_the_step():
+    conn, gateway = Conn(), Embedder(good=1)
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    # The row, then the known text. Row 2 is not asked for.
+    assert embedded(conn) == [0] and len(gateway.texts) == 3 and gateway.texts[-1] == ingest.EMBED_PROBE
+
+
+def test_a_503_ends_the_step_with_no_further_call():
+    conn, gateway = Conn(), Embedder(good=1)
+    gateway.refused = True
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [0] and len(gateway.texts) == 2
+
+
+def test_known_texts_count_toward_the_calls_of_a_run(monkeypatch):
+    monkeypatch.setattr(ingest, "MAX_EMBEDS", 2)
+    conn, gateway = Conn(), Embedder(bad=("t0",))
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s")
+    assert embedded(conn) == [] and len(gateway.texts) == 2
 
 
 def test_status_names_last_success_staleness_and_why_a_source_is_off():

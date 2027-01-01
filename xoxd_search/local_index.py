@@ -151,7 +151,7 @@ LIMIT {NEAR_ROWS}
 # ask what is on mean them, so they come after everything else unless the query
 # has such a word itself.
 MEETING = (
-    r"\m(meetings?|(sub)?committees?|councils?|commissions?|task force|board of"
+    r"\m(meetings?|(sub)?committees?|councils?|commissions?|task force|working group|board of"
     r"|(school|planning|zoning|finance|appeals|advisory|library) board)\M"
 )
 # Headlines near first. The two cities, without the university in Alabama.
@@ -492,6 +492,25 @@ def _same_thing(words: str, title: str) -> bool:
     return bool(names) and _singular(words.split()[-1]) == _singular(names[-1])
 
 
+# Their titles are everyday words: "Teen Video Games", "Library CLOSED for
+# Memorial Day", "Parks & Recreation Advisory Board".
+_EVERYDAY = frozenset({"auburn", "lewiston-library"})
+_LOCAL_HINTS = frozenset({"library", "offices"})
+
+
+def _meant_here(ask: Ask, words: list[str], title: str) -> bool:
+    """May a title of ``_EVERYDAY`` answer this query? When the query says the
+    whole title, names this area, asks for events or has a word for a public
+    meeting, the library or the city's offices. "video games" has none."""
+    return (
+        ask.near
+        or ask.kind == "event"
+        or not _LOCAL_HINTS.isdisjoint(words)
+        or is_meeting(ask.words)
+        or set(words).issuperset(match.query_tokens(title))
+    )
+
+
 def _keep(words: str, row: tuple) -> bool:
     """Is one row of the full text leg worth showing?"""
     kind, title = row[2], row[3]
@@ -512,7 +531,8 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
       and is not strong.
     - An event or a notice: ``local.is_strong_notice`` over its title. Or the
       query says "events" and names this area, and each word is a sure match
-      in the title or the place: "jazz events in Lewiston".
+      in the title or the place: "jazz events in Lewiston". An item of
+      ``_EVERYDAY`` needs more: see :func:`_meant_here`.
     - News: the same rule over the headline, and the query must say "news" or
       name this area. Two everyday words share a headline too often.
     """
@@ -544,6 +564,7 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
                 and all(m is not None and m.sure for m in hit.matches)
                 and any(local.tells(word) for word in words)
             )
+            good = good and (hit.item[1] not in _EVERYDAY or _meant_here(ask, words, hit.item[3]))
         if good:
             strong.add(hit.item[0])
     return strong
