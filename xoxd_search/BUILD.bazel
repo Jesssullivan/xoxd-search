@@ -12,6 +12,7 @@ py_library(
         "tool_page/*",
         "widget/*",
     ]) + [
+        "agent_contract.json",
         "local_intents.json",
         "local_seed.json",
         "waitlist-bounds.json",
@@ -28,6 +29,7 @@ filegroup(
         "tool_page/*",
         "widget/*",
     ]) + [
+        "agent_contract.json",
         "local_intents.json",
         "local_seed.json",
         "waitlist-bounds.json",

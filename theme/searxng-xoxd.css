@@ -783,6 +783,55 @@ form.xoxd-busy #send_search::after {
 	}
 }
 
+/* --- notes for AI agents (agents.html) -----------------------------------
+ * A code block scrolls sideways in its own box, so the page never does. */
+.xoxd-agents {
+	max-width: 44rem;
+	margin: 0 auto;
+	padding: 0 1rem 1rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.xoxd-agents h1 {
+	font-size: 1.6rem;
+	margin: 1rem 0 0.5rem;
+}
+
+.xoxd-agents h2 {
+	font-size: 1.25rem;
+	margin: 2rem 0 0.5rem;
+}
+
+.xoxd-agents h3 {
+	font-size: 1rem;
+	margin: 1.25rem 0 0.5rem;
+}
+
+.xoxd-agents ul {
+	margin: 0.75rem 0;
+	padding-inline-start: 1.5rem;
+}
+
+.xoxd-agents li {
+	margin: 0.4rem 0;
+}
+
+.xoxd-agents pre {
+	margin: 0.75rem 0;
+	padding: 0.75rem 1rem;
+	overflow-x: auto;
+	overflow-wrap: normal;
+	font-size: 0.85rem;
+	border: var(--default-border-width, 1px) solid var(--color-result-border);
+	background: var(--color-result-background);
+}
+
+/* Upstream wraps "pre code". A command cut in two lines copies badly. */
+.xoxd-agents pre code {
+	white-space: pre;
+}
+
 /* --- near you in Lewiston-Auburn (elements/xoxd_local.html) --------------
  * The block on a strong local match, else one slim strip. Both sit in the
  * page flow from the first paint. */
