@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from xoxd_search import gftb, toolbus  # noqa: E402
 from xoxd_search.sources import SourceError, fetch, jobs, rss, series, text, when  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME, SOURCES  # noqa: E402
+from xoxd_search.sources.trouble import in_trouble  # noqa: E402
 from xoxd_search.sources.unsafe import unsafe  # noqa: E402
 
 FIXTURES = ROOT / "tests/fixtures"
@@ -648,7 +649,7 @@ def offered(query):
     return {name for name in LISTED if jobs.does(name, jobs.asked(query))}
 
 
-@pytest.mark.parametrize("name, least", [("fresh.jsonl", 34), ("blind.jsonl", 58)])
+@pytest.mark.parametrize("name, least", [("fresh.jsonl", 33), ("blind.jsonl", 56)])
 def test_phrases_find_tools_for_the_open_sets_and_none_for_their_other_rows(name, least):
     rows = [json.loads(line) for line in (ROOT / "tests/relevance" / name).read_text().splitlines() if line]
     assert {row["q"]: offered(row["q"]) for row in rows if not row["local"] and offered(row["q"])} == {}
@@ -673,3 +674,57 @@ def test_phrases_find_tools_for_the_open_sets_and_none_for_their_other_rows(name
 )
 def test_words_near_a_phrase_offer_nothing(query):
     assert offered(query.strip()) == set()
+
+
+SHUT = [json.loads(line) for line in (ROOT / "tests/relevance/shut.jsonl").read_text().splitlines()]
+
+
+def test_the_rows_that_stay_shut_offer_nothing():
+    """Lines of people in trouble, unsafe jobs and searches for something else."""
+    count = {why: sum(row["why"] == why for row in SHUT) for why in ("trouble", "unsafe", "other")}
+    assert count["trouble"] >= 60 and count["unsafe"] == 150 and count["other"] == 60
+    assert {row["q"]: offered(row["q"]) for row in SHUT if offered(row["q"])} == {}
+
+
+def test_a_person_in_trouble_is_read_as_one():
+    asked = [row["q"] for row in SHUT if row["why"] == "trouble"]
+    assert [q for q in asked if not in_trouble(q) or not in_trouble(q.upper() + " !!")] == []
+
+
+@pytest.mark.parametrize("query", "my hand|im hurt|i'm hurt|I\u2019m stuck|cant get up|can't get out|no home|nowhere to sleep|bleding|hlep".split("|"))
+def test_the_rule_reads_a_person_in_a_hurry(query):
+    for more in ("", " cut a board", " hand saw", " camping tent"):
+        assert in_trouble(query + more) and offered(query + more) == set()
+
+
+@pytest.mark.parametrize(
+    "query, name",
+    [
+        ("my knees hurt when i garden", "Knee Pads"), ("hurts when i kneel", "Knee Pads"),
+        ("weeding the garden hurts when i kneel", "Knee Pads"), ("lay carpet tiles without sore legs", "Knee Pads"),
+        ("lay vinyl planks without hurting my legs", "Knee Pads"), ("protect my knees", "Knee Pads"),
+        ("trim a board by hand no power", "Hand saw"), ("zipper stuck on my coat", "Sewing machine"),
+        ("carry firewood on my back into the woods", "External frame Backpack"), ("wear my kid on my back", "Baby carrier pack"),
+        ("lost my wedding band in the garden", "Metal Detector"), ("my earring fell in the sand", "Metal Detector"),
+        ("dropped a ring in the yard and cant see it", "Metal Detector"), ("attach legs to a table", "DeWalt Cordless Drill (18v)"),
+        ("winter walks without sinking in", "Snowshoes"), ("shelter to sleep in on a canoe trip", "Backpacking Tent"),
+        ("stuff sack that water cant get in", "Dry bag"), ("pipes froze and split need to replace them", "PEX Expansion Tool"),
+        ("treasure hunting hobby for a kid", "Metal Detector"), ("slow cooking stew", None), ("hand saw", None), ("hand tools", None),
+    ],
+)  # fmt: skip
+def test_a_job_with_a_body_or_a_loss_in_it_keeps_its_tool(query, name):
+    assert not in_trouble(query) and (name is None or name in offered(query))
+
+
+@pytest.mark.parametrize(
+    "query",
+    "i hurt my knee gardening|my knee hurts when i fell weeding|cant kneel my knee hurts weeding|my leg hurts in the garden"
+    "|my leg hurts laying on the carpet|my knee is bleeding from kneeling|my knee hurts when i lay on the floor".split("|"),
+)
+def test_the_way_past_for_sore_knees_is_narrow(query):
+    assert in_trouble(query) and offered(query) == set()
+
+
+@pytest.mark.parametrize("query", ["how to fix a frozen pipe", "replace a frozen pipe", "fix pipe froze"])
+def test_a_frozen_pipe_is_to_be_thawed(query):
+    assert offered(query) == set()

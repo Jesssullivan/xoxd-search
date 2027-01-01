@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from xoxd_search import gftb, local, toolbus, tool_page, widget, zone
+from xoxd_search import gftb, local, local_block, place, toolbus, tool_page, widget, zone
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -464,6 +464,20 @@ def test_the_chamber_is_one_plain_link(query):
 def test_a_job_finds_its_tools_in_memory_and_none_is_strong(query):
     answer = local.lookup(query, limit=10)
     assert {"Circular Saw", "Hand saw"} <= {i.title for i in answer.items if i.kind == "tool"} and not answer.strong
+
+
+def shown(query, lang="en"):
+    """The tools of the block, by their own name or by a job."""
+    read = place.read(query, lang)
+    now = dt.datetime.fromtimestamp(NOW, dt.timezone.utc)
+    items = local_block.chosen(local.lookup(read.local_query, read.local_lang, 10), read, now)
+    return [i.title for i in items if i.kind == "tool"]
+
+
+def test_no_tool_shows_for_a_person_in_trouble_or_an_unsafe_job():
+    rows = [json.loads(line) for line in Path(__file__).with_name("relevance").joinpath("shut.jsonl").read_text().splitlines()]
+    assert {row["q"]: shown(row["q"], row["lang"]) for row in rows if shown(row["q"], row["lang"])} == {}
+    assert shown("drill") and shown("hand saw") and not shown("help drill") and not shown("bleeding hand saw")
 
 
 def test_another_name_finds_its_tools_in_the_order_of_the_list():

@@ -858,7 +858,10 @@ processes. `xoxd_search/local_index.py` is the provider
   the sewing machine and "zipper" alone nothing. Saws, tents, packs, the child
   carrier and the metal detector have only phrases that leave little room for a
   danger. Phrases are not in the stored words. A new drill on the list needs no
-  edit. The table is this repository's,
+  edit. `sources/trouble.py` closes every tool block, a tool by its own name
+  included, for a person who is hurt, stuck, lost or without a home.
+  `tests/relevance/shut.jsonl` holds rows that stay empty. The table is this
+  repository's,
   matched and embedded and never shown. A change to it changes the stored
   words, so the next ingest run drops those vectors and makes new ones.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when

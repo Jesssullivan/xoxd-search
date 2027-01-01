@@ -28,6 +28,7 @@ import functools
 import re
 
 from .. import match
+from .trouble import in_trouble
 
 
 def _words(text: str) -> frozenset[str]:
@@ -192,7 +193,7 @@ KINDS: tuple[Kind, ...] = (
             _said("install hang mount put", "towel coat curtain hat key shelf", "bar rack hook bracket rod", beside="wall"),
             _said("install hang mount put", "blind", beside="window"),
             _said("hang mount", "picture mirror", beside="heavy large wall"),
-            _said("attach screw bolt", "leg", "table bench desk"),
+            _said("attach", "leg", "table bench desk"),
             _said("assemble", "furniture bed desk dresser table " + _SHELVES, beside="ikea frame"),
             _said("put", "together", "furniture bed desk dresser table " + _SHELVES, beside="ikea frame"),
             _said("fasten attach screw", "plywood board bracket", "stud", beside="wall shelf"),
@@ -218,7 +219,6 @@ KINDS: tuple[Kind, ...] = (
         phrases=(
             # No "old" here either, and no paint. A deck's wood may be treated.
             _said("prep sand smooth", "new bare", "pine oak maple wood wooden", beside=_MADE_OF_WOOD + " before staining stain"),
-            _said("splinter", "table bench", beside="picnic wood wooden"),
             _said("refresh refinish sand smooth", "butcher", "block", beside="counter countertop"),
             _said("water", "ring", "table", beside="coffee wood wooden"),
             _said("filler", "flush smooth sand", "wood board", beside="make"),
@@ -288,7 +288,8 @@ KINDS: tuple[Kind, ...] = (
         phrases=(
             _said("run replace connect install", "water", "line", beside="leaky leaking bathroom basement kitchen sink under"),
             _said("connect swap replace join", "plastic", "water", "pipe tubing", beside="copper under sink"),
-            _said("pipe", "froze frozen burst", "replace fix", beside="split water"),
+            # A frozen pipe alone is to be thawed.
+            _said("pipe", "burst split", "replace fix", beside="froze frozen water"),
             _said("plumb", "sink", beside="utility laundry bathroom kitchen"),
         ),
     ),
@@ -308,7 +309,7 @@ KINDS: tuple[Kind, ...] = (
             # "ripped jeans" are for sale.
             _said("rip tear", "pants shirt coat jacket dress skirt", beside="work"),
             _said("take let", "waist", "dress skirt pants jacket"),
-            _said("take", "dress skirt", beside="bridesmaid prom wedding"),
+            _said("take", "dress skirt", "bridesmaid prom wedding"),
             _said("make sew", "cushion pillow", "cover", beside="couch sofa fabric"),
             _said("make sew", "costume", beside="halloween kid"),
             _said("make sew", "mask", "fabric cotton cloth", beside="face"),
@@ -349,8 +350,8 @@ KINDS: tuple[Kind, ...] = (
         phrases=(
             # No word for winter, a stove or tonight: those need more than a tent.
             _said("camping", "gear", "two three four first own", beside="time person people"),
-            _said("camp sleep", "backyard campground", beside="kid weekend"),
-            _said("sleep", "wood", "weekend"),
+            # Nor "sleep" alone: that may be a person with no home.
+            _said("camp", "backyard campground", beside="kid weekend"),
             _said("shelter", "canoe camping backpacking hiking", beside="sleep trip"),
         ),
     ),
@@ -384,7 +385,7 @@ KINDS: tuple[Kind, ...] = (
         jobs=(_job("walk", "snow", "deep winter trail"), _job("hike", "snow", extra="deep winter trail")),
         words="winter hiking trail",
         phrases=(
-            _said("winter snow snowy", "sink sinking", beside="walk walking"),
+            _said("winter snow snowy", "sink sinking", "walk walking hike hiking"),
             _said("hike walk", "deep", "powder"),
             _said("winter", "hike hiking", "gear"),
         ),
@@ -413,8 +414,10 @@ KINDS: tuple[Kind, ...] = (
         "kneel flooring tile",
         phrases=(
             _said("kneel kneeling", "floor flooring tile garden weeding", beside="hurt put putting"),
-            # "my legs hurt when i lay down" is for a doctor.
-            _said("knee leg", "hurt hurting sore protect", "tile carpet vinyl plank grouting weeding", beside="lay laying floor garden"),
+            # The work must be named: trouble.py reads the rest as a person who is hurt.
+            _said("knee leg", "hurt hurting sore protect", "lay laying install put putting", "tile carpet vinyl plank flooring", beside="floor"),
+            _said("knee leg", "hurt hurting sore protect", "grouting weeding gardening garden scrubbing", beside="floor tile"),
+            _said("kneel kneeling", "hurt sore", beside="knee leg"),
             _said("cushion", "scrub scrubbing", "floor", beside="knee"),
             _said("grout grouting", "floor", "comfortably comfortable", beside="bathroom tile"),
         ),
@@ -486,7 +489,9 @@ _GENERAL = _words("make put keep fix find check remove install pick clean turn r
 
 def asked(query: str) -> tuple[str, ...]:
     """The words of ``query`` that may name a job or a kind of tool, in order.
-    None when it names something else."""
+    None when it names something else or reads like one of a person in trouble."""
+    if in_trouble(query):
+        return ()
     tokens = match.tokenize(query)
     pairs = set(zip(tokens, tokens[1:]))
     if not _NAMES.isdisjoint(pairs) or ("best" in tokens and _BEST_WAY.isdisjoint(pairs)):
