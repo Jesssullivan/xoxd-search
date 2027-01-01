@@ -12,6 +12,7 @@ import dataclasses
 import datetime as dt
 import importlib.util
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,9 @@ def memory(monkeypatch):
     monkeypatch.setattr(gftb, "INDEX", site)
     monkeypatch.setattr(toolbus, "FEEDS", reader)
     monkeypatch.setattr(local.time, "time", lambda: NOW)
+    # A test that names no deadline is not about time: a busy host must not
+    # decide what it finds.
+    monkeypatch.setattr(local.lookup, "__defaults__", ("en", 5, 2.0))
 
 
 def urls(answer):
@@ -403,7 +407,7 @@ def test_before_the_first_read_nothing_is_known(monkeypatch):
 
 
 def _extra(query, lang, limit, deadline_s):
-    assert 0 < deadline_s <= 0.2 and lang == "so"
+    assert 0 < deadline_s <= 2.0 and lang == "so"
     return [
         local.LocalItem("dla", "event", "Art walk", "https://example.org/walk", score=0.9),
         local.LocalItem("dla", "tool", "Same address", DRILL, score=0.1),
@@ -422,6 +426,28 @@ def test_a_second_provider_joins_by_one_name_and_a_broken_one_is_left_out(monkey
     assert urls(answer).count(DRILL) == 1
     assert next(i for i in answer.items if i.url == DRILL).title.startswith("DeWalt")
     assert "RuntimeError" in caplog.text and "visitor" not in caplog.text and "drill" not in caplog.text
+
+
+def test_each_provider_has_a_share_of_the_time_and_memory_is_first(monkeypatch):
+    got = []
+
+    def takes(seconds):
+        def provider(query, lang, limit, deadline_s):
+            got.append(deadline_s)
+            time.sleep(seconds(deadline_s))
+            return []
+
+        return provider
+
+    assert local.PROVIDERS[0] == "xoxd_search.local:memory_items"
+    for first, second in ((lambda s: 0, (0.7, 0.81)), (lambda s: s, (0.2, 0.33))):
+        got.clear()
+        monkeypatch.setattr(local, "_load", {"m": takes(first), "x": takes(lambda s: s)}.__getitem__)
+        monkeypatch.setattr(local, "PROVIDERS", ["m", "x"])
+        started = time.monotonic()
+        local.lookup("drill", deadline_s=1.0)
+        assert time.monotonic() - started < 1.0  # some of it is kept back
+        assert 0.4 < got[0] <= 0.48 and second[0] < got[1] <= second[1]
 
 
 def test_the_registered_names_load():

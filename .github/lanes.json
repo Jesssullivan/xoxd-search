@@ -13,12 +13,10 @@
         "//tests:embed_client_test",
         "//tests:engines_test",
         "//tests:extensions_test",
-        "//tests:gftb_test",
         "//tests:image_test",
         "//tests:justfile_test",
         "//tests:lanes_test",
         "//tests:latency_test",
-        "//tests:local_test",
         "//tests:onion_test",
         "//tests:pilot_test",
         "//tests:publication_test",
@@ -28,12 +26,30 @@
         "//tests:suggest_test",
         "//tests:theme_test",
         "//tests:timing_test",
-        "//tests:tool_page_test",
-        "//tests:toolbus_test",
         "//tests:ux_test",
         "//tests:valkey_test",
         "//tests:vendor_test",
-        "//tests:version_test",
+        "//tests:version_test"
+      ],
+      "capability": "rbe-linux-x86_64",
+      "result": {
+        "mode": "status-only"
+      },
+      "bazel_options": [
+        "--@rules_python//python/config_settings:bootstrap_impl=script"
+      ]
+    },
+    "tests-local": {
+      "command": "test",
+      "targets": [
+        "//tests:gftb_test",
+        "//tests:ingest_test",
+        "//tests:local_index_test",
+        "//tests:local_pg_test",
+        "//tests:local_sources_test",
+        "//tests:local_test",
+        "//tests:tool_page_test",
+        "//tests:toolbus_test",
         "//tests:widget_element_test",
         "//tests:widget_test"
       ],

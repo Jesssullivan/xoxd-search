@@ -49,6 +49,11 @@ def test_no_test_is_in_two_rows():
     assert sorted(t for t in set(targets) if targets.count(t) > 1) == []
 
 
+def test_no_row_holds_more_targets_than_the_plan_allows():
+    # GF refuses the whole plan, every row of it, when one row names over 32.
+    assert {n: len(row["targets"]) for n, row in LANES["actions"].items() if not 1 <= len(row["targets"]) <= 32} == {}
+
+
 BOOTSTRAP = "--@rules_python//python/config_settings:bootstrap_impl=script"
 
 

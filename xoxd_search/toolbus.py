@@ -164,8 +164,8 @@ def feed_get(path: str, timeout: float, max_bytes: int) -> gftb.Response:
     return gftb.request(HOST, _TARGET, path, timeout, max_bytes, accept="application/json")
 
 
-def read_feed(path: str, key: str, fetch: gftb.Fetch) -> list[t.Any]:
-    """The list under ``key``, or :class:`gftb.FetchError`. A redirect is a
+def feed_body(path: str, fetch: gftb.Fetch = feed_get) -> bytes:
+    """The JSON text of one feed, or :class:`gftb.FetchError`. A redirect is a
     failure like any other status: its ``Location`` is never read."""
     if path not in FEED_PATHS:
         raise gftb.Refused("path")
@@ -174,14 +174,23 @@ def read_feed(path: str, key: str, fetch: gftb.Fetch) -> list[t.Any]:
         raise gftb.FetchError(f"status {resp.status}")
     if "json" not in resp.headers.get("content-type", "").lower():
         raise gftb.FetchError("not json")
+    return resp.body
+
+
+def feed_rows(body: bytes, key: str) -> list[t.Any]:
+    """The list under ``key``, or :class:`gftb.FetchError`."""
     try:
-        doc = json.loads(resp.body)
+        doc = json.loads(body)
     except (ValueError, RecursionError) as exc:
         raise gftb.FetchError("does not parse") from exc
     rows = doc.get(key) if isinstance(doc, dict) else None
     if not isinstance(rows, list):
         raise gftb.FetchError("wrong shape")
     return rows
+
+
+def read_feed(path: str, key: str, fetch: gftb.Fetch) -> list[t.Any]:
+    return feed_rows(feed_body(path, fetch), key)
 
 
 # --- parsing ------------------------------------------------------------------
@@ -318,7 +327,7 @@ def parse_notice(row: t.Any) -> Notice | None:
 Row = t.TypeVar("Row", Tool, Notice)
 
 
-def _parse(rows: list[t.Any], parse: t.Callable[[t.Any], Row | None], most: int) -> list[Row]:
+def usable(rows: list[t.Any], parse: t.Callable[[t.Any], Row | None], most: int) -> list[Row]:
     """The usable rows, each link once. An empty feed is an answer. A feed
     with rows and no usable one is a failure, so the last good copy stays."""
     out: dict[str, Row] = {}
@@ -418,11 +427,11 @@ class FeedReader:
         """Read both feeds once. One that fails leaves the other alone."""
 
         def tools() -> dict[str, t.Any]:
-            rows = _parse(read_feed(TOOLS_PATH, "tools", self._fetch), parse_tool, MAX_TOOLS)
+            rows = usable(read_feed(TOOLS_PATH, "tools", self._fetch), parse_tool, MAX_TOOLS)
             return {"tools": match.Index(map(_tool_entry, rows)), "tools_at": self._wall()}
 
         def notices() -> dict[str, t.Any]:
-            rows = _parse(read_feed(NOTICES_PATH, "notices", self._fetch), parse_notice, MAX_NOTICES)
+            rows = usable(read_feed(NOTICES_PATH, "notices", self._fetch), parse_notice, MAX_NOTICES)
             return {"notices": match.Index(map(_notice_entry, rows)), "notices_at": self._wall()}
 
         before = self._feeds

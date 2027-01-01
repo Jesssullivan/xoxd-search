@@ -42,6 +42,11 @@ MAX_QUERY_CHARS = 200
 MAX_LIMIT = 50
 # The most the matcher may take for one search.
 MATCH_SECONDS = 0.1
+# The part of a deadline no provider gets. The caller stops waiting at the
+# deadline, and an answer that comes with it is lost, the tools included.
+KEPT_BACK = 0.2
+# The part of the time left that one provider may take while another waits.
+SHARE = 0.6
 
 
 @dataclasses.dataclass(frozen=True)
@@ -72,8 +77,10 @@ class LocalAnswer:
 Provider = t.Callable[[str, str, int, float], list[LocalItem]]
 
 # "module:function" names, asked in this order. Each loads at the first lookup.
+# What is in memory comes first: nothing after it can take its time.
 PROVIDERS: list[str] = [
     "xoxd_search.local:memory_items",
+    "xoxd_search.local_index:stored_items",
 ]
 
 
@@ -91,20 +98,21 @@ def start() -> None:
 
 def lookup(query: str, lang: str = "en", limit: int = 5, deadline_s: float = 0.2) -> LocalAnswer:
     """What the providers know about ``query``, each address once, best first.
-    It never raises. A provider whose turn comes after the deadline is not
-    asked. ``lang`` is the visitor's language tag, a hint for a provider."""
+    It never raises. A provider gets ``SHARE`` of the time that is left when its
+    turn comes, the last one all of it, and ``KEPT_BACK`` stays over. ``lang``
+    is the visitor's language tag, a hint for a provider."""
     text = " ".join((query or "").split())[:MAX_QUERY_CHARS]
     limit = min(limit, MAX_LIMIT)
     if not text or limit < 1:
         return LocalAnswer()
-    end = time.monotonic() + deadline_s
+    end = time.monotonic() + deadline_s * (1 - KEPT_BACK)
     best: dict[str, LocalItem] = {}
-    for name in PROVIDERS:
-        left = end - time.monotonic()
-        if left <= 0:
+    for at, name in enumerate(PROVIDERS):
+        share = (end - time.monotonic()) * (SHARE if at + 1 < len(PROVIDERS) else 1)
+        if share <= 0:
             break
         try:
-            for item in _load(name)(text, lang, limit, left):
+            for item in _load(name)(text, lang, limit, share):
                 if item.url not in best or item.score > best[item.url].score:
                     best[item.url] = item
         except Exception as exc:  # pylint: disable=broad-except
@@ -160,7 +168,7 @@ def _is_slip(token: str, word: str) -> bool:
     return match.edit_distance(token, word, 1) == 1 and match.is_sure(token, word, match.FUZZY_ONE)
 
 
-def _tool_words(query: str, known: match.Index) -> tuple[list[str], set[str]]:
+def tool_words(query: str, known: match.Index) -> tuple[list[str], set[str]]:
     """The words that name a tool, and the filler the query held. Misspelled
     filler is filler too, unless a tool carries that word."""
     words: list[str] = []
@@ -193,12 +201,12 @@ def _says(word: str, last: str) -> bool:
     return _surely(word, last) and not (last.startswith(word) and len(last) > len(word) + 1)
 
 
-def _tells(token: str) -> bool:
+def tells(token: str) -> bool:
     """False for a word too general to say which tool, and for a number."""
     return token not in GENERAL and token not in FILLER and not token.isdigit()
 
 
-def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[str]) -> bool:
+def is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[str]) -> bool:
     """True when the query asks for this tool and not for something else that
     shares its words.
 
@@ -224,12 +232,22 @@ def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[
         return False
     last = name[-1] if name else ""
     if filler & BORROWING:
-        return any(_says(word, last) or (_tells(word) and word in name) for word in words)
+        return any(_says(word, last) or (tells(word) and word in name) for word in words)
     if not all(m.sure_name for m in hit.matches):
         return False
     if len(words) == 1 and "tool" not in filler:
-        return _tells(last) and _says(words[0], last)
-    return any(_tells(token) and _surely(word, token) for word in words for token in name)
+        return tells(last) and _says(words[0], last)
+    return any(tells(token) and _surely(word, token) for word in words for token in name)
+
+
+def is_strong_notice(hit: match.Hit[t.Any], words: list[str]) -> bool:
+    """True for two words or more, each a sure match in the title, and one of
+    them in the title as typed that is more than a general word."""
+    return (
+        len(words) > 1
+        and all(m is not None and m.sure_name for m in hit.matches)
+        and any(m and w != "help" and tells(w) and m.score >= match.NAME for w, m in zip(words, hit.matches))
+    )
 
 
 def _cut(text: str) -> str:
@@ -244,7 +262,7 @@ def _line(*parts: str) -> str:
 def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
     if not len(feeds.tools):
         return []
-    words, filler = _tool_words(query, feeds.tools)
+    words, filler = tool_words(query, feeds.tools)
     if not words:
         if not filler & LENDING:
             return []
@@ -272,7 +290,7 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[L
                 tool.name,
                 tool.url,
                 _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description),
-                score=0.8 + 0.2 * part if _is_strong_tool(hit, words, filler) else 0.2 + 0.2 * part,
+                score=0.8 + 0.2 * part if is_strong_tool(hit, words, filler) else 0.2 + 0.2 * part,
             )
         )
     return out
@@ -296,9 +314,7 @@ def _when(notice: toolbus.Notice) -> str:
 
 
 def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
-    """Notices that hold every word of the query. Strong: two words or more,
-    each a sure match in the title, and one of them in the title as typed that
-    is more than a general word."""
+    """Notices that hold every word of the query."""
     words = match.query_tokens(query)
     top = 4.0 * len(words) + match.NAME_EXACT_BONUS
     out = []
@@ -306,11 +322,7 @@ def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list
         notice = hit.item
         if None in hit.matches or not all(m.sure for m in hit.matches) or not toolbus.is_current(notice, now):
             continue
-        strong = (
-            len(words) > 1
-            and all(m.sure_name for m in hit.matches)
-            and any(w != "help" and _tells(w) and m.score >= match.NAME for w, m in zip(words, hit.matches))
-        )
+        strong = is_strong_notice(hit, words)
         out.append(
             LocalItem(
                 SOURCE,
@@ -353,10 +365,10 @@ def club_items(
 ) -> list[LocalItem]:
     """Tools, notices and pages that match, best first: sure matches, then
     pages, then tools and notices that share some words. The matcher stops
-    after ``MATCH_SECONDS``, or half of ``deadline_s`` if that is less, and
+    after ``MATCH_SECONDS``, or 0.8 of ``deadline_s`` if that is less, and
     the words it has read by then count."""
     now = time.time() if now is None else now
-    until = time.monotonic() + min(MATCH_SECONDS, deadline_s / 2)
+    until = time.monotonic() + min(MATCH_SECONDS, 0.8 * deadline_s)
     # Notices first: they are few, and a long tool list cannot starve them.
     found = _notices(query, feeds, now, until) + _tools(query, feeds, now, until) + _pages(query, index, limit)
     found = [item for item in found if item.kind == "page" or toolbus.is_public_link(item.url)]

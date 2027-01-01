@@ -1,0 +1,370 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The local index against a real PostgreSQL with pgvector (TIN-8889).
+
+Skipped unless ``XOXD_TEST_PG_URL`` names a throwaway server whose role may
+create databases and roles, and psycopg is installed. GF's rows have neither,
+so a change to the SQL is run by hand:
+
+    XOXD_TEST_PG_URL="host=/tmp/pg user=postgres dbname=postgres" python -m pytest tests/test_local_pg.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import os
+import signal
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).absolute().parents[1]
+sys.path.insert(0, str(ROOT))
+
+URL = os.environ.get("XOXD_TEST_PG_URL", "")
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+# Each test skips itself. A skip of the whole module collects nothing, pytest
+# then exits 5, and Bazel reads that as a failure.
+pytestmark = pytest.mark.skipif(not URL or psycopg is None, reason="XOXD_TEST_PG_URL or psycopg is missing")
+
+from xoxd_search import ingest, migrate, runtime  # noqa: E402
+from xoxd_search.local import STRONG  # noqa: E402
+from xoxd_search.local_index import LocalIndex, bounded  # noqa: E402
+from xoxd_search.sources import SourceError  # noqa: E402
+from xoxd_search.sources.registry import BY_NAME  # noqa: E402
+
+FIXTURES = ROOT / "tests/fixtures"
+UTC = dt.timezone.utc
+# The fixtures were recorded on January 1, 2027. now() in SQL is the server's
+# clock, so every time in the table moves by the days since.
+RECORDED = dt.datetime(2027, 1, 1, 6, 0, tzinfo=UTC)
+FILES = {
+    BY_NAME[name].url: FIXTURES / file
+    for name, file in {
+        "toolbus-tools": "toolbus-cards.json",
+        "toolbus-notices": "toolbus-notices.json",
+        "dla-events": "local/dla-events.json",
+        "lewiston-calendar": "local/lewiston-calendar.xml",
+        "lewiston-news": "local/lewiston-news.xml",
+        "sunjournal": "local/sunjournal.xml",
+        "mainepublic": "local/mainepublic.xml",
+    }.items()
+}
+
+
+def get(url):
+    return FILES[url].read_bytes()
+
+
+def connect(**kw):
+    return psycopg.connect(psycopg.conninfo.make_conninfo(URL, **kw), autocommit=True)
+
+
+@contextlib.contextmanager
+def database():
+    name = "xoxd_" + uuid.uuid4().hex[:12]
+    with connect() as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+        try:
+            yield name
+        finally:
+            admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+class Pool:
+    def __init__(self, conn):
+        self.conn = conn
+
+    @contextlib.contextmanager
+    def connection(self, timeout=None):
+        yield self.conn
+
+
+@pytest.fixture(scope="module")
+def db():
+    with database() as name, connect(dbname=name) as conn:
+        assert migrate.apply(conn) == [1, 2, 3, 4, 5]
+        assert ingest.run(conn, get, now=lambda: RECORDED) == 0
+        conn.execute(
+            "UPDATE local_docs SET expires_at = expires_at + d, starts_at = starts_at + d, ends_at = ends_at + d "
+            "FROM (SELECT date_trunc('day', now() - %s::timestamptz) AS d) AS s",
+            (RECORDED,),
+        )
+        runtime._configure_connection(conn)
+        yield conn
+
+
+def found(conn, query, **kw):
+    return LocalIndex(Pool(conn), **kw).items(query, 5, 5.0)
+
+
+@pytest.mark.parametrize(
+    "query, title",
+    [
+        ("drill", "DeWalt Cordless Drill (18v)"),
+        ("dril", "DeWalt Cordless Drill (18v)"),
+        ("sewng machne", "Sewing machine"),
+        ("city council", "City Council Workshop & Meeting"),
+        ("franco center events in Lewiston", "Rod Stewart tribute concert Feb. 13"),
+        ("coast guard news", "Coast Guard removes potential pollutants"),
+        ("LA events", "Inauguration for Elected Officials"),
+        ("community events", "Inauguration for Elected Officials"),
+        ("LA news", "Coast Guard removes potential pollutants"),
+        ("latest news", "Coast Guard removes potential pollutants"),
+        ("breaking news", "Coast Guard removes potential pollutants"),
+        ("evnts in lewiston", "Inauguration for Elected Officials"),
+        ("live music", "Rod Stewart tribute concert Feb. 13"),
+        ("concerts near me", "Rod Stewart tribute concert Feb. 13"),
+    ],
+)
+def test_the_right_item_leads_and_is_strong(db, query, title):
+    first = found(db, query)[0]
+    assert first.title.startswith(title) and first.score >= STRONG
+
+
+@pytest.mark.parametrize(
+    "query, title",
+    [
+        ("cut plywood", "Circular Saw"),
+        ("what do I need to cut plywood", "Circular Saw"),
+        ("cutting board", "Circular Saw"),
+        ("water line", "PEX Expansion Tool"),
+        ("metal", "Metal Detector"),
+        ("mental", "Metal Detector"),
+        ("lever", "Laser Level"),
+        ("franco center", "Rod Stewart tribute concert Feb. 13"),
+        ("coast guard", "Coast Guard removes potential pollutants"),
+    ],
+)
+def test_a_job_word_a_general_word_or_a_headline_leads_and_is_not_strong(db, query, title):
+    items = found(db, query)
+    assert items[0].title.startswith(title) and all(i.score < STRONG for i in items)
+
+
+def test_no_ordinary_search_is_strong(db):
+    """The list that the copy in memory is held to."""
+    from test_local import ORDINARY
+
+    wrong = {q: i.title for q in [*ORDINARY, "squad", "hand", "dry"] for i in found(db, q) if i.score >= STRONG}
+    assert wrong == {}
+
+
+def test_meetings_come_after_public_events(db):
+    items = found(db, "LA events")
+    assert items[-1].title == "City Council Workshop & Meeting" and "Meeting" in items[-2].title
+    assert items[0].starts_at < items[1].starts_at and items[1].starts_at > items[-1].starts_at
+
+
+def _add(conn, source, kind, title, url, text="", starts=None, ends=None, published=None, expires="now() + interval '40 days'"):
+    conn.execute(
+        "INSERT INTO local_docs (source, kind, title, url, text, place, starts_at, ends_at, published_at, fetched_at, expires_at, licence_note, content_sha256)"
+        f" VALUES (%s, %s, %s, %s, %s, '', {starts or 'NULL'}, {ends or 'NULL'}, {published or 'NULL'}, now(), {expires}, 'test', '')",
+        (source, kind, title, "https://a.org/" + url, text),
+    )
+
+
+def test_news_of_the_two_cities_comes_first_and_the_two_differ(db):
+    with db.transaction(force_rollback=True):
+        for hours, title in (
+            (1, "Portland names a harbor master"),
+            (2, "Auburn University wins again"),
+            (30, "Auburn man opens a bakery"),
+            (40, "Lewiston school adds a garden"),
+            (50, "Sabattus bridge to close"),
+        ):
+            _add(db, "sunjournal", "news", title, title[:9].replace(" ", "-") + str(hours), published=f"now() - interval '{hours} hours'")
+        titles = {q: [i.title for i in found(db, q)] for q in ("news", "lewiston news", "auburn news")}
+        assert titles["news"][:3] == ["Auburn man opens a bakery", "Lewiston school adds a garden", "Sabattus bridge to close"]
+        assert titles["lewiston news"][:3] == ["Lewiston school adds a garden", "Auburn man opens a bakery", "Sabattus bridge to close"]
+        assert titles["auburn news"][:2] == ["Auburn man opens a bakery", "Lewiston school adds a garden"]
+
+
+def test_the_days_a_query_names_are_kept_to(db):
+    """Days are counted from the server's own clock, on the Eastern calendar."""
+    day = "(date_trunc('day', now() AT TIME ZONE 'America/New_York') + interval '{}') AT TIME ZONE 'America/New_York'"
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs WHERE kind = 'event'")
+        _add(db, "dla-events", "event", "Concert next month", "far", starts=day.format("30 days 19 hours"))
+        for query in ("events tomorrow", "concerts tomorrow"):
+            (only,) = found(db, query)
+            assert only.title == "Concert next month" and only.score < STRONG
+        _add(db, "dla-events", "event", "Band tomorrow", "near", starts=day.format("1 day 19 hours"))
+        _add(db, "dla-events", "event", "All day tomorrow", "all", starts=day.format("1 day"), expires=day.format("2 days"))
+        _add(db, "dla-events", "event", "Two days on", "two", starts=day.format("2 days 9 hours"))
+        assert [i.title for i in found(db, "events tomorrow")] == ["All day tomorrow", "Band tomorrow"]
+        assert [i.title for i in found(db, "concerts tomorrow")] == ["Band tomorrow"]
+        assert all(i.score >= STRONG for i in found(db, "evnts tomorow"))
+
+
+def test_a_stopped_server_process_cannot_hold_a_lookup(db):
+    with connect(dbname=db.info.dbname) as conn:
+        pid = conn.info.backend_pid
+        try:
+            assert b"postgres" in Path(f"/proc/{pid}/cmdline").read_bytes()
+            os.kill(pid, signal.SIGSTOP)
+        except OSError:
+            pytest.skip("the server's processes are not this user's")
+        try:
+            started = time.monotonic()
+            assert LocalIndex(Pool(conn)).items("drill", 5, 0.2) == []
+            assert time.monotonic() - started < 0.3 and conn.closed
+        finally:
+            os.kill(pid, signal.SIGCONT)
+
+
+def test_one_cut_connection_rests_nothing(db):
+    """The next lookup takes another connection of the pool and answers."""
+    lost = connect(dbname=db.info.dbname)
+    lost.close()
+    pool = Pool(lost)
+    index = LocalIndex(pool)
+    assert index.items("dri", 5, 5.0) == []
+    pool.conn = db
+    assert index.items("drill", 5, 5.0)
+
+
+@pytest.mark.parametrize("query", ["the weeknd news", "lewistown news", "lewistown events", "gig", "gigs near me", "tool concert"])
+def test_a_name_or_a_gig_is_not_strong(db, query):
+    assert all(i.score < STRONG for i in found(db, query))
+
+
+def test_a_slow_statement_leaves_the_connection_usable(db):
+    with pytest.raises(psycopg.errors.QueryCanceled), bounded(Pool(db), 0.2) as conn:
+        conn.execute("SELECT pg_sleep(2)")
+    assert not db.closed and found(db, "drill")
+
+
+@pytest.mark.parametrize("query", ["python tutorial", "metal music", "cut hair", "los angeles events", "'; DROP TABLE x --", "a:* & !b | (c", "%s %(q)s"])
+def test_nothing_near_gives_nothing(db, query):
+    assert found(db, query) == []
+
+
+def test_a_loose_match_is_there_and_not_strong(db):
+    items = found(db, "borrow a table saw")
+    assert {i.title for i in items} == {"Circular Saw", "Circular saw", "Hand saw"} and all(i.score < STRONG for i in items)
+
+
+def test_a_short_list_holds_every_calendar(db):
+    items = LocalIndex(Pool(db)).items("events", 2, 5.0)
+    assert {i.source for i in items} == {"dla-events", "lewiston-calendar"}
+    assert items[0].starts_at < items[1].starts_at
+
+
+@pytest.mark.parametrize("change", ["expires_at = now()", "ends_at = now() - interval '1 minute'"])
+def test_expired_and_past_rows_are_never_shown(db, change):
+    vec = "[1" + ",0" * 1023 + "]"
+    with db.transaction(force_rollback=True):
+        db.execute(f"UPDATE local_docs SET embedding = '{vec}', embed_model = 'bge-m3-q8_0', {change}")
+        for query in ("drill", "dril", "events", "news", "live music", "bookcase near me"):
+            assert found(db, query, embedder=Near()) == [], query
+
+
+class Near:
+    def embed(self, text):
+        return [1.0] + [0.0] * 1023
+
+
+def test_neighbours_of_the_same_space_within_the_floor(db):
+    def vec(x, y):
+        return f"[{x},{y}" + ",0" * 1022 + "]"
+
+    with db.transaction(force_rollback=True):
+        for title, value, model in (
+            ("Circular Saw", vec(0.8, 0.6), "bge-m3-q8_0"),
+            ("Metal Detector", vec(0, 1), "bge-m3-q8_0"),
+            ("Carpenter square", vec(1, 0), "another"),
+        ):
+            db.execute("UPDATE local_docs SET embedding = %s::halfvec, embed_model = %s WHERE title = %s", (value, model, title))
+        (item,) = found(db, "borrow for a bookcase", embedder=Near())
+        assert item.title == "Circular Saw" and item.score < STRONG
+
+
+def test_ingest_keeps_embeds_replaces_and_reports(db):
+    class Gateway(Near):
+        calls = 0
+
+        def embed(self, text):
+            Gateway.calls += 1
+            return super().embed(text)
+
+    tools = BY_NAME["toolbus-tools"]
+    now = dt.datetime.now(UTC)
+
+    def run(reply, **kw):
+        return ingest.run(db, reply, sources=[tools], force=True, pause=lambda s: None, **kw)
+
+    def count(where="true"):
+        return db.execute(f"SELECT count(*) FROM local_docs WHERE source = 'toolbus-tools' AND {where}").fetchone()[0]
+
+    with db.transaction(force_rollback=True):
+        embed = {"embedder": Gateway(), "space": "bge-m3-q8_0"}
+        assert run(get, **embed) == 0 and count("embedding IS NOT NULL") == 25 == Gateway.calls
+        assert run(get, **embed) == 0 and Gateway.calls == 25  # unchanged rows keep their vectors
+
+        def down(url):
+            raise SourceError("status 503")
+
+        assert run(down) == 1 and count() == 25
+        (state,) = ingest.status(db, now, [tools])["sources"]
+        assert state["failures"] == 1 and state["error"] == "status 503" and state["last_success"] and state["items"] == 25
+
+        one = lambda url: b'{"tools": [{"slug": "hand-saw", "name": "Hand saw", "description": "New."}]}'  # noqa: E731
+        assert run(one) == 0 and count() == 1 and count("embedding IS NULL") == 1
+        assert ingest.status(db, now, [tools])["sources"][0]["failures"] == 0
+
+
+def test_a_value_postgresql_refuses_fails_its_source_alone(db):
+    nul = b'{"tools": [{"slug": "a", "name": "A\\u0000B"}]}'
+    with db.transaction(force_rollback=True):
+        assert ingest.run(db, lambda url: nul, sources=[BY_NAME["toolbus-tools"]], force=True) == 1
+        assert found(db, "drill")
+        error = db.execute("SELECT last_error FROM local_source_state WHERE source = 'toolbus-tools'").fetchone()[0]
+        assert error.startswith("rows not stored (")
+
+
+def test_the_rights_agents_md_names_are_enough():
+    reader, writer = ("xoxd_" + uuid.uuid4().hex[:12] for _ in range(2))
+    with database() as name, connect(dbname=name) as admin:
+        migrate.apply(admin)
+        for role, rights in ((reader, "SELECT"), (writer, "SELECT, INSERT, UPDATE, DELETE")):
+            admin.execute(f"CREATE ROLE {role} LOGIN")
+            admin.execute(f"GRANT {rights} ON local_docs, local_source_state TO {role}")
+        try:
+            with connect(dbname=name, user=writer) as conn:
+                assert ingest.run(conn, get, embedder=Near(), space="bge-m3-q8_0", pause=lambda s: None) == 0
+            with connect(dbname=name, user=reader) as conn:
+                assert found(conn, "drill") and ingest.status(conn, dt.datetime.now(UTC))["ok"]
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    conn.execute("DELETE FROM local_docs")
+        finally:
+            for role in (reader, writer):
+                admin.execute(f"DROP OWNED BY {role}")
+                admin.execute(f"DROP ROLE {role}")
+
+
+def test_a_role_that_cannot_add_pg_trgm_is_told_and_full_text_answers():
+    role = "xoxd_" + uuid.uuid4().hex[:12]
+    with database() as name, connect(dbname=name) as admin:
+        admin.execute("CREATE EXTENSION vector")
+        admin.execute(f"CREATE ROLE {role} LOGIN")
+        admin.execute(f"GRANT CREATE ON SCHEMA public TO {role}")
+        notes = []
+        try:
+            with connect(dbname=name, user=role) as conn:
+                conn.add_notice_handler(lambda d: notes.append((d.severity_nonlocalized, d.message_primary)))
+                assert migrate.apply(conn)[-1] == 5
+                assert ingest.run(conn, get) == 0
+                assert found(conn, "drill") and found(conn, "sewng") == []
+            assert any(level == "WARNING" and text.startswith("pg_trgm is NOT available") for level, text in notes)
+            # An administrator adds it later: the leg works with no migration.
+            admin.execute("CREATE EXTENSION pg_trgm")
+            assert found(admin, "sewng")
+        finally:
+            admin.execute(f"DROP OWNED BY {role}")
+            admin.execute(f"DROP ROLE {role}")
