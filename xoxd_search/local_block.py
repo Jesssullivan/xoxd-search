@@ -386,7 +386,8 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     if place.elsewhere or not place.block:
         return []
     items = _usable(getattr(answer, "items", ()), now)
-    if in_trouble(place.query):
+    trouble = in_trouble(place.query)
+    if trouble:
         items = [i for i in items if i.kind != "tool"]
     sure = [i for i in items if i.score >= FLOOR] if getattr(answer, "strong", False) else []
     if place.whole_kind:
@@ -397,7 +398,7 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
             # What was asked for first, then the rest that is sure.
             return [*asked, *(i for i in sure if i.kind not in place.kinds)][:LIMIT]
     if not sure:
-        said = jobs.Query(place.query)
+        said = jobs.Query(place.query, trouble)
         able = {i.title.casefold(): i for i in reversed(items) if i.kind == "tool" and said.finds(i.title)}
         return list(able.values())[::-1][:LIMIT]  # one of each name
     return sure[:LIMIT]

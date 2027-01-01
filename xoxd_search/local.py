@@ -335,8 +335,8 @@ def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
     """The tools for the job a query is about, "cut plywood", or that it asks
     for by another name, "power saw", by the table of ``sources/jobs.py``. None
     of these is strong. One that is asked for by its whole listed name is:
-    "knee pads for gardening"."""
-    said = jobs.Query(query)
+    "knee pads for gardening". The caller has closed it for a person in trouble."""
+    said = jobs.Query(query, trouble=False)
     out = []
     for entry in feeds.tools.entries:
         if said.names(entry.item.name):

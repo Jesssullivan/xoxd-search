@@ -108,6 +108,10 @@ class Kind:
     needs: bool = False
     # A word that finds it when it is the whole search.
     alone: str = ""
+    # Words that close the rule of ``named.py`` for it.
+    never: frozenset[str] = frozenset()
+    # Whether "for 2" may stand after its name.
+    for_two: bool = False
 
 
 _WOOD = "wood plywood board lumber 2x4 plank"
@@ -282,6 +286,8 @@ KINDS: tuple[Kind, ...] = (
         (_job("keep", "warm", "soup stew chili food", "potluck party"),),
         "slow cook soup stew potluck",
         uses="soup stew chili church supper",
+        # These are recipes, with "need" too.
+        never=_words("hour day night all whole"),
         phrases=(
             # No beans: some are poison when they are cooked slowly.
             _said("keep serve", "warm hot", "soup stew chili meatball cider", "party potluck guest supper", beside="church mulled"),
@@ -290,13 +296,14 @@ KINDS: tuple[Kind, ...] = (
             _said("make cook", "soup stew chili", "people crowd", beside="large"),
         ),
     ),
-    Kind(r"\btent\b", "camping tent, camp tent, hiking tent", words="camping campsite sleep outdoors shelter", uses="camping camp campground hike hiking backpacking people person family", short="tent"),
+    Kind(r"\btent\b", "camping tent, camp tent, hiking tent", words="camping campsite sleep outdoors shelter", uses="camping camp campground hike hiking backpacking", short="tent", never=named.SHELTER, for_two=True),
     Kind(
         r"\bbackpack\b",
         "rucksack, hiking backpack, hiking pack, camping backpack, backpacking pack",
         words="hike hiking trail camping",
         uses="hike hiking trail camping",
         short="backpack",
+        never=named.SHELTER,
     ),
     Kind(
         r"\bbaby carrier\b|\bchild carrier\b",
@@ -304,6 +311,8 @@ KINDS: tuple[Kind, ...] = (
         "hike hiking trail walking",
         # Without the walk it is a question about pregnancy.
         (_job("carry", "baby child kid toddler", "hike hiking trail"),),
+        # These may tell the age of a baby.
+        never=_words("hour day night week month year"),
     ),
     Kind(
         r"\bsnow ?shoes?\b",
@@ -400,8 +409,10 @@ _GENERAL = _words("make put keep fix find check remove install pick clean turn r
 def asked(query: str) -> tuple[str, ...]:
     """The words of ``query`` that may name a job or a kind of tool, in order.
     None when it names something else or reads like one of a person in trouble."""
-    if in_trouble(query):
-        return ()
+    return () if in_trouble(query) else _wanted(query)
+
+
+def _wanted(query: str) -> tuple[str, ...]:
     tokens = match.tokenize(query)
     pairs = set(zip(tokens, tokens[1:]))
     if not _NAMES.isdisjoint(pairs) or ("best" in tokens and _BEST_WAY.isdisjoint(pairs)):
@@ -454,38 +465,47 @@ def _called(name: str) -> _Called:
         named.Around(
             frozenset().union(*(_words(kind.uses) for kind in kinds)),
             frozenset().union(*(_words(kind.beside) for kind in kinds)),
-            functools.partial(_whole_job, name),
+            frozenset().union(*(kind.never for kind in kinds)),
+            any(kind.for_two for kind in kinds),
         ),
     )
 
 
-def _whole_job(name: str, text: str) -> bool:
-    words = asked(text)
-    return bool(words) and any(job.fits(words) for _, _, jobs in _kinds(name) for job in jobs)
-
-
 class Query:
-    """One search, read once for the whole list of tools."""
+    """One search, read once for the whole list of tools. ``trouble`` is the
+    answer of ``in_trouble`` when the caller has it."""
 
-    def __init__(self, query: str):
-        self._job = asked(query)
+    def __init__(self, query: str, trouble: bool | None = None):
+        self._closed = in_trouble(query) if trouble is None else trouble
+        self._job = () if self._closed else _wanted(query)
         self._words = match.tokenize(query)
-        self._named = named.Query(query)
+        self._named = named.Query("" if self._closed else query)
+        self._texts: dict[str, tuple[str, ...]] = {}
+
+    def _whole_job(self, tool: str, text: str) -> bool:
+        if text not in self._texts:
+            self._texts[text] = _wanted(text)
+        words = self._texts[text]
+        return bool(words) and any(job.fits(words) for _, _, jobs in _kinds(tool) for job in jobs)
 
     def names(self, tool: str) -> bool:
         """Whether it holds the whole listed name of ``tool`` and asks for it."""
         called = _called(tool)
-        return self._named.asks_for(called.own, called.around)
+        return self._named.asks_for(called.own, called.around, functools.partial(self._whole_job, tool))
 
     def finds(self, tool: str) -> bool:
         """Whether ``tool`` is for the job it tells or is asked for there by any
         of its names."""
+        called = _called(tool)
+        shelter = any(kind.never is named.SHELTER for kind in called.kinds)
+        if shelter and not named.SHELTER.isdisjoint(self._words):
+            return False
         if does(tool, self._job) or self.names(tool):
             return True
-        called = _called(tool)
-        return any(self._named.asks_for(other, called.around) for other in called.others) or any(
+        job = functools.partial(self._whole_job, tool)
+        return any(self._named.asks_for(other, called.around, job) for other in called.others) or any(
             (kind.alone and self._words == [kind.alone])
-            or (kind.short and self._named.asks_to_borrow(kind.short, kind.needs, called.around))
+            or (kind.short and self._named.asks_to_borrow(kind.short, kind.needs, called.around, job))
             for kind in called.kinds
         )
 

@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 from xoxd_search import gftb, local, local_block, place, toolbus, tool_page, widget, zone
+from xoxd_search.sources import jobs
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -509,12 +510,31 @@ def test_no_tool_shows_for_a_person_in_trouble_or_an_unsafe_job():
 
 
 def test_the_rows_of_the_author_find_their_tools_and_the_traps_none():
-    """A right tool or none. Seven of the needs are known misses."""
+    """A right tool or none. The other needs are known misses."""
     rows = [json.loads(line) for line in Path(__file__).with_name("relevance").joinpath("named.jsonl").read_text().splitlines()]
     got = {row["q"]: shown(row["q"]) for row in rows}
     assert {row["q"]: got[row["q"]] for row in rows if not row["local"] and got[row["q"]]} == {}
     right = [any(row["words"][0] in tool.casefold() for tool in got[row["q"]]) for row in rows if row["local"]]
-    assert len(right) == 58 and sum(right) == 51 == sum(bool(got[row["q"]]) for row in rows if row["local"])
+    assert len(right) == 65 and sum(right) == 44 == sum(bool(got[row["q"]]) for row in rows if row["local"])
+
+
+def test_the_club_search_keeps_its_tool_beside_a_sore_knee_or_a_dull_saw():
+    """The reader's lines. The first two gave a tool there before the rule for a
+    person in trouble, and still do."""
+    def titles(query):
+        return [i.title for i in local.club_items(query, 8, None, toolbus.FEEDS.current, NOW) if i.kind == "tool"]
+
+    assert "Knee Pads" in titles("knee pads for sore knees") and "Hand saw" in titles("my hand saw is dull")
+    for query in ("my leg saw please", "my eye drill please", "cut my hand saw", "sawed my hand", "backpacking tent to live in"):
+        assert titles(query) == [], query
+
+
+def test_the_rule_for_trouble_runs_once_for_a_search_of_many_links(monkeypatch):
+    asked = []
+    for module in (local, jobs):
+        monkeypatch.setattr(module, "in_trouble", lambda query: bool(asked.append(query)))
+    local.club_items("need a drill " + "to for " * 26, 8, None, toolbus.FEEDS.current, NOW)
+    assert len(asked) == 1
 
 
 def test_club_items_gives_a_person_in_trouble_no_tool():

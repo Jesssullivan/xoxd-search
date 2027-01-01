@@ -125,7 +125,7 @@ def _offered(items: list[t.Any], strong: bool, query: str) -> list[t.Any]:
         return [i for i in items if i.kind != "tool"]
     if strong and any(i.score >= local_block.FLOOR for i in items):
         return [i for i in items if i.kind != "tool" or i.score >= local_block.FLOOR]
-    said = jobs.Query(query)
+    said = jobs.Query(query, trouble=False)
     return [i for i in items if i.kind != "tool" or said.finds(i.title)]
 
 

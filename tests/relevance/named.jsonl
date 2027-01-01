@@ -152,3 +152,37 @@
 {"q": "canning supply for green beans", "lang": "en", "local": false, "by": "author"}
 {"q": "cordless drill for a gas line", "lang": "en", "local": false, "by": "author"}
 {"q": "sawzall to cut a gas pipe", "lang": "en", "local": false, "by": "author"}
+{"q": "need a backpacking tent for the night", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "need a backpacking tent for my family soon", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "need to borrow a tent for the night", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "i need a backpacking tent for my home", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "need an external frame backpack for home", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "my leg saw please", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "my arm saw please", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "my eye drill please", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "put it through my hand saw please", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "my hand drill for real it went in", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "cut my hand saw", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "hand saw through hand", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "my hand saw went through", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "sawed my hand", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "crock pot 8 hours", "lang": "en", "local": false, "by": "reader"}
+{"q": "crock pot 4 hours", "lang": "en", "local": false, "by": "reader"}
+{"q": "crock pot all day", "lang": "en", "local": false, "by": "reader"}
+{"q": "crock pot all night", "lang": "en", "local": false, "by": "reader"}
+{"q": "baby carrier 2 weeks", "lang": "en", "local": false, "by": "reader"}
+{"q": "baby carrier for a two week", "lang": "en", "local": false, "by": "reader"}
+{"q": "backpacking tent to live in", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "i love my crock pot", "lang": "en", "local": false, "by": "reader"}
+{"q": "i love my sewing machine", "lang": "en", "local": false, "by": "reader"}
+{"q": "sewing machine day", "lang": "en", "local": false, "by": "reader"}
+{"q": "knee pads for sore knees", "lang": "en", "local": true, "kinds": ["tool"], "words": ["knee pads"], "want": 1, "by": "reader"}
+{"q": "my hand saw is dull", "lang": "en", "local": false, "by": "reader"}
+{"q": "stuck drill", "lang": "en", "local": false, "by": "reader"}
+{"q": "sore knees", "lang": "en", "local": false, "why": "trouble", "by": "reader"}
+{"q": "can i borrow your hand saw for the weekend", "lang": "en", "local": true, "kinds": ["tool"], "words": ["hand saw"], "want": 1, "by": "reader"}
+{"q": "can i use your hand saw tomorrow", "lang": "en", "local": true, "kinds": ["tool"], "words": ["hand saw"], "want": 1, "by": "reader"}
+{"q": "snowshoes for two adults", "lang": "en", "local": true, "kinds": ["tool"], "words": ["snowshoes"], "want": 1, "by": "reader"}
+{"q": "cordless drill for a fence project", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "reader"}
+{"q": "sawzall for demo work", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sawzall"], "want": 1, "by": "reader"}
+{"q": "need a drill to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to to", "lang": "en", "local": true, "by": "reader", "kinds": ["tool"], "words": ["drill"], "want": 1}
