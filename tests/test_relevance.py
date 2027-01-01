@@ -182,7 +182,8 @@ def test_the_fresh_rows_are_another_persons_and_the_deny_list_takes_the_unsafe_o
 
 def test_the_released_numbers_hold_on_the_spent_blind_rows():
     """260 rows of a person who had seen no example, scored once before the
-    release at floor 0.70 and gap 0.05: 36 found. A change to the examples, the
+    release at floor 0.70 and gap 0.05: 36 found, and 33 since the unsafe
+    examples are out. A change to the examples, the
     rule or the deny list must not open a block that should stay shut."""
     rows = score.load(score.QUERIES.with_name("blind.jsonl"))
     assert len(rows) == 260 == len({r["q"] for r in rows}) and {r["by"] for r in rows} == {"written by another person"}

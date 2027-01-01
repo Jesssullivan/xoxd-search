@@ -38,6 +38,24 @@ def test_no_example_asks_for_a_job_that_the_deny_list_keeps_out():
     assert [e.text for e in te.examples() if e.kind and unsafe(e.text)] == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "remove a rotten window frame",
+        "tear down old paneling",
+        "gut a bathroom myself",
+        "rip out a closet wall",
+        "cut through studs and nails",
+        "break down pallets for firewood",
+        "limb scraping against the roof",
+        "drill into concrete",
+        "sleep outside this weekend",
+    ],
+)
+def test_an_unsafe_job_or_a_night_outside_is_a_counter_example(text):
+    assert [e.kind for e in te.examples() if e.text == text] == [te.NONE]
+
+
 def test_each_kind_names_listed_tools_best_first():
     assert {kind for kind in TABLE["kinds"] if not te.fitting(kind, NAMES)} == UNLISTED
 
@@ -135,8 +153,14 @@ def test_the_file_of_vectors_and_what_it_refuses(monkeypatch, tmp_path):
     assert packed.near([1.0, *([0.0] * 1023)], until=time.monotonic()) is None
     with pytest.raises(ValueError, match="space-a"):
         te.Vectors(data, "space-b")
-    with pytest.raises(ValueError, match="cut short"):
-        te.Vectors(data[:-1], "space-a")
+    for at in (0, 70, len(data) // 2, len(data) - 1):  # the checksum, the first line, a value and the last
+        changed = bytearray(data)
+        changed[at] ^= 1
+        with pytest.raises(ValueError, match="damaged"):
+            te.Vectors(bytes(changed), "space-a")
+    for part in (b"", data[:-1], data + b"0", data.partition(b"\n")[2]):
+        with pytest.raises(ValueError, match="damaged"):
+            te.Vectors(part, "space-a")
     monkeypatch.setattr(te, "VECTORS", tmp_path / "v.vec")
     te.load.cache_clear()
     with pytest.raises(ValueError, match="does not have"):

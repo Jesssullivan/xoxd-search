@@ -1049,18 +1049,24 @@ off in the preferences, and then no query is read as local either.
   reader. Their vectors ship as `xoxd_search/tool_examples.vec`, one byte a
   value, and not in `local_docs`: the texts, the vectors and the measured
   numbers then change in one commit, and no run of the reader can leave half of
-  them in place. The file names its embedding space and the sha256 of its texts,
-  and the process does not start on another space or on changed texts. It is
+  them in place. The file starts with a sha256 of the rest of it and names its
+  embedding space and the sha256 of its texts. The process does not start on a
+  changed byte, on another space or on changed texts. It is
   1.2 MB. A process reads it in about 50 ms, holds 5 MB more and compares a
   search in about 5 ms.
 - **Turn tools by meaning on.** Set `XOXD_LOCAL_TOOL_NEAR=true`,
   `XOXD_LOCAL_TOOL_FLOOR=0.70` and `XOXD_LOCAL_TOOL_GAP=0.05`, and leave
   `XOXD_LOCAL_TOOL_LANGS` at `en`. The embedder and its space
-  `bge-m3-q8_0` must be set too. A search such as "sleep in the woods for a
-  weekend" then shows "Tools that may help" above the web results, with up to
+  `bge-m3-q8_0` must be set too. A search such as "serve hot soup at a
+  church supper" then shows "Tools that may help" above the web results, with up to
   four tools to borrow. Any other search keeps the page it has today. A late
   vector or a slow database also leaves the page as it is. Remove the first
   setting to turn it off.
+- **What no example may ask for.** Demolition in a house that may hold lead or
+  asbestos, a wall that may bear weight or hold wires, pallets for a fire, work
+  at height, a job for a bit or a blade that nobody lists, and a night outside,
+  which a person without a home may search for. English examples of these are
+  counter-examples now or are gone. Search for more of them before a new example goes in.
 - **The deny list.**
   `xoxd_search/sources/unsafe.py` is asked first. It keeps out gas, asbestos,
   lead, old finishes, paint, live wires, food preserving, weapons and tree
@@ -1123,7 +1129,8 @@ off in the preferences, and then no query is read as local either.
   cell. `blind` scores rows that nobody has tuned on. Run it once for a set.
   `pack` writes `xoxd_search/tool_examples.vec`. `blind.jsonl` is spent: on
   January 1, 2027 it gave 36 of 77 needs found, no wrong tool and no false block
-  of 158 at 0.70 and 0.05. `relevance_test` now holds that as a floor, with the
+  of 158 at 0.70 and 0.05. With the unsafe examples taken out it gives 33.
+  `relevance_test` holds that as a floor, with the
   vectors of its rows in `blind.vec`, which `keep` writes.
 
 ### Site search page
