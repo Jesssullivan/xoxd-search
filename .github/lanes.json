@@ -19,6 +19,7 @@
         "//tests:lanes_test",
         "//tests:latency_test",
         "//tests:local_block_test",
+        "//tests:named_engines_test",
         "//tests:onion_test",
         "//tests:pilot_test",
         "//tests:place_test",

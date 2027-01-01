@@ -8,10 +8,12 @@ and never a visitor's query. It imports nothing from ``searx``.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import typing as t
 from pathlib import Path
 
+from .local_block import current
 from .place import cover, elsewhere, fold
 
 Lookup = t.Callable[[str, str, int, float], t.Any]
@@ -79,18 +81,26 @@ def seeds(text: str) -> list[str]:
     return out[:MAX_SEEDS]
 
 
-def titles(find: Lookup, text: str, lang: str, seconds: float) -> list[str]:
+def titles(
+    find: Lookup, text: str, lang: str, seconds: float, kept_s: float = 0.0, now: dt.datetime | None = None
+) -> list[str]:
     """Titles of local items that hold every typed word, the last one as the
-    start of a word. Raises what the source raises: the caller drops it."""
+    start of a word. Raises what the source raises: the caller drops it.
+
+    The caller may keep the list for ``kept_s`` seconds. An event that is over
+    by then is left out."""
     typed = fold(text).split()
     if len("".join(typed)) < MIN_CHARS or elsewhere(text):
         return []
     answer = find(text, (lang or "all").split("-")[0], 8, seconds)
+    until = (now or dt.datetime.now(dt.timezone.utc)) + dt.timedelta(seconds=kept_s)
     out: list[str] = []
     for item in getattr(answer, "items", ()) or ():
         title = " ".join(str(getattr(item, "title", "") or "").split())
         words = fold(title).split()
         if getattr(item, "kind", None) not in TITLE_KINDS or not title or len(title) > TITLE_MAX or title in out:
+            continue
+        if item.kind == "event" and not current(item, until):
             continue
         if all(w in words for w in typed[:-1]) and any(w.startswith(typed[-1]) for w in words):
             out.append(title)

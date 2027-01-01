@@ -787,7 +787,16 @@ off in the preferences, and then no query is read as local either.
   results. A search for events or news as such takes any item of that kind. A
   query that names another place, a bang and the tabs other than general and
   news get the strip: up to 2 events and the link to borrow tools. An onion
-  search gets nothing, and so do page 2 and the JSON.
+  search gets nothing, and so do page 2 and the JSON. An event that is over or
+  has no time is shown nowhere. On a phone the block shows its first 2 items
+  and the strip one event, whose title may take 2 lines.
+- **Places to run.** Result pages have 4 lookups at a time in each process and
+  the typeahead has 4 of its own, so typing never takes those of a page.
+- **Named engines.** A search with an `engines` field, such as the Tool Bus
+  site search, goes out as typed. Every search link of its page carries the
+  field again (`xoxd_search/named_engines.py`), and a category only when the
+  form named one: SearXNG adds the engines of a named category to the named
+  engines. A category tab has a form of its own and leaves the named engines.
 - **The cache.** SearXNG keeps its plugins in a set, so their order differs by
   process. `searx/plugins/xoxd_local.py` therefore works from `after_close`, on
   a hit and on a miss. It never touches the result container, so no local item
@@ -799,9 +808,11 @@ off in the preferences, and then no query is read as local either.
   text, and the page links "Search Los Angeles instead" or "Search everywhere
   instead" (`place=any`). A query with a quote or a search operator goes out as
   typed. Lower case "la" is an article in four languages, so it counts only
-  beside an English word of the list.
+  beside an English word of the list: "la events" is local and "la pizza" is
+  not. "LA" beside a Los Angeles place or "Unified" is Los Angeles.
 - **Order.** When the query names no other place, results about Lewiston in
-  Idaho or New York go below the last Maine result. The webapp orders a copy
+  Idaho or New York go below the last Maine result. "Lewiston Tribune" and
+  "Lewiston-Porter" name the other two. The webapp orders a copy
   after the cache has stored its row.
 - **Suggestions.** `local_seed.json` and local titles come first
   (`xoxd_search/local_suggest.py`). Neither holds a visitor's query.

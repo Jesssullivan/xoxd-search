@@ -6,7 +6,8 @@
             <input type="hidden" name="engine_data-{{ engine_name }}-{{ k|e }}" value="{{ v|e }}">
         {% endfor %}
     {% endfor %}
-    {#- xoxd-search (TIN-8889): "Search everywhere instead" holds on the next pages. -#}
+    {#- xoxd-search (TIN-8889): named engines and "Search everywhere instead" hold on the next pages. -#}
+    {% if xoxd_engines %}<input type="hidden" name="engines" value="{{ xoxd_engines|e }}">{% endif %}
     {% if xoxd_place_param %}<input type="hidden" name="place" value="any">{% endif %}
 {%- endmacro %}
 {% block title %}{% if query_in_title %}{{- q|e }} - {% endif %}{% endblock %}

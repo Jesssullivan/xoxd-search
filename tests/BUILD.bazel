@@ -426,6 +426,17 @@ pytest_test(
     ],
 )
 
+pytest_test(
+    name = "named_engines_test",
+    size = "small",
+    src = "test_named_engines.py",
+    data = ["//third_party:searxng_searx"],
+    deps = [
+        "//xoxd_search",
+        requirement("jinja2"),
+    ],
+)
+
 # The local query set. score.py also runs by hand against a real source.
 pytest_test(
     name = "relevance_test",
@@ -455,6 +466,7 @@ test_suite(
         ":lanes_test",
         ":latency_test",
         ":local_block_test",
+        ":named_engines_test",
         ":onion_test",
         ":settings_test",
         ":site_identity_test",

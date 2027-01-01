@@ -163,6 +163,16 @@ def test_when_an_event_is_over(starts, ends, over):
     assert local_block.ended(Item("event", "x", "https://x.example.org/", starts_at=starts, ends_at=ends), NOW) is over
 
 
+def test_the_block_and_the_strip_leave_out_events_that_are_over_or_have_no_time():
+    undated = Item("event", "Some day", "https://events.example.org/3")
+    unread = Item("event", "Soon", "https://events.example.org/4", starts_at="soon")
+    answer = Answer([OVER, undated, unread, SOON], True)
+    block = build("events", Source(events=answer))
+    strip = build("python", Source(events=answer))
+    assert (block["mode"], titles(block)) == ("block", ["Art walk"])
+    assert (strip["mode"], titles(strip)) == ("strip", ["Art walk"])
+
+
 def test_dates_are_lewiston_time():
     row = build("events", Source(events=Answer([dataclasses.replace(SOON, starts_at="2027-01-08T23:30:00Z"), LATER], True)))["items"]
     assert [(r["date"], r["iso"]) for r in row] == [
@@ -388,3 +398,10 @@ def test_the_results_page_holds_it_above_the_web_results():
     macro = RESULTS[RESULTS.index("macro engine_data_form") : RESULTS.index("endmacro")]
     assert 'name="place" value="any"' in macro
     assert ".xoxd-local-strip" in CSS and ".xoxd-local {" in CSS
+
+
+def test_a_phone_shows_the_event_title_on_two_lines_and_few_rows():
+    strip = CSS[CSS.index("On a phone the strip is its name") : CSS.index("--- the pilot banner")]
+    assert "@media (max-width: 50em)" in strip and "-webkit-line-clamp: 2" in strip and "white-space: normal" in strip
+    hidden = strip[strip.index(".xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event") :]
+    assert ".xoxd-local li:nth-child(n + 3)" in hidden[: hidden.index("display: none")]

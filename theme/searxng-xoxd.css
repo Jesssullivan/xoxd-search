@@ -867,13 +867,50 @@ form.xoxd-busy #send_search::after {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* On a phone the strip is its name and the tools link on one line and one
+ * event under them, whose title may take two lines. The block shows its first
+ * two items with no snippet, so the web results stay near. */
 @media (max-width: 50em) {
+	.xoxd-place-note,
+	.xoxd-local,
+	.xoxd-local-strip {
+		margin-bottom: 0.5rem;
+	}
 	.xoxd-place-note,
 	.xoxd-local-strip {
 		padding-inline: 0.75rem;
 	}
-	.xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event {
+	.xoxd-local-strip {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 0 0.75rem;
+	}
+	.xoxd-local-strip ul {
+		display: contents;
+	}
+	.xoxd-local-strip .xoxd-local-event {
+		grid-row: 2;
+		grid-column: 1 / -1;
+		white-space: normal;
+	}
+	.xoxd-local-event a {
+		display: -webkit-box;
+		min-height: 1.5rem;
+		padding-block: 0;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow-wrap: anywhere;
+	}
+	.xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event,
+	.xoxd-local li:nth-child(n + 3),
+	.xoxd-local-snippet {
 		display: none;
+	}
+	.xoxd-local {
+		padding-block: 0.5rem;
+	}
+	.xoxd-local li {
+		margin-top: 0.5rem;
 	}
 }
 

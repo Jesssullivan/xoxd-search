@@ -10,6 +10,9 @@
         {%- if selected_categories -%}
           &amp;categories={{ selected_categories|join(",") | replace(' ','+') }}
         {%- endif -%}
+        {%- if xoxd_engines -%}
+          &amp;engines={{ xoxd_engines|urlencode }}
+        {%- endif -%}
         {%- if timeout_limit -%}
           &amp;timeout_limit={{ timeout_limit|urlencode }}
         {%- endif -%}

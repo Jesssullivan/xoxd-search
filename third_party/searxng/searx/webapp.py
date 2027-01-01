@@ -83,6 +83,7 @@ from searx.webutils import (
 from searx.webadapter import (
     get_search_query_from_webapp,
     get_selected_categories,
+    parse_category_form,
     parse_lang,
 )
 from searx.utils import gen_useragent, dict_subset
@@ -123,6 +124,7 @@ from xoxd_search import site_meta as xoxd_site_meta
 from xoxd_search import pilot as xoxd_pilot
 from xoxd_search import gftb as xoxd_gftb
 from xoxd_search import local_block as xoxd_local_block
+from xoxd_search import named_engines as xoxd_named_engines
 from xoxd_search import place as xoxd_places
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
@@ -773,7 +775,13 @@ def search():
                 search_query.query,
                 search_query.lang,
                 search_query.categories,
-                bool(raw_text_query.specific or search_query.external_bang),
+                # A form that names its engines, such as the Tool Bus site
+                # search, goes out as typed, like a bang.
+                bool(
+                    raw_text_query.specific
+                    or search_query.external_bang
+                    or xoxd_named_engines.asked(sxng_request.form)
+                ),
                 sxng_request.form.get(xoxd_places.PARAM),
             )
             if xoxd_place is not None:
@@ -889,6 +897,18 @@ def search():
     max_response_time = engine_timings[0].total if engine_timings else None
     engine_timings_pairs = [(timing.engine, timing.total) for timing in engine_timings]
 
+    # xoxd-search overlay (TIN-8889): a page of named engines keeps them in
+    # every link, and a category only when the form named one
+    # (xoxd_search/named_engines.py).
+    selected_categories = search_query.categories
+    xoxd_engines = ''
+    if 'categories' not in sxng_request.preferences.cfg.lock:
+        xoxd_engines = xoxd_named_engines.named(sxng_request.form, engines)
+    if xoxd_engines:
+        selected_categories = []
+        for name, value in sxng_request.form.items():
+            parse_category_form(selected_categories, name, value)
+
     # search_query.lang contains the user choice (all, auto, en, ...)
     # when the user choice is "auto", search.search_query.lang contains the detected language
     # otherwise it is equals to search_query.lang
@@ -897,7 +917,8 @@ def search():
         'results.html',
         results = results,
         q=sxng_request.form['q'],
-        selected_categories = search_query.categories,
+        selected_categories = selected_categories,
+        xoxd_engines = xoxd_engines,
         pageno = search_query.pageno,
         time_range = search_query.time_range or '',
         suggestions = suggestion_urls,

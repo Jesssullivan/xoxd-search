@@ -16,6 +16,9 @@ LANGS = {"en", "so", "fr", "pt", "ar", "es"}
         ("LA events", "events Lewiston Auburn Maine", "Los Angeles events"),
         ("la events", "events Lewiston Auburn Maine", "Los Angeles events"),
         ("events in la", "events Lewiston Auburn Maine", "events in Los Angeles"),
+        ("la events this weekend", "events this weekend Lewiston Auburn Maine", "Los Angeles events this weekend"),
+        ("la restaurants", "restaurants Lewiston Auburn Maine", "Los Angeles restaurants"),
+        ("LA pizza", "pizza Lewiston Auburn Maine", "Los Angeles pizza"),
         ("L/A chamber", "chamber Lewiston Auburn Maine", "Los Angeles chamber"),
         ("LA Maine", "Lewiston Auburn Maine", "Los Angeles Maine"),
         ("LA", "Lewiston Auburn Maine", "Los Angeles"),
@@ -37,6 +40,18 @@ def test_la_is_lewiston_auburn_with_a_way_to_los_angeles(query, web, other):
         ("LA BIBLIOTECA", "all"),
         ("la events", "fr"),
         ("la pizza", "en"),
+        ("la pizza", "all"),
+        ("la bibliothèque", "all"),
+        ("la boulangerie", "en"),
+        ("events in la paz", "en"),
+        ("Restaurants in La Crosse", "en"),
+        ("LA restaurants Santa Monica", "en"),
+        ("LA pizza Koreatown", "en"),
+        ("la restaurants venice beach", "en"),
+        ("LA Unified School District jobs", "en"),
+        ("LA school district jobs", "en"),
+        ("LAUSD jobs", "en"),
+        ("LA sheriff jobs", "en"),
         ("wax la cuno", "all"),
         ("la", "en"),
         ("LA Lakers news", "en"),
@@ -103,6 +118,23 @@ def test_a_query_that_names_the_town_goes_out_as_typed():
     got = place.read("events in lewiston", "en")
     assert got.web_query == "events in lewiston" and got.reading is None
     assert got.intent == "events" and got.whole_kind and got.orders
+
+
+@pytest.mark.parametrize("query", ["LA restaurants Santa Monica", "LA Lakers news", "LA Unified jobs", "LA jobs orleans"])
+def test_the_other_la_is_another_place(query):
+    assert place.read(query, "en").elsewhere
+
+
+@pytest.mark.parametrize(
+    "query", ["lewiston tribune", "Lewiston Morning Tribune news", "lewiston porter school", "Lewiston-Porter events"]
+)
+def test_papers_and_schools_of_the_other_lewistons_are_not_ours(query):
+    got = place.read(query, "en")
+    assert got.web_query == query and got.elsewhere and not got.orders
+    found = rows("Lewiston Tribune", "Lewiston-Porter schools", "Lewiston, Maine")
+    assert names(place.order(found, got)) == names(found)
+    ours = place.order(found, place.read("lewiston news", "en"))
+    assert names(ours) == ["Lewiston, Maine", "Lewiston Tribune", "Lewiston-Porter schools"]
 
 
 def test_every_list_has_the_six_languages_and_marks_the_drafts():

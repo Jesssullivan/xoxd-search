@@ -7,7 +7,8 @@
   town ("LA events"), or is "LA" alone. The page then links a search for Los
   Angeles. "la" in lower case is an article in French, Spanish, Portuguese
   and Italian and a particle in Somali, so it counts only beside an English
-  word from the list, and never in a search set to one of those languages.
+  word from the list, never before a word no list holds ("events in la
+  paz") and never in a search set to one of those languages.
 - A query made only of listed words and filler ("plumber near me") is searched
   in Lewiston, Maine. The page links the same search without the place.
 - Every other query goes to the engines as typed.
@@ -45,8 +46,26 @@ ARTICLE_LANGS = frozenset({"fr", "es", "pt", "it", "ca", "gl", "ro", "oc"})
 NOT_HERE_LA = frozenset(
     "angeles california ca hollywood lakers dodgers rams clippers kings galaxy chargers sparks lafc lax ucla usc "
     "times county marathon fitness noire confidential fashion louisiana orleans rouge shreveport lafayette "
-    "metairie kenner monroe alexandria houma slidell".split()
+    "metairie kenner monroe alexandria houma slidell unified lausd lapd dtla sheriff superior philharmonic phil "
+    "freeway olympics".split()
 )
+# Towns, quarters and sights of Los Angeles. They count only beside "LA",
+# because most of these names also stand elsewhere.
+_ANGELES = (
+    "santa monica|koreatown|k town|venice|venice beach|beverly hills|pasadena|burbank|glendale|long beach|malibu|"
+    "silver lake|silverlake|echo park|culver city|inglewood|compton|torrance|westwood|brentwood|studio city|"
+    "sherman oaks|van nuys|encino|tarzana|bel air|boyle heights|highland park|eagle rock|los feliz|little tokyo|"
+    "chinatown|little armenia|thai town|historic filipinotown|arts district|skid row|south central|crenshaw|"
+    "leimert park|watts|san pedro|el segundo|manhattan beach|redondo beach|hermosa beach|marina del rey|"
+    "playa vista|playa del rey|mar vista|century city|macarthur park|griffith park|griffith observatory|"
+    "san fernando|san fernando valley|san gabriel|san gabriel valley|alhambra|monterey park|whittier|downey|"
+    "norwalk|calabasas|arcadia|pomona|northridge|north hollywood|noho|reseda|woodland hills|atwater village|"
+    "westlake|westside|pico|sunset strip|sunset boulevard|melrose|wilshire|topanga|anaheim|orange county|"
+    "universal studios|disneyland|dodger stadium|sofi stadium|crypto arena|staples center|the getty|getty center|"
+    "the grove|la brea|school district|community college district"
+).split("|")
+# English words that French also has, but never after the article "la".
+_NO_ARTICLE = frozenset({("restaurants",), ("concerts",)})
 
 # Places that are not Lewiston-Auburn. A query that names one gets no local
 # block, and its results keep the engines' order. Maine itself is not here.
@@ -61,7 +80,10 @@ _ELSEWHERE = (
     "manchester|burlington|buffalo|niagara|niagara falls|clarkston|lewis clark|nez perce|toronto|montreal|"
     "quebec|ottawa|vancouver|halifax|new brunswick|london|paris|lisbon|lisboa|madrid|mogadishu|muqdisho|"
     "nairobi|dubai|luanda|kinshasa|portland|bangor|augusta|biddeford|brunswick|waterville|canada|somalia|"
-    "kenya|france|spain|portugal|england"
+    "kenya|france|spain|portugal|england|"
+    # Named for Lewiston in Idaho or New York: papers, schools and sights.
+    "lewiston tribune|lewiston morning tribune|lewiston porter|lew port|lewiston orchards|lewiston roundup|"
+    "lewiston queenston|queenston|artpark"
 ).split("|")
 # A state's two letters count only after a town name: "Lewiston ID".
 _TOWN_STATE = re.compile(
@@ -165,6 +187,12 @@ def elsewhere(query: str) -> bool:
     return any(f" {name} " in folded for name in _ELSEWHERE)
 
 
+def _other_la(rest: str) -> bool:
+    """Whether the words beside "LA" make it Los Angeles or Louisiana."""
+    words = fold(rest)
+    return not NOT_HERE_LA.isdisjoint(words.split()) or any(f" {name} " in f" {words} " for name in _ANGELES)
+
+
 @dataclasses.dataclass(frozen=True)
 class Place:
     """What one query means here. ``web_query`` and ``local_query`` equal the
@@ -200,7 +228,7 @@ def _la(query: str, lang: str) -> tuple[re.Match, str] | None:
     hit = hits[0]
     before, after = query[: hit.start()], query[hit.end() :]
     rest = " ".join((before + " " + after).split())
-    if before.rstrip().endswith(",") or not NOT_HERE_LA.isdisjoint(fold(rest).split()) or elsewhere(rest):
+    if before.rstrip().endswith(",") or _other_la(rest) or elsewhere(rest):
         return None  # "Lafayette, LA" is Louisiana
     left, _ = cover(fold(before))
     right, _ = cover(fold(after))
@@ -215,11 +243,13 @@ def _la(query: str, lang: str) -> tuple[re.Match, str] | None:
         return None
     if lang in ARTICLE_LANGS:
         return None
+    if right and right[0] is None:
+        return None  # "events in la paz"
     beside = [p for p in (left[-1] if left else None, right[0] if right else None) if p is not None]
     # "events in la": the word "in" stands between.
     beside += [p for p in left if p is not None and p.intent and left[-1].words in (("in",), ("near",))]
     for phrase in beside:
-        if phrase.intent and phrase.langs == {"en"}:
+        if phrase.intent and (phrase.langs == {"en"} or phrase.words in _NO_ARTICLE):
             return hit, rest
     return None
 
@@ -238,7 +268,7 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
     """
     query = " ".join(query.split())
     base = (lang or "all").replace("_", "-").split("-")[0].lower()
-    away = elsewhere(query)
+    away = elsewhere(query) or (bool(_LA.search(query)) and _other_la(_LA.sub(" ", query)))
     here = bool(_HERE.search(query))
     asis = Place(query, query, query, base, elsewhere=away, here=here, block=not plain)
     if anywhere or plain or not query or len(query) > MAX_CHARS or _OPERATOR.search(query):
@@ -305,10 +335,11 @@ def _angeles(query: str, hit: re.Match) -> str:
 _OTHER_LEWISTON = re.compile(
     r"\blewiston[\s,(/-]+(?:id|idaho|ny|n\.y\.?|new york)\b"
     r"|\blewiston[\s-]*clarkston\b|\bclarkston\b|\bnez perce\b|\blewis[\s-]+clark (?:valley|state)\b"
-    r"|\bniagara\b|\bporter cup\b",
+    r"|\blewiston\s+(?:morning\s+)?tribune\b|\blewiston[\s-]+porter\b|\blewiston[\s-]+queenston\b"
+    r"|\blewiston\s+(?:orchards|roundup)\b|\bniagara\b|\bporter cup\b",
     re.IGNORECASE,
 )
-_OTHER_HOSTS = ("lmtribune.com", "cityoflewiston.org", "lcsc.edu")
+_OTHER_HOSTS = ("lmtribune.com", "cityoflewiston.org", "lcsc.edu", "lew-port.com")
 _LEWISTON = re.compile(r"lewiston", re.IGNORECASE)
 _MAINE = re.compile(r"\bmaine\b|\b(?:lewiston|auburn)[\s,(/-]+me\b|\blewiston[\s-]+auburn\b", re.IGNORECASE)
 _MAINE_HOSTS = ("lewistonmaine.gov", "auburnmaine.gov", "greatfallstoolbus.org", "sunjournal.com", "lametrochamber.com")

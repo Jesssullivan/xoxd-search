@@ -160,9 +160,9 @@ def suggester(valkey: t.Any = None) -> Suggester:
     se = suggest_embedder()
     cfg = config()
     found = local_block.lookup() if cfg.local_enabled else None
-    # On the local block's own bounded pool, so a source that hangs never
-    # holds the typeahead's workers.
-    find = functools.partial(local_block.ask, found) if found is not None else None
+    # On a bounded pool of its own: a source that hangs never holds the
+    # typeahead's workers, and typing never holds the places of a page.
+    find = functools.partial(local_block.ask, found, pool=local_block.TYPING) if found is not None else None
     return Suggester(cfg, pool=p, valkey=valkey, embedder=e, suggest_embedder=se, local_lookup=find)
 
 

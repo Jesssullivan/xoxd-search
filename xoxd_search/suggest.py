@@ -256,7 +256,9 @@ class Suggester:
         if self.cfg.local_enabled:
             local = seeds(text)
             if self.local_lookup is not None:
-                lexical["local"] = _POOL.submit(titles, self.local_lookup, text, language, self.cfg.local_timeout)
+                lexical["local"] = _POOL.submit(
+                    titles, self.local_lookup, text, language, self.cfg.local_timeout, self.cfg.suggest_cache_ttl
+                )
         near = _NEIGHBOUR_POOL.submit(self._neighbours, text, safesearch)
 
         # One deadline for every source together, not one wait per source in

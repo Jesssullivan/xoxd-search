@@ -10,6 +10,7 @@ which answers ``LocalAnswer(items, strong)``. This module holds no source. It
 asks on a small pool of its own, waits ``Config.local_timeout`` seconds in all
 and shows nothing when the answer is late or the lookup raises. A lookup that
 hangs holds one pool place, and a search that finds none free does not ask.
+The typeahead has places of its own, so typing never takes those of a page.
 
 ``searx/plugins/xoxd_local.py`` calls ``build`` after the search and its
 cache work. Nothing here touches the result container, so no local item is
@@ -207,6 +208,14 @@ def ended(item: t.Any, now: dt.datetime) -> bool:
     return start[0].date() < now.astimezone(start[0].tzinfo).date()
 
 
+def current(event: t.Any, now: dt.datetime) -> bool:
+    """Whether an event is known to be still to come or under way. One whose
+    times cannot be read may be long over, so it is not."""
+    if when(getattr(event, "starts_at", None)) is None and when(getattr(event, "ends_at", None)) is None:
+        return False
+    return not ended(event, now)
+
+
 def _clip(text: t.Any, limit: int) -> str:
     text = " ".join(str(text or "").split())
     return text if len(text) <= limit else text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
@@ -230,15 +239,15 @@ def english_date(at: dt.datetime, _code: str, day: bool) -> str:
 
 
 def _usable(items: t.Any, now: dt.datetime) -> list[t.Any]:
-    """Items with a title, a known kind and a safe address, once each. Ended
-    events are out."""
+    """Items with a title, a known kind and a safe address, once each. Events
+    that are over or have no time are out."""
     out, seen = [], set()
     for item in items or ():
         url = _safe_url(getattr(item, "url", None))
         kind = getattr(item, "kind", None)
         if kind not in KINDS or not url or url in seen or not str(getattr(item, "title", "") or "").strip():
             continue
-        if kind == "event" and ended(item, now):
+        if kind == "event" and not current(item, now):
             continue
         seen.add(url)
         out.append(item)
@@ -289,37 +298,45 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
 
 # --- the time limit ------------------------------------------------------------
 
-_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="xoxd-local")
-_FREE = threading.BoundedSemaphore(WORKERS)
 
+class Places:
+    """``WORKERS`` lookups at a time and no queue."""
 
-def _submit(fn: t.Callable[[], t.Any]) -> concurrent.futures.Future | None:
-    """``fn`` on the pool, or None when every place is taken."""
-    if not _FREE.acquire(blocking=False):
-        return None
+    def __init__(self, name: str):
+        self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix=name)
+        self._free = threading.BoundedSemaphore(WORKERS)
 
-    def run() -> t.Any:
+    def submit(self, fn: t.Callable[[], t.Any]) -> concurrent.futures.Future | None:
+        """``fn`` on the pool, or None when every place is taken."""
+        if not self._free.acquire(blocking=False):
+            return None
+
+        def run() -> t.Any:
+            try:
+                return fn()
+            finally:
+                self._free.release()
+
         try:
-            return fn()
-        finally:
-            _FREE.release()
+            return self._pool.submit(run)
+        except RuntimeError:  # the process is ending
+            self._free.release()
+            return None
 
-    try:
-        return _POOL.submit(run)
-    except RuntimeError:  # the process is ending
-        _FREE.release()
-        return None
+
+PAGE = Places("xoxd-local-page")
+TYPING = Places("xoxd-local-typing")
 
 
 class Late(Exception):
     """The lookup did not answer in time, or had no place to run."""
 
 
-def ask(find: Lookup, query: str, lang: str, limit: int, seconds: float) -> t.Any:
+def ask(find: Lookup, query: str, lang: str, limit: int, seconds: float, pool: Places = PAGE) -> t.Any:
     """One lookup that never holds the caller longer than ``seconds``."""
     if seconds <= 0:
         raise Late
-    job = _submit(lambda: find(query, lang, limit, seconds))
+    job = pool.submit(lambda: find(query, lang, limit, seconds))
     if job is None:
         raise Late
     try:
@@ -352,7 +369,7 @@ class StripEvents:
                 # One caller asks. The others show what is held.
                 self._next = self._clock() + STRIP_RETRY
         if due and seconds > 0:
-            job = _submit(lambda: self._load(find, max(seconds, 0.05)))
+            job = PAGE.submit(lambda: self._load(find, max(seconds, 0.05)))
             if job is not None:
                 try:
                     job.result(timeout=seconds)

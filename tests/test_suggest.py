@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import sys
@@ -537,7 +538,9 @@ def test_a_list_in_valkey_answers_without_an_embed_call():
 
 
 def local_answer(*items):
-    found = [type("Item", (), {"kind": kind, "title": title})() for kind, title in items]
+    """Items of ``(kind, title)`` or ``(kind, title, starts_at, ends_at)``."""
+    names = ("kind", "title", "starts_at", "ends_at")
+    found = [type("Item", (), dict(zip(names, item)))() for item in items]
     return type("Answer", (), {"items": found, "strong": True})()
 
 
@@ -574,9 +577,34 @@ def test_the_local_switch_turns_the_words_and_titles_off():
 def test_local_titles_follow_the_seeds_and_skip_news():
     s = make(FakeDB())
     s.local_lookup = lambda q, lang, limit, seconds: local_answer(
-        ("news", "Drill team wins"), ("tool", "Cordless drill"), ("tool", "Table saw"), ("event", "Drill night")
+        ("news", "Drill team wins"), ("tool", "Cordless drill"), ("tool", "Table saw"), ("event", "Drill night", "2099-01-08")
     )
     assert s.suggest("dril", "en-US") == ["Cordless drill", "Drill night"]
+
+
+def test_no_title_of_an_event_that_is_over_or_has_no_time():
+    from xoxd_search import local_suggest
+
+    now = dt.datetime(2027, 1, 6, 17, 0, tzinfo=dt.timezone.utc)
+    answer = local_answer(
+        ("event", "Art last week", "2027-01-04T10:00:00Z", "2027-01-04T12:00:00Z"),
+        ("event", "Art with no time"),
+        ("event", "Art over in a minute", "2027-01-06T10:00:00Z", "2027-01-06T17:01:00Z"),
+        ("event", "Art today", "2027-01-06", None),
+    )
+
+    def got(kept_s):
+        return local_suggest.titles(lambda *_: answer, "art", "en", 1.0, kept_s, now)
+
+    assert got(0) == ["Art over in a minute", "Art today"]
+    assert got(300) == ["Art today"]  # the list may be shown for 300 seconds
+
+
+def test_the_typeahead_says_how_long_it_keeps_a_list():
+    soon = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=30)
+    s = make(FakeDB(), suggest_cache_ttl=300)
+    s.local_lookup = lambda *_: local_answer(("event", "Drill night", soon, soon), ("tool", "Cordless drill"))
+    assert s.suggest("dril", "en") == ["Cordless drill"]
 
 
 def test_a_failed_local_source_leaves_the_others_and_is_not_kept():
@@ -618,6 +646,11 @@ def test_the_runtime_hands_the_typeahead_a_bounded_local_lookup(monkeypatch):
         find = runtime.suggester(FakeValkey()).local_lookup
         with pytest.raises(local_block.Late):
             find("dril", "en", 8, 0.02)
+        # Every typing place hangs, and a result page still has its own.
+        for _ in range(local_block.WORKERS):
+            with pytest.raises(local_block.Late):
+                find("dril", "en", 8, 0.02)
+        assert local_block.ask(lambda *_: "page", "drill", "en", 8, 5.0) == "page"
         runtime.reset()
         monkeypatch.setenv("XOXD_LOCAL", "false")
         assert runtime.suggester(FakeValkey()).local_lookup is None

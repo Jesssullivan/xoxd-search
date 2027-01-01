@@ -33,6 +33,7 @@
           {%- for suggestion in topic.suggestions -%}
             <form method="{{ method }}" action="{{ url_for('search') }}">
               <input type="hidden" name="q" value="{{ suggestion }}">
+              {% if xoxd_engines %}<input type="hidden" name="engines" value="{{ xoxd_engines|e }}">{% endif %}
               <input type="hidden" name="time_range" value="{{ time_range }}">
               <input type="hidden" name="language" value="{{ current_language }}">
               <input type="hidden" name="safesearch" value="{{ safesearch }}">
