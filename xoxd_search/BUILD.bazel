@@ -1,7 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 
-# The vectors of tool_examples.json and tool_dangers.json. A file is missing
-# until it is made and measured.
+# The vectors of tool_examples.json and tool_dangers.json.
 _TOOL_VECTORS = glob(
     [
         "tool_dangers.vec",

@@ -6,6 +6,7 @@ tests/test_local_pg.py runs the statements themselves."""
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import datetime as dt
 import json
 import socket
@@ -695,6 +696,12 @@ def test_near_tools_ask_no_embedder_and_read_the_cached_vector(monkeypatch):
         assert item.title == "Sewing machine" and item.score == local.ABLE < local.STRONG
     assert gateway.texts == [] and [params for _, params in ix.pool.asked] == [{"key": "k", "model": ix.space}]
     assert li.near_tools(None, None, 1.0) == []
+    # The setting reaches the vote: no tool that can hurt, unless all are asked for.
+    monkeypatch.setattr(Packed, "near", lambda *_: [0.9 if e.kind == "drill" else 0.2 for e in tool_examples.examples()])
+    assert li.near_tools([0.6, 0.8], None, 1.0) == []
+    gentle, cfg = cfg, dataclasses.replace(cfg, local_tool_kinds="all")
+    assert li.near_tools([0.6, 0.8], None, 1.0)[0].title.startswith("DeWalt")
+    cfg = gentle
     # One dangerous search near, or no time to look at them.
     for danger in ([0.1, tool_dangers.NEAR], None):
         monkeypatch.setattr(tool_dangers, "load", lambda space, near=danger: types.SimpleNamespace(near=lambda *_: near))

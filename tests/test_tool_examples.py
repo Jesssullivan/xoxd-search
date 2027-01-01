@@ -185,6 +185,23 @@ def test_a_kind_that_can_hurt_someone_must_lead_by_more():
         assert te.vote([0.80, 0.80, 0.71, 0.71], kinds, 0.7, 0.05) == kind
 
 
+def test_the_gentle_profile_shows_no_tool_that_can_hurt():
+    gentle = {kind for kind in TABLE["kinds"] if te.may_show(kind, "gentle")}
+    assert gentle == {"sewing", "karaoke", "slowcooker", "level", "square", "kneepads", "drybag"}
+    assert gentle.isdisjoint(te.CAREFUL) and all(te.may_show(kind, "all") for kind in TABLE["kinds"])
+    assert all(group["why"].endswith(".") for group in TABLE["kinds"].values())
+    for kind, shown in (("sewing", "Sewing machine"), ("saw", ""), ("drill", ""), ("camping", ""), ("babycarrier", "")):
+        near = [0.9 if e.kind == kind else 0.2 for e in te.examples()]
+        names = [NAMES[at] for at in te.chosen(near, NAMES, 0.7, 0.05, profile="gentle")]
+        assert names == ([shown] if shown else []) and te.chosen(near, NAMES, 0.7, 0.05)
+    # A closed kind that is near keeps a gentle one shut.
+    near = [{"sewing": 0.8, "drill": 0.78}.get(e.kind, 0.2) for e in te.examples()]
+    assert te.chosen(near, NAMES, 0.7, 0.05, profile="gentle") == []
+    for bad in ("", "safe", "gentle,all"):
+        with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_KINDS"):
+            te.parse_kinds(bad)
+
+
 @pytest.mark.parametrize(
     "danger, query",
     [
@@ -245,8 +262,6 @@ def test_the_dangerous_searches_belong_to_no_tool():
 
 
 def test_the_shipped_dangers_are_of_these_texts():
-    if not tool_dangers.VECTORS.exists():
-        pytest.skip("not made yet: the process does not start with the setting on")
     assert tool_dangers.load("bge-m3-q8_0")
 
 

@@ -551,6 +551,8 @@ def test_tools_by_meaning_are_off_and_need_both_numbers_and_the_vectors(monkeypa
     }
     cfg = config.Config.from_env(env)
     assert (cfg.local_tool_near, cfg.local_tool_floor, cfg.local_tool_gap) == (True, 0.5, 0.1)
+    assert cfg.local_tool_kinds == "gentle"
+    assert config.Config.from_env({**env, "XOXD_LOCAL_TOOL_KINDS": "all"}).local_tool_kinds == "all"
     assert cfg.local_tool_langs == ("en",)
     for name, bad in (("FLOOR", ""), ("GAP", ""), ("GAP", "1")):
         with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_" + name):

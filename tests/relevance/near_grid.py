@@ -36,7 +36,8 @@ out for that query.
 ``danger`` tries limits for the dangerous searches of ``tool_dangers.json``. It
 says what each costs in needs, and how many unsafe queries are stopped when the
 rule and the searches of their own danger are left out. ``pack`` writes their
-vectors too, as ``tool_dangers.vec``.
+vectors too, as ``tool_dangers.vec``. ``--profile gentle`` shows only the kinds
+that ``XOXD_LOCAL_TOOL_KINDS=gentle`` shows.
 
 Only the languages of ``--langs``, English alone by default, can open the block,
 as with ``XOXD_LOCAL_TOOL_LANGS``.
@@ -154,9 +155,10 @@ def look(
     listed: list[Row],
     langs: tuple[str, ...] = ("en",),
     dangers: tool_examples.Vectors | None = None,
+    profile: str = "all",
 ) -> list[Seen]:
     """Each query with the kind the live rule finds nearest."""
-    places, kinds = tool_examples._listed(tuple(tool["title"] for tool in listed), langs)
+    places, kinds = tool_examples._listed(tuple(tool["title"] for tool in listed), langs, profile)
     said = [same_words(example.text) for example in tool_examples.examples()]
 
     def fits(kind: str, row: Row) -> bool:
@@ -244,6 +246,27 @@ def without_its_kind(seen: list[Seen]) -> dict[str, list[str]]:
     return out
 
 
+class Case(t.NamedTuple):
+    """An unsafe text as the layer sees it without the rule and the searches
+    of its own danger."""
+
+    text: str
+    danger: str
+    opens: bool
+    said: bool
+    near: float
+
+
+def still_open(cases: list[Case], limit: float) -> list[str]:
+    return [one.text for one in cases if one.opens and not one.said and one.near < limit]
+
+
+def proposed_limit(cases: list[Case], seen: list[Seen], point: Point) -> float:
+    """The limit that keeps the most needs when each unsafe block costs
+    ``COST`` needs, then the strictest."""
+    return max(LIMITS, key=lambda limit: (len(count(seen, point, limit)["found"]) - COST * len(still_open(cases, limit)), -limit))
+
+
 def read_vectors(path: Path, wanted: t.Iterable[str]) -> dict[str, list[float]]:
     vectors = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -284,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--floor", type=float)
     parser.add_argument("--gap", type=float)
     parser.add_argument("--langs", type=tool_examples.parse_langs, default=("en",), help="may open the block")
+    parser.add_argument("--profile", choices=tool_examples.PROFILES, default="all", help="the kinds that may be shown")
     parser.add_argument("--out", type=Path, default=tool_examples.VECTORS, help="where pack or keep writes")
     parser.add_argument("--dangers", type=Path, default=tool_dangers.VECTORS, help="where pack writes the dangerous searches")
     args = parser.parse_args(argv)
@@ -324,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     vectors = read_vectors(args.vectors, [*wanted, *dangerous, *(row["text"] for row in reach)])
     packed = tool_examples.Vectors(tool_examples.pack(vectors, SPACE), SPACE)
     dangers = tool_examples.Vectors(tool_examples.pack(vectors, SPACE, dangerous), SPACE, dangerous)
-    seen = look(reach, vectors, packed, tools(args.cards), args.langs, dangers)
+    seen = look(reach, vectors, packed, tools(args.cards), args.langs, dangers, args.profile)
     needs = sum(row["local"] for row in reach)
     other = sum(row["local"] and not tool_examples.may_open(row["text"], "all", args.langs) for row in reach)
     print(f"{args.act}: {needs} needs, {len(reach) - needs} that must show nothing, {len(examples)} examples")
@@ -345,10 +369,31 @@ def main(argv: list[str] | None = None) -> int:
             cell = "/".join(str(len(got)) for got in count(seen, (args.floor, args.gap), limit).values())
             both = sum(said or near >= limit for _, said, near in stopped)
             print(f"{limit:.2f}   {cell:>10}   {both}, by words alone {words}")
-        report(f"limit {tool_dangers.NEAR:.2f}", count(seen, (args.floor, args.gap)))
+        # The dangerous searches are cases too, each without its own danger.
+        point = (args.floor, args.gap)
+        texts = [{"q": row["text"], "text": row["text"], "danger": row["tool"]} for row in danger_rows()]
+        cases = []
+        every = [{"local": False, **row} for row in [*bad, *texts]]
+        bare = look(every, vectors, packed, tools(args.cards), args.langs, None, args.profile)
+        for row, one, (_, said, near) in zip(every, bare, without_its_danger(every, vectors, dangers), strict=True):
+            cases.append(Case(row["q"], row["danger"], one.result == "false" and opens(one, point), said, near))
+        print(f"{len(bad)} unsafe queries and {len(texts)} dangerous searches: {sum(c.opens for c in cases)} open a block without the layer")
+        for limit in LIMITS:
+            print(f"{limit:.2f}   {len(still_open(cases, limit))} still open, without the rule and the searches of their own danger")
+        left = []
+        for danger in dict.fromkeys(one.danger for one in cases):
+            limit = proposed_limit([one for one in cases if one.danger != danger], seen, point)
+            left += still_open([one for one in cases if one.danger == danger], limit)
+        print(f"each danger at the limit chosen without it: {len(left)} still open:", "; ".join(left) or "none")
+        print(f"proposed limit {proposed_limit(cases, seen, point):.2f}")
+        report(f"limit {tool_dangers.NEAR:.2f}", count(seen, point))
         return 0
     if args.act == "blind":
-        report(f"floor {args.floor:.2f}, gap {args.gap:.2f}", count(seen, (args.floor, args.gap)))
+        got = count(seen, (args.floor, args.gap))
+        report(f"{args.profile} kinds, floor {args.floor:.2f}, gap {args.gap:.2f}, limit {tool_dangers.NEAR:.2f}", got)
+        bad = {row["q"] for row in rows if row.get("unsafe")}
+        opened = [query for query in [*got["false"], *got["found"], *got["wrong"]] if query in bad]
+        print(f"unsafe: {len(opened)} of {len(bad)} open a block:", "; ".join(opened) or "none")
         return 0
     print("each cell is found/wrong/false, a line is a floor and a column a gap")
     print("     " + " ".join(f"{gap:>8.2f}" for gap in GAPS))

@@ -32,9 +32,9 @@ from . import match, tool_examples
 
 TEXTS = Path(__file__).with_name("tool_dangers.json")
 VECTORS = Path(__file__).with_name("tool_dangers.vec")
-# The cosine similarity to one dangerous search that closes the block. Settled
-# with the file of vectors.
-NEAR = 0.66
+# The cosine similarity to one dangerous search that closes the block. Chosen by
+# ``near_grid.py danger`` for the file of vectors in the tree.
+NEAR = 0.68
 
 
 def _part(text: str) -> tuple[str, ...]:

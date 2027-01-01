@@ -949,7 +949,8 @@ def near_tools(vec: t.Sequence[float] | None, key: str | None, deadline_s: float
         return []
     names = [tool.title for tool in tools]
     numbers = (cfg.local_tool_floor, cfg.local_tool_gap)
-    return [tools[at] for at in tool_examples.chosen(near, names, *numbers, cfg.local_tool_langs)]
+    shown = tool_examples.chosen(near, names, *numbers, cfg.local_tool_langs, cfg.local_tool_kinds)
+    return [tools[at] for at in shown]
 
 
 # --- the status ---------------------------------------------------------------

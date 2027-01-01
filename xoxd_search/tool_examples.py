@@ -37,6 +37,9 @@ NONE = ""
 # night outside, old shells in the ground and every saw. They must lead by more.
 CAREFUL = frozenset({"babycarrier", "camping", "detector", "saw", "demolition", "prune", "tablesaw"})
 CAREFUL_LEAD = 0.03
+# ``gentle`` shows by meaning only the kinds with which a mistake can hardly
+# hurt anyone. tool_examples.json gives the reason for each kind.
+PROFILES = ("gentle", "all")
 # A value is stored as one byte: -127 to 127, plus 127. So is one of the query.
 _STEPS = 127
 # The bytes of one example in a column. The sum of 1024 products of two bytes
@@ -243,24 +246,43 @@ def lead_for(kind: str, gap: float) -> float:
     return gap + CAREFUL_LEAD if kind in CAREFUL else gap
 
 
+def parse_kinds(raw: str) -> str:
+    """``XOXD_LOCAL_TOOL_KINDS``: one of ``PROFILES``."""
+    if raw.strip() not in PROFILES:
+        raise ValueError(f"XOXD_LOCAL_TOOL_KINDS must be one of {', '.join(PROFILES)}, got {raw!r}")
+    return raw.strip()
+
+
+def may_show(kind: str, profile: str) -> bool:
+    """Whether a kind of tool may be shown by meaning in a profile."""
+    return profile == "all" or _table()["kinds"][kind]["gentle"]
+
+
 @functools.lru_cache(maxsize=4)
 def _listed(
-    names: tuple[str, ...], langs: tuple[str, ...]
+    names: tuple[str, ...], langs: tuple[str, ...], profile: str = "all"
 ) -> tuple[dict[str, list[int]], tuple[str | None, ...]]:
     """The places of the tools of each kind, and the kind of each example for
-    :func:`vote`: a counter-example's for a kind that nobody lists, and None for
+    :func:`vote`: a counter-example's for a kind that nobody lists or that the
+    profile does not show, and None for
     an example of a tool in a language that may not open the block."""
-    places = {kind: fitting(kind, names) for kind in _patterns()}
+    places = {kind: fitting(kind, names) if may_show(kind, profile) else [] for kind in _patterns()}
     return places, tuple((e.kind if e.lang in langs else None) if places.get(e.kind) else NONE for e in examples())
 
 
 def chosen(
-    near: t.Sequence[float], names: t.Sequence[str], floor: float, gap: float, langs: t.Iterable[str] = ("en",)
+    near: t.Sequence[float],
+    names: t.Sequence[str],
+    floor: float,
+    gap: float,
+    langs: t.Iterable[str] = ("en",),
+    profile: str = "all",
 ) -> list[int]:
     """The places in ``names``, the listed tools, of those to show. An example
-    of a kind that nobody lists counts as a counter-example: "loosen a stuck
+    of a kind that nobody lists, or that ``profile`` does not show, counts as a
+    counter-example: "loosen a stuck
     nut" shows nothing until there is a wrench. Only examples in ``langs`` can
     open the block. Counter-examples in every language can keep it shut."""
-    places, kinds = _listed(tuple(names), tuple(langs))
+    places, kinds = _listed(tuple(names), tuple(langs), profile)
     kind = vote(near, kinds, floor, gap)
     return places[kind] if kind else []
