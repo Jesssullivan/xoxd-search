@@ -185,3 +185,64 @@
 {"q": "video game events", "lang": "en", "local": false}
 {"q": "working group", "lang": "en", "local": false}
 {"q": "conservation groups near me", "lang": "en", "local": false}
+{"q": "storytime", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "story time", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "story time lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "library story time", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "storytime near me", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "storytime at the lewiston public library", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "when is storytime", "lang": "en", "local": true, "kinds": ["event"], "words": ["storytime"], "want": 1}
+{"q": "playdate", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1}
+{"q": "playdates", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1}
+{"q": "play date lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1}
+{"q": "library playdates", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1}
+{"q": "book club", "lang": "en", "local": true, "kinds": ["event"], "words": ["book club"], "want": 2}
+{"q": "library book club", "lang": "en", "local": true, "kinds": ["event"], "words": ["book club"], "want": 2}
+{"q": "book club near me", "lang": "en", "local": true, "kinds": ["event"], "words": ["book club"], "want": 2}
+{"q": "book group", "lang": "en", "local": true, "kinds": ["event"], "words": ["book group"], "want": 1}
+{"q": "playtime lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["playtime"], "want": 1}
+{"q": "teen events lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": ["teen"], "want": 2}
+{"q": "story time app", "lang": "en", "local": false}
+{"q": "bedtime story", "lang": "en", "local": false}
+{"q": "toy story", "lang": "en", "local": false}
+{"q": "book club picks 2027", "lang": "en", "local": false}
+{"q": "west side story", "lang": "en", "local": false}
+{"q": "what is a book club", "lang": "en", "local": false}
+{"q": "how to start a book club", "lang": "en", "local": false}
+{"q": "fight club", "lang": "en", "local": false}
+{"q": "book club questions", "lang": "en", "local": false}
+{"q": "storytime podcast", "lang": "en", "local": false}
+{"q": "story time youtube", "lang": "en", "local": false}
+{"q": "true story", "lang": "en", "local": false}
+{"q": "story ideas", "lang": "en", "local": false}
+{"q": "love story", "lang": "en", "local": false}
+{"q": "time zone converter", "lang": "en", "local": false}
+{"q": "what time is it", "lang": "en", "local": false}
+{"q": "play date ideas", "lang": "en", "local": false}
+{"q": "what is a playdate", "lang": "en", "local": false}
+{"q": "love bugs", "lang": "en", "local": false}
+{"q": "craft kits", "lang": "en", "local": false}
+{"q": "magic", "lang": "en", "local": false}
+{"q": "craft group ideas", "lang": "en", "local": false}
+{"q": "teen night outfits", "lang": "en", "local": false}
+{"q": "night club", "lang": "en", "local": false}
+{"q": "support group for teens", "lang": "en", "local": false}
+{"q": "date night ideas", "lang": "en", "local": false}
+{"q": "workshop", "lang": "en", "local": false}
+{"q": "workshop tools", "lang": "en", "local": false}
+{"q": "club penguin", "lang": "en", "local": false}
+{"q": "valentines day card", "lang": "en", "local": false}
+{"q": "library card", "lang": "en", "local": false}
+{"q": "monday night football", "lang": "en", "local": false}
+{"q": "stuffed animal", "lang": "en", "local": false}
+{"q": "quick classics", "lang": "en", "local": false}
+{"q": "make art", "lang": "en", "local": false}
+{"q": "bookmark", "lang": "en", "local": false}
+{"q": "family games", "lang": "en", "local": false}
+{"q": "art", "lang": "en", "local": false}
+{"q": "group", "lang": "en", "local": false}
+{"q": "club", "lang": "en", "local": false}
+{"q": "story", "lang": "en", "local": false}
+{"q": "playtime toys", "lang": "en", "local": false}
+{"q": "toy story lewiston", "lang": "en", "local": false}
+{"q": "bedtime story library", "lang": "en", "local": false}

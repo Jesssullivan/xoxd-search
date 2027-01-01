@@ -199,7 +199,7 @@ def test_meetings_come_after_public_events(db):
 @pytest.mark.parametrize(
     "query, strong",
     [
-        ("school-age storytime", True), ("storytime lewiston", False), ("library closed", True), ("haiku workshop", True),
+        ("school-age storytime", True), ("storytime lewiston", True), ("library closed", True), ("haiku workshop", True),
         ("martin luther king jr day", False), ("homelessness committee", True), ("community forest", False),
         ("community forest working group", True), ("community forest lewiston", True),
     ],
@@ -303,6 +303,57 @@ def test_a_list_for_one_city_starts_with_its_own(cities):
 )
 def test_everyday_words_open_no_block(cities, query):
     assert all(i.score < STRONG for i in found(cities, query))
+
+
+SORTS = [
+    # source, title, days from now
+    ("lewiston-library", "SCHOOL-AGE STORYTIME", 33), ("lewiston-library", "Baby Storytime", 4),
+    ("lewiston-library", "Toddler Story Time", 9), ("lewiston-library", "Preschool Playdates", 1),
+    ("lewiston-library", "Genre Roulette Book Club: Quick Classics", 20), ("lewiston-library", "Teen Night at the Library", 6),
+    ("lewiston-library", "Adult Craft Group", 8), ("lewiston-library", "CLAY LOVE BUGS", 12),
+    ("lewiston-library", "Teen Video Games", 3), ("auburn", "Gentle Yoga", 5), ("auburn", "Conservation Working Group", 4),
+]
+STORYTIMES = ["Baby Storytime", "Toddler Story Time", "SCHOOL-AGE STORYTIME"]
+
+
+@pytest.fixture
+def sorts(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for n, (source, title, days) in enumerate(SORTS):
+            _add(db, source, "event", title, f"s{n}", starts=f"now() + interval '{days} days'")
+        yield db
+
+
+@pytest.mark.parametrize(
+    "query, titles",
+    [
+        ("storytime", STORYTIMES), ("story time", STORYTIMES), ("story time lewiston", STORYTIMES),
+        ("library story time", STORYTIMES), ("playdate", ["Preschool Playdates"]), ("play date", ["Preschool Playdates"]),
+        ("book club", ["Genre Roulette Book Club: Quick Classics"]), ("teen night", ["Teen Night at the Library"]),
+        ("craft group", ["Adult Craft Group"]), ("yoga auburn", ["Gentle Yoga"]),
+        ("teen events lewiston", ["Teen Video Games", "Teen Night at the Library"]),
+        # One city's event does not answer for the other, and these ask for something else.
+        ("storytime auburn", []), ("yoga", []), ("story time app", []), ("bedtime story", []), ("toy story", []),
+        ("west side story", []), ("book club picks 2027", []), ("love bugs", []), ("what is a playdate", []),
+        ("working group", []), ("night", []), ("group", []), ("teen", []),
+    ],
+)
+def test_a_sort_of_event_shows_the_coming_ones(sorts, query, titles):
+    strong = [i.title for i in found(sorts, query) if i.score >= STRONG]
+    assert (strong if "events" not in query else sorted(strong, reverse=True)) == titles
+
+
+def test_a_far_date_starts_from_that_date(db):
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs")
+        for days in (2, 100, 130):
+            _add(db, "dla-events", "event", f"Band {days}", f"b{days}", starts=f"now() + interval '{days} days'", expires="now() + interval '1 year'")
+        for days, titles in ((90, ["Band 100", "Band 130"]), (110, ["Band 130"]), (200, [])):
+            on = dt.datetime.now(zone.EASTERN).date() + dt.timedelta(days=days)
+            for query in (f"events {on:%B} {on.day}", f"band events {on:%B} {on.day}"):
+                items = found(db, query)
+                assert sorted(i.title for i in items) == titles and all(i.score < STRONG for i in items), query
 
 
 def test_named_titles_still_answer(cities):

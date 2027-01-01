@@ -718,3 +718,22 @@ def test_lookups_from_many_threads():
     for th in threads:
         th.join()
     assert out == [1] * 8
+
+
+@pytest.mark.parametrize(
+    "query, title, named",
+    [
+        ("storytime", "Baby Storytime", True), ("story time", "Baby Storytime", True), ("storytime", "Toddler Story Time", True),
+        ("storytime", "Storytime & Crafts", True), ("playdate", "Preschool Playdates", True),
+        ("book club", "Genre Roulette Book Club: Quick Classics", True), ("teen night", "Teen Night at the Library", True),
+        ("library club", "Rainbow Readers Book Club", True), ("club", "Rainbow Readers Book Club", False),
+        ("club lewiston", "Rainbow Readers Book Club", False), ("library card", "CREATE A CARD", False),
+        ("yoga", "Gentle Yoga", False), ("yoga lewiston", "Gentle Yoga", True), ("monday lewiston", "Maker Monday", False),
+        ("how to start a book club", "Rainbow Readers Book Club", False), ("book club tools", "Book Club", False),
+        ("bedtime", "Pajama Bedtime", False), ("working group", "Conservation Working Group", False),
+        ("video games lewiston", "Teen Video Games", False), ("storytime app", "Baby Storytime", False),
+    ],
+)
+def test_which_words_name_a_sort_of_event(query, title, named):
+    ask = li.read_query(query, NOW)
+    assert li._names_kind(ask, li._kind_words(query, ask), title) is named

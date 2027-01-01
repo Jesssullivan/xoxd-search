@@ -803,6 +803,13 @@ processes. `xoxd_search/local_index.py` is the provider
   area, asks for events or has a word for a public meeting, the library or the
   city's offices. "video games" with "teen", "near me" or "events" is not enough,
   and neither is "working group" alone or a "group" of another sort.
+- A search may name a sort of event: "storytime", "story time", "book club".
+  The sorts are read from the titles in the index. The query ends in the word
+  that the name in a title ends in, and all its other words are in that name.
+  With no place of this area and no library in the query, that word must be one
+  for a gathering, such as "club" or "night", or end in one, such as
+  "playdate". Such events are strong and show the soonest first
+  (`local_index._names_kind`).
 - A query that names one of the two cities is not answered by the other. An
   item belongs to the cities in its title, its place and its source
   (`local_index._CITY_OF`), and one of the other city alone is never strong. A
@@ -824,7 +831,8 @@ processes. `xoxd_search/local_index.py` is the provider
   the newest news, with every source in turn. "this
   weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
   that names days gets those days and after them the next
-  events, none of which is strong. `local_index.days_asked` gives a caller the
+  events, none of which is strong. With none on those days the next ones are
+  still those after them, not those after today. `local_index.days_asked` gives a caller the
   days. "live music" and "concerts" list the events with a word for music in
   the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
   "lewiston" and "auburn" are put right. "lewistown" is a town of its own and

@@ -594,7 +594,9 @@ def _meant_here(ask: Ask, words: list[str], title: str) -> bool:
     "working group", either word alone or both with no subject name none."""
     plain = {_singular(w) for w in words}
     whole = set(words).issuperset(match.query_tokens(title))
-    if _GAMING.issuperset(plain) and not (ask.near and whole):
+    # "teen events lewiston" asks for the events themselves.
+    meant = whole or (plain == {"teen"} and ask.kind == "event")
+    if _GAMING.issuperset(plain) and not (ask.near and meant):
         return False
     if "group" in plain and ("working" not in plain or plain == {"working", "group"}):
         return False
@@ -605,6 +607,77 @@ def _meant_here(ask: Ask, words: list[str], title: str) -> bool:
         or is_meeting(ask.words)
         or whole
     )
+
+
+# What a title's last word is when it names a sort of gathering: "Rainbow
+# Readers Book Club". Or what that word ends in: "Baby Storytime".
+_GATHERINGS = frozenset(
+    "circle class clinic club date fair festival group hour night party potluck session swap time tournament workshop".split()
+)
+_ENDS_IN = re.compile(r"[a-z]{3,}(?:club|date|group|night|time)")
+_OTHER_ENDS = frozenset(
+    "anytime bedtime candidate daytime fortnight halftime lifetime mandate meantime midnight nighttime overnight"
+    " overtime sometime tonight validate".split()
+)
+# Where the name in a title ends: "Haiku Night at the Library".
+_NAME_ENDS = re.compile(r"[:;,(\[|\u2013\u2014]|\s-\s|(?<!\S)(?:a|an|the|for|with|at|of|in|on|by|from|to)(?!\S)", re.I)
+_LIBRARY = frozenset({"library", "public"})
+# What may stand beside the name. "what is a book club" asks something else.
+_BESIDE = (PLACE_WORDS - {"here"}) | TIME_WORDS | EVENT_WORDS | _LIBRARY | frozenset(
+    "a an the at in on of for and is are when where find any next this upcoming s".split()
+)
+
+
+def _joined(words: list[str]) -> list[list[str]]:
+    """``words``, and again with the last two as one: "story time"."""
+    return [words, [*words[:-2], words[-2] + words[-1]]] if len(words) > 1 else [words]
+
+
+def _one_name(word: str) -> bool:
+    """Does this one word name a sort of gathering? "storytime", not "time"."""
+    return word not in _OTHER_ENDS and bool(_ENDS_IN.fullmatch(word))
+
+
+def _title_names(title: str) -> list[list[str]]:
+    """The words of the name in a title. Of "Storytime & Crafts" also those
+    before the "&"."""
+    title = re.sub(r"^\s*(?:a|an|the)\s+", "", title, flags=re.I)
+    name = _NAME_ENDS.split(title, maxsplit=1)[0]
+    words = match.tokenize(name)
+    while words and words[-1].isdigit():
+        words.pop()
+    first = match.tokenize(re.split(r"&|\band\b", name, maxsplit=1, flags=re.I)[0])
+    names = [words]
+    if first != words and first and any(_one_name(w[-1]) for w in _joined(first)):
+        names.append(first)
+    return [n for n in names if n]
+
+
+def _kind_words(query: str, ask: Ask) -> list[str]:
+    """The words of a query that may name a sort of event, without the library."""
+    words = [w for w in match.query_tokens(ask.words) if w not in _LIBRARY]
+    beside = set(read_words(query)).difference(ask.words.split())
+    return words if ask.kind != "news" and _BESIDE.issuperset(beside) else []
+
+
+def _names_kind(ask: Ask, words: list[str], title: str) -> bool:
+    """Is the title one of the sort of event that ``words`` name? The query ends
+    in the word the title's name ends in, and its other words are in that name:
+    "book club", "story time lewiston". Beside no place of this area and no
+    library, that word must be one for a gathering: "love bugs" asks for a song."""
+    if not words or _GAMING.issuperset(words) or is_meeting(title):
+        return False
+    library = not _LIBRARY.isdisjoint(ask.words.split())
+    names = [form for name in _title_names(title) for form in _joined(name)]
+    for asked in _joined(words):
+        *others, last = asked
+        if not any(last == name[-1] and set(others).issubset(name[:-1]) for name in names):
+            continue
+        if _one_name(last) or (last in _GATHERINGS and (others or library)):
+            return True
+        if last not in _GATHERINGS and (ask.near or library) and local.tells(last) and not day_words.dated([last]):
+            return True
+    return False
 
 
 def _keep(words: str, row: tuple) -> bool:
@@ -629,6 +702,8 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
       query says "events" and names this area, and each word is a sure match
       in the title or the place: "jazz events in Lewiston". An item of
       ``_EVERYDAY`` needs more: see :func:`_meant_here`.
+      An event may also be one of the sort that the query names: see
+      :func:`_names_kind`.
     - News: the same rule over the headline, and the query must say "news" or
       name this area. Two everyday words share a headline too often.
     """
@@ -664,6 +739,16 @@ def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None)
         if good and not other_city(ask.cities, _item(hit.item, 0.0)):
             strong.add(hit.item[0])
     return strong
+
+
+def _of_kind(query: str, ask: Ask, rows: t.Iterable[tuple]) -> set[int]:
+    """The ids of the events of the sort that the query names."""
+    words = _kind_words(query, ask)
+    return {
+        row[0]
+        for row in rows
+        if row[2] == "event" and _names_kind(ask, words, row[3]) and not other_city(ask.cities, _item(row, 0.0))
+    }
 
 
 def _item(row: tuple, score: float) -> LocalItem:
@@ -820,8 +905,10 @@ class LocalIndex:
             return self._listing(ask, params, limit, deadline)
         found = self._matches(query, ask, params, limit, deadline)
         if not found and ask.until is not None:
-            # Nothing on those days: the next ones, and none of them strong.
-            later = self._matches(query, ask, {**params, "since": None, "until": None}, limit, deadline)
+            # Nothing on those days: the next ones after, and none of them strong.
+            later = self._matches(
+                query, ask, {**params, "since": None, "until": None, "after": ask.until}, limit, deadline
+            )
             found = [dataclasses.replace(item, score=min(item.score, sum(LOOSE))) for item in later]
         return found
 
@@ -841,6 +928,14 @@ class LocalIndex:
         rules = max(min(local.MATCH_SECONDS, deadline - self._clock()), MIN_LEG_SECONDS)
         for row_id in _strong(query, ask, [hit.row for hit in hits.values()], time.monotonic() + rules):
             hits[row_id].strong = True
+        words = _kind_words(query, ask)
+        if len(words) > 1 and _one_name(_joined(words)[-1][-1]):
+            # "story time" is "Storytime" in a title.
+            one = " ".join(_joined(words)[-1])
+            add([row for row in self._run(WORDS_SQL, {**params, "q": one}, deadline) or [] if _keep(one, row)])
+        kinds = _of_kind(query, ask, [hit.row for hit in hits.values()])
+        for row_id in kinds:
+            hits[row_id].strong = True
         if (ask.kind or ask.near or ask.borrow) and not any(h.strong for h in hits.values()):
             vec = self._vector(normalize_query(query), deadline)
             if vec is not None:
@@ -859,11 +954,13 @@ class LocalIndex:
             if other_city(ask.cities, _item(hit.row, 0.0)):
                 hit.fused *= 0.15
         ranked = sorted(hits.values(), key=lambda h: (-h.score, h.row[0]))
-        # Closings answer by date, the first one on top.
-        at = [n for n, h in enumerate(ranked) if h.strong and h.row[2] == "notice" and h.row[7] and is_closure(h.row[3])]
+        # Closings answer by date, the first one on top. So do events of one sort.
+        closings = [n for n, h in enumerate(ranked) if h.strong and h.row[2] == "notice" and h.row[7] and is_closure(h.row[3])]
+        same = [n for n, h in enumerate(ranked) if h.row[0] in kinds and h.row[7]]
         scores = [h.score for h in ranked]
-        for n, hit in zip(at, sorted((ranked[n] for n in at), key=lambda h: h.row[7])):
-            ranked[n] = hit
+        for at in (closings, same):
+            for n, hit in zip(at, sorted((ranked[n] for n in at), key=lambda h: h.row[7])):
+                ranked[n] = hit
         return [_item(h.row, score) for h, score in zip(ranked[:limit], scores)]
 
     def near_tools(
@@ -905,9 +1002,8 @@ class LocalIndex:
         sure = in_order([row for row in rows if not row[11]])
         rest = in_order([row for row in rows if row[11]])
         if ask.until is not None and (not sure or len(rows) < limit):
-            # The next ones, each with its date. They follow those days, or
-            # today when there is nothing on them.
-            later = self._run(LIST_SQL, {**params, "since": None, "until": None, "after": ask.until if sure else None}, deadline)
+            # The next ones after those days, each with its date.
+            later = self._run(LIST_SQL, {**params, "since": None, "until": None, "after": ask.until}, deadline)
             listed = {(row[1], row[3]) for row in rows}
             rest = in_order([*(row for row in later or [] if (row[1], row[3]) not in listed), *rest])
         low_rest, span_rest = LOOSE
