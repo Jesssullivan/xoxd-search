@@ -1,0 +1,19 @@
+{
+ "note": "Searches the typeahead offers first, in this order (xoxd_search/suggest.py). Places and public services only, never a person.",
+ "review": {
+  "en": "drafted for TIN-8889",
+  "so": "needs native review",
+  "fr": "needs native review",
+  "pt": "needs native review",
+  "ar": "needs native review",
+  "es": "needs native review"
+ },
+ "seeds": {
+  "en": ["events in Lewiston, Maine", "events this weekend in Lewiston-Auburn", "things to do in Lewiston, Maine", "chamber of commerce Lewiston-Auburn", "news Lewiston, Maine", "snow parking ban Lewiston, Maine", "plumber Lewiston, Maine", "electrician Lewiston, Maine", "restaurants in Lewiston, Maine", "somali restaurant Lewiston, Maine", "farmers market Lewiston, Maine", "public library Lewiston, Maine", "public library Auburn, Maine", "library hours Lewiston, Maine", "tool library Lewiston, Maine", "borrow tools Great Falls Tool Bus", "Great Falls Tool Bus", "Lewiston, Maine", "Auburn, Maine", "Lewiston-Auburn, Maine", "downtown Lewiston, Maine", "city hall Lewiston, Maine", "city hall Auburn, Maine", "trash pickup Lewiston, Maine", "bus schedule Lewiston-Auburn", "weather Lewiston, Maine", "jobs in Lewiston, Maine"],
+  "so": ["dhacdooyinka Lewiston, Maine", "wararka Lewiston, Maine", "maktabadda Lewiston, Maine", "makhaayad soomaali Lewiston, Maine", "shaqooyin Lewiston, Maine"],
+  "fr": ["événements à Lewiston, Maine", "actualités Lewiston, Maine", "bibliothèque Lewiston, Maine", "plombier Lewiston, Maine", "météo Lewiston, Maine"],
+  "pt": ["eventos em Lewiston, Maine", "notícias Lewiston, Maine", "biblioteca Lewiston, Maine", "encanador Lewiston, Maine", "empregos Lewiston, Maine"],
+  "ar": ["فعاليات لويستون مين", "أخبار لويستون مين", "مكتبة لويستون مين", "مطعم حلال لويستون مين", "وظائف لويستون مين"],
+  "es": ["eventos en Lewiston, Maine", "noticias Lewiston, Maine", "biblioteca Lewiston, Maine", "plomero Lewiston, Maine", "empleos Lewiston, Maine"]
+ }
+}

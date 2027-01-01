@@ -261,6 +261,11 @@ plugins:
   searx.plugins.pg_cache.SXNGPlugin:
     active: true
 
+  # xoxd-search: "Near you in Lewiston-Auburn" above the results, after the
+  # cache has answered or stored. XOXD_LOCAL=false turns it off.
+  searx.plugins.xoxd_local.SXNGPlugin:
+    active: true
+
 
 # Configuration of the "Hostnames plugin":
 #

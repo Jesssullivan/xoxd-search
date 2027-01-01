@@ -531,3 +531,72 @@ def test_a_list_in_valkey_answers_without_an_embed_call():
     for _ in range(3):
         assert s.suggest("async rust", "en") == ["tokio runtime"]
     assert len(gw.requests) == 1
+
+
+# --- local words (xoxd_search/local_suggest.py) ------------------------------------
+
+
+def local_answer(*items):
+    found = [type("Item", (), {"kind": kind, "title": title})() for kind, title in items]
+    return type("Answer", (), {"items": found, "strong": True})()
+
+
+@pytest.mark.parametrize(
+    "typed, first",
+    [
+        ("events in lew", "events in Lewiston, Maine"),
+        ("lewitson", "Lewiston, Maine"),
+        ("hotels in aub", "hotels in Auburn, Maine"),
+        ("plumber lew", "plumber Lewiston, Maine"),
+        ("tool lib", "tool library Lewiston, Maine"),
+        ("great fa", "Great Falls Tool Bus"),
+        ("maktab", "maktabadda Lewiston, Maine"),
+    ],
+)
+def test_local_words_come_before_the_backend(typed, first):
+    s = make(FakeDB())
+    got = s.suggest(typed, "en", upstream=lambda text, lang: ["Lewes", "Lewiston NY"])
+    assert got[0] == first and got[-2:] == ["Lewes", "Lewiston NY"]
+
+
+@pytest.mark.parametrize("typed", ["jerry lew", "python", "ev", "new york news", "lewiston id"])
+def test_other_text_gets_no_local_words(typed):
+    assert make(FakeDB()).suggest(typed, "en") == []
+
+
+def test_the_local_switch_turns_the_words_and_titles_off():
+    asked = []
+    s = make(FakeDB(), local_enabled=False)
+    s.local_lookup = lambda *a: asked.append(a)
+    assert s.suggest("events in lew", "en") == [] and asked == []
+
+
+def test_local_titles_follow_the_seeds_and_skip_news():
+    s = make(FakeDB())
+    s.local_lookup = lambda q, lang, limit, seconds: local_answer(
+        ("news", "Drill team wins"), ("tool", "Cordless drill"), ("tool", "Table saw"), ("event", "Drill night")
+    )
+    assert s.suggest("dril", "en-US") == ["Cordless drill", "Drill night"]
+
+
+def test_a_failed_local_source_leaves_the_others_and_is_not_kept():
+    db = FakeDB()
+    seed(db, "drill press", 3)
+    s = make(db)
+
+    def down(*_args):
+        raise OSError
+
+    s.local_lookup = down
+    assert s.suggest("dril", "en") == ["drill press"]
+    assert not any(k.startswith("xoxd:suggest:v1:") for k in db.vk.data)
+
+
+def test_the_seed_list_names_this_place_and_marks_the_drafts():
+    from xoxd_search import local_suggest
+
+    seeds = local_suggest.SEED["seeds"]
+    assert set(seeds) == {"en", "so", "fr", "pt", "ar", "es"}
+    for text in [t for texts in seeds.values() for t in texts]:
+        assert any(w in text for w in ("Maine", "Lewiston-Auburn", "Great Falls Tool Bus", "لويستون")), text
+    assert all(local_suggest.SEED["review"][lang] == "needs native review" for lang in seeds if lang != "en")

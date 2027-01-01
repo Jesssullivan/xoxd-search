@@ -780,6 +780,103 @@ form.xoxd-busy #send_search::after {
 	}
 }
 
+/* --- near you in Lewiston-Auburn (elements/xoxd_local.html) --------------
+ * The block on a strong local match, else one slim strip. Both sit in the
+ * page flow from the first paint. */
+.xoxd-place-note,
+.xoxd-local,
+.xoxd-local-strip {
+	flex: 1 0 100%;
+	box-sizing: border-box;
+	max-width: 45rem;
+	margin: 0 0 1rem;
+	color: var(--color-base-font);
+	font-size: 0.875rem;
+	line-height: 1.4;
+}
+.xoxd-place-note a,
+.xoxd-local a,
+.xoxd-local-strip a {
+	color: var(--color-url-font);
+}
+/* A link inside a sentence is not told by its colour alone. */
+.xoxd-place-note a {
+	text-decoration: underline;
+}
+.xoxd-local :is(h2, ul, p),
+.xoxd-local-strip :is(h2, ul) {
+	margin: 0;
+	padding: 0;
+}
+.xoxd-local {
+	padding: 0.75rem;
+	border: 1px solid var(--color-primary-500);
+	border-radius: var(--radius-base);
+}
+.xoxd-local h2 {
+	font-size: 1rem;
+	line-height: 1.3;
+}
+.xoxd-local li {
+	margin-top: 0.75rem;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+.xoxd-local li > a {
+	font-size: 1rem;
+	font-weight: 700;
+}
+.xoxd-local-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+	color: var(--color-result-url-font);
+}
+.xoxd-local-strip {
+	display: flex;
+	align-items: baseline;
+	gap: 0.75rem;
+	padding-bottom: 0.25rem;
+	border-bottom: 1px solid var(--color-result-border);
+}
+.xoxd-local-strip h2 {
+	flex: none;
+	font-size: inherit;
+}
+.xoxd-local-strip ul {
+	display: flex;
+	flex: 1;
+	gap: 0.75rem;
+	min-width: 0;
+}
+.xoxd-local-strip li {
+	flex: none;
+	list-style: none;
+	white-space: nowrap;
+}
+.xoxd-local-strip a {
+	display: block;
+	padding-block: 0.25rem;
+}
+/* A long event title is cut, so the strip stays one line. */
+.xoxd-local-strip .xoxd-local-event {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+.xoxd-local-event a {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+@media (max-width: 50em) {
+	.xoxd-place-note,
+	.xoxd-local-strip {
+		padding-inline: 0.75rem;
+	}
+	.xoxd-local-strip .xoxd-local-event ~ .xoxd-local-event {
+		display: none;
+	}
+}
+
 /* --- the pilot banner (elements/xoxd_pilot.html) -------------------------
  * One slim row in the page flow from the first paint, so nothing moves when
  * the page loads. Square, a 1px edge, the page's own ground and ink. */

@@ -1,0 +1,239 @@
+{
+ "note": "Words that ask for something in town. A query made only of these phrases and the filler words is searched in Lewiston-Auburn, Maine (xoxd_search/place.py).",
+ "review": {
+  "en": "drafted for TIN-8889",
+  "so": "needs native review",
+  "fr": "needs native review",
+  "pt": "needs native review",
+  "ar": "needs native review",
+  "es": "needs native review"
+ },
+ "filler": {
+  "en": ["near me", "nearby", "near", "around here", "local", "today", "tonight", "tomorrow", "this week", "this weekend", "next week", "this month", "weekend", "in", "the", "a", "on", "at", "for", "of", "and", "open now", "downtown", "upcoming", "find", "metro", "lewiston", "auburn", "maine"],
+  "so": ["maanta", "caawa", "berri", "toddobaadkan", "dhammaadka toddobaadka", "ii dhow", "agtayda", "ee", "ku", "ka"],
+  "fr": ["près de moi", "à proximité", "près d'ici", "aujourd'hui", "ce soir", "demain", "cette semaine", "ce week-end", "à", "en", "le", "les", "des", "de", "du", "d"],
+  "pt": ["perto de mim", "aqui perto", "hoje", "amanhã", "esta semana", "este fim de semana", "em", "de", "do", "da", "na", "no", "os", "as"],
+  "ar": ["بالقرب مني", "قريب مني", "اليوم", "الليلة", "غدا", "هذا الأسبوع", "نهاية الأسبوع", "في", "لويستون", "مين"],
+  "es": ["cerca de mí", "cerca", "hoy", "mañana", "esta semana", "este fin de semana", "en", "de", "del", "el", "los", "las"]
+ },
+ "near_me": {
+  "en": ["near me", "nearby", "around here"],
+  "so": ["ii dhow", "agtayda"],
+  "fr": ["près de moi", "à proximité", "près d'ici"],
+  "pt": ["perto de mim", "aqui perto"],
+  "ar": ["بالقرب مني", "قريب مني"],
+  "es": ["cerca de mí"]
+ },
+ "intents": [
+  {
+   "id": "events",
+   "kinds": ["event"],
+   "whole_kind": true,
+   "canonical": "events",
+   "phrases": {
+    "en": ["events", "local events", "community events", "things to do", "what's on", "whats on", "what to do", "concerts", "live music", "festivals", "event calendar", "community calendar", "this weekend", "weekend events"],
+    "so": ["dhacdooyin", "dhacdooyinka", "munaasabado", "munaasabadaha", "bandhigyo"],
+    "fr": ["événements", "évènements", "agenda culturel", "que faire", "sorties", "concerts", "ce week-end", "ce weekend", "fin de semaine"],
+    "pt": ["eventos", "o que fazer", "agenda cultural", "concertos", "este fim de semana", "neste fim de semana", "fim de semana"],
+    "ar": ["فعاليات", "الفعاليات", "أحداث محلية", "مناسبات", "حفلات", "نهاية هذا الأسبوع", "عطلة نهاية الأسبوع"],
+    "es": ["eventos", "qué hacer", "agenda cultural", "conciertos", "este fin de semana", "fin de semana"]
+   }
+  },
+  {
+   "id": "chamber",
+   "kinds": ["business", "page", "event"],
+   "whole_kind": false,
+   "canonical": "chamber of commerce",
+   "phrases": {
+    "en": ["chamber", "chamber of commerce", "chamber events", "metro chamber", "local businesses", "small businesses"],
+    "so": ["rugta ganacsiga", "ganacsiyada maxalliga ah"],
+    "fr": ["chambre de commerce", "commerces locaux"],
+    "pt": ["câmara de comércio", "câmara do comércio", "comércio local"],
+    "ar": ["غرفة التجارة", "الغرفة التجارية", "متاجر محلية"],
+    "es": ["cámara de comercio", "negocios locales"]
+   }
+  },
+  {
+   "id": "news",
+   "kinds": ["news"],
+   "whole_kind": true,
+   "canonical": "news",
+   "phrases": {
+    "en": ["news", "local news", "headlines", "breaking news", "news today"],
+    "so": ["wararka", "warar", "wararka maxalliga ah"],
+    "fr": ["actualités", "actualité", "actualités locales", "nouvelles locales", "infos locales"],
+    "pt": ["notícias", "notícias locais", "últimas notícias"],
+    "ar": ["أخبار", "الأخبار", "أخبار محلية", "الأخبار المحلية"],
+    "es": ["noticias", "noticias locales", "últimas noticias"]
+   }
+  },
+  {
+   "id": "snow_ban",
+   "kinds": ["notice", "news"],
+   "whole_kind": false,
+   "canonical": "snow parking ban",
+   "phrases": {
+    "en": ["snow ban", "parking ban", "snow parking ban", "winter parking ban", "snow emergency", "school closings", "snow day"],
+    "so": ["mamnuucista baarkinka barafka", "mamnuuca baarkinka", "baraf mamnuuc"],
+    "fr": ["interdiction de stationnement", "stationnement hivernal", "déneigement", "fermeture des écoles"],
+    "pt": ["proibição de estacionamento", "estacionamento na neve", "escolas fechadas"],
+    "ar": ["حظر وقوف السيارات", "حظر الثلج", "إغلاق المدارس"],
+    "es": ["prohibición de estacionamiento", "prohibición de estacionar", "cierre de escuelas"]
+   }
+  },
+  {
+   "id": "plumber",
+   "kinds": ["business"],
+   "whole_kind": false,
+   "canonical": "plumber",
+   "phrases": {
+    "en": ["plumber", "plumbers"],
+    "so": ["tuubiiste"],
+    "fr": ["plombier", "plombiers"],
+    "pt": ["encanador", "canalizador"],
+    "ar": ["سباك"],
+    "es": ["plomero", "plomeros", "fontanero"]
+   }
+  },
+  {
+   "id": "electrician",
+   "kinds": ["business"],
+   "whole_kind": false,
+   "canonical": "electrician",
+   "phrases": {
+    "en": ["electrician", "electricians"],
+    "so": ["koronto yaqaan"],
+    "fr": ["électricien", "électriciens"],
+    "pt": ["eletricista"],
+    "ar": ["كهربائي"],
+    "es": ["electricista"]
+   }
+  },
+  {
+   "id": "mechanic",
+   "kinds": ["business"],
+   "whole_kind": false,
+   "canonical": "auto repair",
+   "phrases": {
+    "en": ["mechanic", "auto repair"],
+    "so": ["makaanik"],
+    "fr": ["mécanicien"],
+    "pt": ["mecânico"],
+    "ar": ["ميكانيكي"],
+    "es": ["mecánico"]
+   }
+  },
+  {
+   "id": "trades",
+   "kinds": ["business"],
+   "whole_kind": false,
+   "canonical": "handyman",
+   "phrases": {
+    "en": ["handyman", "roofer", "roofers", "locksmith", "snow removal", "snow plowing", "contractors"],
+    "so": [],
+    "fr": ["serrurier"],
+    "pt": ["serralheiro"],
+    "ar": [],
+    "es": ["cerrajero"]
+   }
+  },
+  {
+   "id": "tools",
+   "kinds": ["tool", "page"],
+   "whole_kind": false,
+   "canonical": "tool library",
+   "phrases": {
+    "en": ["tool library", "tool libraries", "tool lending library", "tool bus", "tool rental", "borrow tools", "borrow a tool", "rent tools"],
+    "so": ["amaahda qalabka", "qalab amaah"],
+    "fr": ["outilthèque", "prêt d'outils", "emprunter des outils", "location d'outils"],
+    "pt": ["biblioteca de ferramentas", "ferramentas emprestadas", "aluguer de ferramentas", "aluguel de ferramentas"],
+    "ar": ["مكتبة الأدوات", "استعارة أدوات", "استعارة الأدوات"],
+    "es": ["biblioteca de herramientas", "prestar herramientas", "préstamo de herramientas", "alquiler de herramientas"]
+   }
+  },
+  {
+   "id": "library",
+   "kinds": ["page", "event", "notice"],
+   "whole_kind": false,
+   "canonical": "public library",
+   "phrases": {
+    "en": ["library", "public library", "library hours", "library events"],
+    "so": ["maktabadda", "maktabada dadweynaha", "saacadaha maktabadda"],
+    "fr": ["bibliothèque", "bibliothèque municipale", "horaires bibliothèque"],
+    "pt": ["biblioteca", "biblioteca pública", "horário da biblioteca"],
+    "ar": ["مكتبة", "المكتبة", "مكتبة عامة", "المكتبة العامة"],
+    "es": ["biblioteca", "biblioteca pública", "horario de la biblioteca"]
+   }
+  },
+  {
+   "id": "market",
+   "kinds": ["event", "business", "page"],
+   "whole_kind": false,
+   "canonical": "farmers market",
+   "phrases": {
+    "en": ["farmers market", "farmers' market", "farmer's market", "farmers markets", "winter market", "craft fair"],
+    "so": ["suuqa beeralayda"],
+    "fr": ["marché fermier", "marché des producteurs", "marché de noël"],
+    "pt": ["feira de agricultores", "mercado de agricultores", "feira local"],
+    "ar": ["سوق المزارعين"],
+    "es": ["mercado de agricultores", "mercado agrícola"]
+   }
+  },
+  {
+   "id": "food",
+   "kinds": ["business"],
+   "whole_kind": false,
+   "canonical": "restaurants",
+   "phrases": {
+    "en": ["restaurants", "restaurant", "pizza", "somali restaurant", "halal food", "halal restaurant", "coffee shop", "coffee shops", "bakery", "food trucks"],
+    "so": ["makhaayad", "makhaayado", "makhaayad soomaali"],
+    "fr": ["restaurants", "pizza", "boulangerie"],
+    "pt": ["restaurantes", "pizza", "padaria"],
+    "ar": ["مطعم", "مطاعم", "مطعم حلال"],
+    "es": ["restaurantes", "pizza", "panadería"]
+   }
+  },
+  {
+   "id": "city",
+   "kinds": ["page", "notice"],
+   "whole_kind": false,
+   "canonical": "city hall",
+   "phrases": {
+    "en": ["city hall", "city council", "city council meeting", "trash pickup", "trash day", "recycling", "recycling pickup", "bus schedule", "bus routes"],
+    "so": ["xarunta magaalada", "golaha magaalada", "jadwalka baska"],
+    "fr": ["mairie", "hôtel de ville", "conseil municipal", "collecte des ordures", "horaires de bus"],
+    "pt": ["câmara municipal", "prefeitura", "recolha de lixo", "coleta de lixo", "horário do autocarro"],
+    "ar": ["مبنى البلدية", "مجلس المدينة", "مواعيد الحافلات"],
+    "es": ["ayuntamiento", "alcaldía", "recolección de basura", "horario de autobuses"]
+   }
+  },
+  {
+   "id": "weather",
+   "kinds": [],
+   "whole_kind": false,
+   "canonical": "weather",
+   "phrases": {
+    "en": ["weather", "weather forecast", "weather today", "snow forecast"],
+    "so": ["cimilada", "cimilada maanta"],
+    "fr": ["météo", "prévisions météo"],
+    "pt": ["previsão do tempo", "clima hoje"],
+    "ar": ["الطقس", "حالة الطقس"],
+    "es": ["pronóstico del tiempo", "clima hoy"]
+   }
+  },
+  {
+   "id": "jobs",
+   "kinds": ["business", "page"],
+   "whole_kind": false,
+   "canonical": "jobs",
+   "phrases": {
+    "en": ["jobs", "job openings", "local jobs", "help wanted", "job fair"],
+    "so": ["shaqooyin", "shaqo banaan"],
+    "fr": ["offres d'emploi", "emplois"],
+    "pt": ["empregos", "vagas de emprego", "ofertas de emprego"],
+    "ar": ["وظائف", "وظائف شاغرة"],
+    "es": ["empleos", "ofertas de empleo", "trabajos"]
+   }
+  }
+ ]
+}

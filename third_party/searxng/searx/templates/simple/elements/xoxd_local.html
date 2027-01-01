@@ -1,0 +1,39 @@
+{#- xoxd-search overlay (TIN-8889): what the page says when it read a place
+    into the query, and "Near you in Lewiston-Auburn" or the slim strip
+    (xoxd_search/local_block.py). Plain markup above the web results, with no
+    script. Every item is escaped text from a local source. -#}
+{%- macro xoxd_open(url) -%}
+<a href="{{ url }}" {% if results_on_new_tab %}target="_blank" rel="noopener noreferrer"{% else %}rel="noreferrer"{% endif %}>
+{%- endmacro -%}
+{%- if xoxd_place_note %}
+<p class="xoxd-place-note" lang="{{ xoxd_place_note.lang }}" dir="{{ xoxd_place_note.dir }}">{{ xoxd_place_note.text }} <a href="{{ url_for('search', q=xoxd_place_note.query, place=xoxd_place_note.place, categories=selected_categories|sort|join(','), language=current_language, time_range=time_range or none) }}">{{ xoxd_place_note.link }}</a></p>
+{%- endif %}
+{%- if xoxd_local and xoxd_local.mode == 'block' %}
+<section class="xoxd-local" id="xoxd-local" aria-labelledby="xoxd-local-title" lang="{{ xoxd_local.lang }}" dir="{{ xoxd_local.dir }}">
+  <h2 id="xoxd-local-title">{{ xoxd_local.w.title }}</h2>
+  <ul>
+  {%- for item in xoxd_local['items'] %}
+    <li>
+      {{ xoxd_open(item.url) }}<bdi>{{ item.title }}</bdi></a>
+      <p class="xoxd-local-facts"><span>{{ item.label }}</span>
+        {%- if item.date %}<time datetime="{{ item.iso }}">{{ item.date }}</time>{% endif %}
+        {%- if item.place %}<bdi>{{ item.place }}</bdi>{% endif %}
+        {%- if item.site %}<bdi>{{ item.site }}</bdi>{% endif %}</p>
+      {%- if item.snippet %}
+      <p class="xoxd-local-snippet" dir="auto">{{ item.snippet }}</p>
+      {%- endif %}
+    </li>
+  {%- endfor %}
+  </ul>
+</section>
+{%- elif xoxd_local %}
+<section class="xoxd-local-strip" id="xoxd-local" aria-labelledby="xoxd-local-title" lang="{{ xoxd_local.lang }}" dir="{{ xoxd_local.dir }}">
+  <h2 id="xoxd-local-title">{{ xoxd_local.w.strip }}</h2>
+  <ul>
+  {%- for item in xoxd_local['items'] %}
+    <li class="xoxd-local-event">{{ xoxd_open(item.url) }}{% if item.date %}<time datetime="{{ item.iso }}">{{ item.date }}</time> {% endif %}<bdi>{{ item.title }}</bdi></a></li>
+  {%- endfor %}
+    <li>{{ xoxd_open(xoxd_local.tools_url) }}{{ xoxd_local.w.tools }}</a></li>
+  </ul>
+</section>
+{%- endif %}

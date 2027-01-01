@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Place sense: LA as Lewiston-Auburn, the intent list and the other Lewistons (TIN-8889)."""
+
+from __future__ import annotations
+
+import pytest
+
+from xoxd_search import place
+
+LANGS = {"en", "so", "fr", "pt", "ar", "es"}
+
+
+@pytest.mark.parametrize(
+    "query, web, other",
+    [
+        ("LA events", "events Lewiston Auburn Maine", "Los Angeles events"),
+        ("la events", "events Lewiston Auburn Maine", "Los Angeles events"),
+        ("events in la", "events Lewiston Auburn Maine", "events in Los Angeles"),
+        ("L/A chamber", "chamber Lewiston Auburn Maine", "Los Angeles chamber"),
+        ("LA Maine", "Lewiston Auburn Maine", "Los Angeles Maine"),
+        ("LA", "Lewiston Auburn Maine", "Los Angeles"),
+    ],
+)
+def test_la_is_lewiston_auburn_with_a_way_to_los_angeles(query, web, other):
+    got = place.read(query, "en-US")
+    assert (got.reading, got.web_query, got.other_query) == ("la", web, other)
+    # The link's own search is not read as local again.
+    assert place.read(other, "en-US").web_query == other or "maine" in other.lower()
+
+
+@pytest.mark.parametrize(
+    "query, lang",
+    [
+        ("la biblioteca", "es"),
+        ("la bibliothèque", "fr"),
+        ("la biblioteca", "all"),
+        ("LA BIBLIOTECA", "all"),
+        ("la events", "fr"),
+        ("la pizza", "en"),
+        ("wax la cuno", "all"),
+        ("la", "en"),
+        ("LA Lakers news", "en"),
+        ("LA Times", "en"),
+        ("LA county jobs", "en"),
+        ("LA riots", "en"),
+        ("Lafayette, LA events", "en"),
+        ("Lake Charles LA news", "en"),
+        ("new orleans LA events", "en"),
+    ],
+)
+def test_the_article_los_angeles_names_and_louisiana_stay_as_typed(query, lang):
+    got = place.read(query, lang)
+    assert (got.reading, got.web_query, got.local_query) == (None, query, query)
+
+
+@pytest.mark.parametrize(
+    "query, lang, web, local, intent",
+    [
+        ("plumber near me", "en", "plumber Lewiston Maine", "plumber", "plumber"),
+        ("events this weekend", "en", "events this weekend Lewiston Maine", "events this weekend", "events"),
+        ("snow ban", "en", "snow ban Lewiston Maine", "snow ban", "snow_ban"),
+        ("plombier près de moi", "fr", "plombier Lewiston Maine", "plumber", "plumber"),
+        ("plomero cerca de mí", "es", "plomero Lewiston Maine", "plumber", "plumber"),
+        ("wararka maanta", "all", "wararka maanta Lewiston Maine", "news", "news"),
+        ("أخبار محلية", "ar", "أخبار محلية Lewiston Maine", "news", "news"),
+        ("câmara de comércio", "pt", "câmara de comércio Lewiston Maine", "chamber of commerce", "chamber"),
+    ],
+)
+def test_a_query_of_listed_words_only_is_searched_here(query, lang, web, local, intent):
+    got = place.read(query, lang)
+    assert (got.web_query, got.local_query, got.intent, got.reading) == (web, local, intent, "intent")
+    assert got.other_query == query
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "python tutorial",
+        "news about ukraine",
+        "javascript events",
+        "events in boston",
+        "plumber seattle",
+        '"snow ban"',
+        "news site:example.org",
+        "events -concerts",
+        "x" * 200,
+        "",
+    ],
+)
+def test_any_other_word_or_operator_leaves_the_query_alone(query):
+    got = place.read(query, "en")
+    assert got.web_query == query and got.reading is None
+
+
+def test_search_everywhere_and_a_bang_switch_the_reading_off():
+    for got in (place.read("plumber", "en", anywhere=True), place.read("plumber", "en", plain=True)):
+        assert got.web_query == "plumber" and got.reading is None
+    assert place.read("plumber", "en", anywhere=True).block
+    assert not place.read("plumber", "en", plain=True).block
+
+
+def test_a_query_that_names_the_town_goes_out_as_typed():
+    got = place.read("events in lewiston", "en")
+    assert got.web_query == "events in lewiston" and got.reading is None
+    assert got.intent == "events" and got.whole_kind and got.orders
+
+
+def test_every_list_has_the_six_languages_and_marks_the_drafts():
+    for intent in place.WORDS["intents"]:
+        assert set(intent["phrases"]) == LANGS, intent["id"]
+        assert set(intent["kinds"]) <= {"tool", "event", "business", "news", "page", "notice"}
+        assert place.read(intent["canonical"], "en").intent, intent["id"]
+    assert {k for k, v in place.WORDS["review"].items() if v == "needs native review"} == LANGS - {"en"}
+
+
+def test_no_somali_word_that_is_an_english_word_is_listed():
+    # "war" is news in Somali and war in English.
+    assert ("war",) not in place.PHRASES
+
+
+def rows(*titles):
+    return [{"title": t, "url": f"https://r{i}.test/", "content": ""} for i, t in enumerate(titles)]
+
+
+def names(results):
+    return [r["title"] for r in results]
+
+
+def test_idaho_and_new_york_go_below_maine_and_nothing_else_moves():
+    found = rows("Lewiston, Idaho", "a", "Lewiston NY hotels", "Lewiston, Maine", "b", "Lewiston (New York)")
+    before = list(found)
+    got = place.order(found, place.read("lewiston hotels", "en"))
+    assert names(got) == ["a", "Lewiston, Maine", "Lewiston, Idaho", "Lewiston NY hotels", "b", "Lewiston (New York)"]
+    assert found == before and got is not found
+
+
+@pytest.mark.parametrize("query", ["lewiston idaho hotels", "lewiston ny", "lewiston clarkston bridge", "hotels"])
+def test_a_named_place_or_no_place_keeps_the_order(query):
+    found = rows("Lewiston, Idaho", "Lewiston, Maine")
+    assert names(place.order(found, place.read(query, "en"))) == names(found)
+
+
+def test_order_needs_a_maine_result_and_a_reading():
+    found = rows("Lewiston, Idaho", "a")
+    assert names(place.order(found, place.read("lewiston", "en"))) == names(found)
+    assert names(place.order(found, None)) == names(found)
+
+
+def test_order_reads_hosts_and_result_objects():
+    class Result:
+        def __init__(self, url):
+            self.url, self.title, self.content = url, "City", None
+
+    found = [Result("https://www.cityoflewiston.org/"), Result("https://www.lewistonmaine.gov/")]
+    assert place.order(found, place.read("lewiston", "en")) == found[::-1]

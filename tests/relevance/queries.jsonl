@@ -1,0 +1,144 @@
+{"q": "drill", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1}
+{"q": "borrow a drill", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1}
+{"q": "cordless drill", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1}
+{"q": "dril", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "typo": true}
+{"q": "borow a dril", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "typo": true}
+{"q": "table saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "circular saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "borrow a table saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "tabel saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "typo": true}
+{"q": "circuler saw", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "typo": true}
+{"q": "sewing machine", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1}
+{"q": "sewng machne", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "typo": true}
+{"q": "sowing machine", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "typo": true}
+{"q": "cut plywood", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "something to cut plywood", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1}
+{"q": "sander", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1}
+{"q": "sand a floor", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1}
+{"q": "tool library", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools"}
+{"q": "tool library near me", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools"}
+{"q": "borrow tools", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools"}
+{"q": "tool rental", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools"}
+{"q": "lewitson tool libary", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "typo": true}
+{"q": "tool libary", "lang": "en", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "typo": true}
+{"q": "great falls tool bus", "lang": "en", "local": true, "kinds": ["page"], "words": ["tool bus", "great falls"], "want": 1}
+{"q": "events this weekend", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "local events", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "things to do", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "whats on", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "community calendar", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "upcoming events", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "LA events", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "events in LA", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "L/A events this weekend", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "events in lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "events auburn maine", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events"}
+{"q": "evnts in lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true}
+{"q": "events this weeknd lewiston", "lang": "en", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true}
+{"q": "live music", "lang": "en", "local": true, "kinds": ["event"], "words": ["music", "concert"], "want": 1, "intent": "events"}
+{"q": "concerts tonight", "lang": "en", "local": true, "kinds": ["event"], "words": ["music", "concert"], "want": 1, "intent": "events"}
+{"q": "chamber of commerce", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "intent": "chamber"}
+{"q": "LA metro chamber", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "intent": "chamber"}
+{"q": "chamber events", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "intent": "chamber"}
+{"q": "chambr of comerce", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "typo": true}
+{"q": "downtown lewiston", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["downtown"], "want": 1}
+{"q": "downtown lewiston association", "lang": "en", "local": true, "kinds": ["business", "page", "event"], "words": ["downtown"], "want": 1}
+{"q": "news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "local news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "LA news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "news today", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "lewiston news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "snow ban", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban"}
+{"q": "parking ban", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban"}
+{"q": "snow parking ban lewiston", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban"}
+{"q": "snow emergency", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban"}
+{"q": "snow bann", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "typo": true}
+{"q": "parkng ban", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "typo": true}
+{"q": "school closings", "lang": "en", "local": true, "kinds": ["notice", "news"], "words": ["school", "closing"], "want": 1, "intent": "snow_ban"}
+{"q": "plumber", "lang": "en", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber"}
+{"q": "plumber near me", "lang": "en", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber"}
+{"q": "LA plumber", "lang": "en", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber"}
+{"q": "plummer near me", "lang": "en", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "typo": true}
+{"q": "electrician", "lang": "en", "local": true, "kinds": ["business"], "words": ["electric"], "want": 1, "intent": "electrician"}
+{"q": "library hours", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
+{"q": "public library", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
+{"q": "library events", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
+{"q": "auburn public library", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
+{"q": "libary hours", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "typo": true}
+{"q": "farmers market", "lang": "en", "local": true, "kinds": ["event", "business", "page"], "words": ["market"], "want": 1, "intent": "market"}
+{"q": "farmer's market today", "lang": "en", "local": true, "kinds": ["event", "business", "page"], "words": ["market"], "want": 1, "intent": "market"}
+{"q": "farmrs market", "lang": "en", "local": true, "kinds": ["event", "business", "page"], "words": ["market"], "want": 1, "typo": true}
+{"q": "somali restaurant", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
+{"q": "restaurants near me", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
+{"q": "halal food", "lang": "en", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food"}
+{"q": "city council meeting", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["council", "city"], "want": 1, "intent": "city"}
+{"q": "city hall", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["council", "city"], "want": 1, "intent": "city"}
+{"q": "trash pickup", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["trash", "recycling"], "want": 1, "intent": "city"}
+{"q": "recycling", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["trash", "recycling"], "want": 1, "intent": "city"}
+{"q": "bus schedule", "lang": "en", "local": true, "kinds": ["page", "notice"], "words": ["bus"], "want": 1, "intent": "city"}
+{"q": "dhacdooyinka toddobaadkan", "lang": "so", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "munaasabadaha maanta", "lang": "so", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "wararka maanta", "lang": "so", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "wararka maxalliga ah", "lang": "so", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "maktabadda", "lang": "so", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library", "review": "needs native review"}
+{"q": "makhaayad soomaali", "lang": "so", "local": true, "kinds": ["business"], "words": ["restaurant", "cafe", "halal"], "want": 1, "intent": "food", "review": "needs native review"}
+{"q": "amaahda qalabka", "lang": "so", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "événements ce week-end", "lang": "fr", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "que faire aujourd'hui", "lang": "fr", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "evenements ce weekend", "lang": "fr", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "typo": true, "review": "needs native review"}
+{"q": "plombier près de moi", "lang": "fr", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber", "review": "needs native review"}
+{"q": "bibliothèque municipale", "lang": "fr", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library", "review": "needs native review"}
+{"q": "emprunter des outils", "lang": "fr", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "actualités locales", "lang": "fr", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "eventos este fim de semana", "lang": "pt", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "o que fazer hoje", "lang": "pt", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "encanador perto de mim", "lang": "pt", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber", "review": "needs native review"}
+{"q": "notícias locais", "lang": "pt", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "biblioteca de ferramentas", "lang": "pt", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "câmara de comércio", "lang": "pt", "local": true, "kinds": ["business", "page", "event"], "words": ["chamber"], "want": 1, "intent": "chamber", "review": "needs native review"}
+{"q": "فعاليات اليوم", "lang": "ar", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "فعاليات نهاية الأسبوع", "lang": "ar", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "أخبار محلية", "lang": "ar", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "سباك بالقرب مني", "lang": "ar", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber", "review": "needs native review"}
+{"q": "المكتبة العامة", "lang": "ar", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library", "review": "needs native review"}
+{"q": "استعارة أدوات", "lang": "ar", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "eventos este fin de semana", "lang": "es", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "qué hacer hoy", "lang": "es", "local": true, "kinds": ["event"], "words": [], "want": 3, "intent": "events", "review": "needs native review"}
+{"q": "evntos hoy", "lang": "es", "local": true, "kinds": ["event"], "words": [], "want": 3, "typo": true, "review": "needs native review"}
+{"q": "plomero cerca de mí", "lang": "es", "local": true, "kinds": ["business"], "words": ["plumb"], "want": 1, "intent": "plumber", "review": "needs native review"}
+{"q": "noticias locales", "lang": "es", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news", "review": "needs native review"}
+{"q": "prohibición de estacionamiento", "lang": "es", "local": true, "kinds": ["notice", "news"], "words": ["parking", "snow"], "want": 1, "intent": "snow_ban", "review": "needs native review"}
+{"q": "préstamo de herramientas", "lang": "es", "local": true, "kinds": ["tool", "page"], "words": ["tool"], "want": 1, "intent": "tools", "review": "needs native review"}
+{"q": "python tutorial", "lang": "en", "local": false}
+{"q": "python list sort", "lang": "en", "local": false}
+{"q": "javascript events", "lang": "en", "local": false}
+{"q": "apache drill sql", "lang": "en", "local": false}
+{"q": "events in boston", "lang": "en", "local": false}
+{"q": "Los Angeles events", "lang": "en", "local": false}
+{"q": "LA Lakers news", "lang": "en", "local": false}
+{"q": "Lafayette, LA events", "lang": "en", "local": false}
+{"q": "LA Times", "lang": "en", "local": false}
+{"q": "plumber seattle", "lang": "en", "local": false}
+{"q": "news about ukraine", "lang": "en", "local": false}
+{"q": "lewiston idaho events", "lang": "en", "local": false}
+{"q": "lewiston ny restaurants", "lang": "en", "local": false}
+{"q": "portland maine events", "lang": "en", "local": false}
+{"q": "unit tests", "lang": "en", "local": false}
+{"q": "steve jobs biography", "lang": "en", "local": false}
+{"q": "chamber music history", "lang": "en", "local": false}
+{"q": "the saw movie cast", "lang": "en", "local": false}
+{"q": "standard library c++", "lang": "en", "local": false}
+{"q": "weather in paris", "lang": "en", "local": false}
+{"q": "how to fix a 404 error", "lang": "en", "local": false}
+{"q": "table of elements", "lang": "en", "local": false}
+{"q": "drill down analytics", "lang": "en", "local": false}
+{"q": "world cup scores", "lang": "en", "local": false}
+{"q": "black hole photo", "lang": "en", "local": false}
+{"q": "la bibliothèque nationale de france", "lang": "fr", "local": false, "review": "needs native review"}
+{"q": "la pizza napolitaine histoire", "lang": "fr", "local": false, "review": "needs native review"}
+{"q": "la biblioteca de babel", "lang": "es", "local": false, "review": "needs native review"}
+{"q": "receta de pan", "lang": "es", "local": false, "review": "needs native review"}
+{"q": "história de portugal", "lang": "pt", "local": false, "review": "needs native review"}
+{"q": "taariikhda soomaaliya", "lang": "so", "local": false, "review": "needs native review"}
+{"q": "تاريخ الأندلس", "lang": "ar", "local": false, "review": "needs native review"}

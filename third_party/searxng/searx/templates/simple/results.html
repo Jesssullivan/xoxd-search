@@ -6,6 +6,8 @@
             <input type="hidden" name="engine_data-{{ engine_name }}-{{ k|e }}" value="{{ v|e }}">
         {% endfor %}
     {% endfor %}
+    {#- xoxd-search (TIN-8889): "Search everywhere instead" holds on the next pages. -#}
+    {% if xoxd_place_param %}<input type="hidden" name="place" value="any">{% endif %}
 {%- endmacro %}
 {% block title %}{% if query_in_title %}{{- q|e }} - {% endif %}{% endblock %}
 {#- No RSS <link rel="alternate"> in the head (TIN-9053): its address held
@@ -62,6 +64,7 @@
 
     <div id="urls" role="main" tabindex="-1">
     {% include 'simple/elements/xoxd_pilot.html' %}
+    {% include 'simple/elements/xoxd_local.html' %}
     {%- if unresponsive_engines %}
     <p id="xoxd-engines-notice" class="xoxd-engines-notice">
       {{- xoxd_engines_notice -}}

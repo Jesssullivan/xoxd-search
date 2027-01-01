@@ -29,6 +29,7 @@ exports_files(glob([
     "searxng/searx/limiter.toml",
     "searxng/searx/plugins/ahmia_filter.py",
     "searxng/searx/plugins/pg_cache.py",
+    "searxng/searx/plugins/xoxd_local.py",
     "searxng/searx/results.py",
     "searxng/searx/search/__init__.py",
     "searxng/searx/settings.yml",

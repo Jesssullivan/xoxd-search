@@ -142,6 +142,8 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_FEEDBACK_ORIGIN` | Where the feedback form posts, default `https://forms.xoxd.ai`. A local test points it at a fake |
 | `XOXD_GFTB_MAX_PAGES` | Pages one site search crawl reads from the club's sitemap, default 200. 1 to 1000; any other value stops the crawl and logs why. See "Great Falls Tool Bus site search" |
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
+| `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
+| `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
 The image sets `GRANIAN_WORKERS=2`, `GRANIAN_BLOCKING_THREADS=16` and
@@ -768,6 +770,49 @@ query, so its sums and conversions would be wrong. Plugin and answerer
 answers are never stored. Plugins answer again on every hit, and `self_info`
 answers with the visitor's address. A query whose first word names an
 answerer (`random`, `avg` and the rest) reads no row.
+
+### Near you in Lewiston-Auburn
+
+Jess, January 1 2027, on a search with no local match: "Small local strip".
+TIN-8889. One setting, `XOXD_LOCAL`, turns all of it off. A deploy whose
+settings list their own plugins must name `searx.plugins.xoxd_local.SXNGPlugin`.
+Without it only the local suggestions are on. A visitor can turn the plugin
+off in the preferences, and then no query is read as local either.
+
+- **Items.** They come from `xoxd_search.local.lookup(query, lang, limit,
+  deadline_s)`. Without that module, when it raises and when it is late, the
+  page has no block and no strip. `xoxd_search/local_block.py` holds the time
+  limit, the words and the choice of block or strip.
+- **Block or strip.** A strong match shows up to 4 items above the web
+  results. A search for events or news as such takes any item of that kind. A
+  query that names another place, a bang and the tabs other than general and
+  news get the strip: up to 2 events and the link to borrow tools. An onion
+  search gets nothing, and so do page 2 and the JSON.
+- **The cache.** SearXNG keeps its plugins in a set, so their order differs by
+  process. `searx/plugins/xoxd_local.py` therefore works from `after_close`, on
+  a hit and on a miss. It never touches the result container, so a stored row
+  is the same with the plugin on or off.
+- **Place sense.** `xoxd_search/place.py` reads the query before the search
+  starts. "LA events" asks the engines for "events Lewiston Auburn Maine", and
+  a query made only of the words in `local_intents.json` gets "Lewiston Maine"
+  added. The cache key holds the text the engines got. The box keeps the typed
+  text, and the page links "Search Los Angeles instead" or "Search everywhere
+  instead" (`place=any`). A query with a quote or a search operator goes out as
+  typed. Lower case "la" is an article in four languages, so it counts only
+  beside an English word of the list.
+- **Order.** When the query names no other place, results about Lewiston in
+  Idaho or New York go below the last Maine result. The webapp orders a copy
+  after the cache has stored its row.
+- **Suggestions.** `local_seed.json` and local titles come first
+  (`xoxd_search/local_suggest.py`). Neither holds a visitor's query.
+- **Words.** Every line that is not English in `local_intents.json`,
+  `local_seed.json`, `local_block.STRINGS` and the query set is a model draft
+  marked `needs native review`. Somali `war` is left out of the list, because a
+  search for the English word would then be read as local news.
+- **Measure.** `python tests/relevance/score.py` scores the installed source
+  against `tests/relevance/queries.jsonl`: a right item in the top 3, nDCG at
+  10 and the share of other queries that get a local block. Run it before and
+  after a change to a source or its ranking.
 
 ### Site search page
 

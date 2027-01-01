@@ -253,6 +253,13 @@ class Config:
     # into a closed result container and be lost (see searx/stream.py).
     two_phase_html: bool = False
 
+    # Everything local on a result page and in the typeahead (XOXD_LOCAL): the
+    # block, the strip, "LA" as Lewiston-Auburn and the local suggestions.
+    local_enabled: bool = True
+    # The longest the local lookups may hold a result page, in seconds. Past
+    # it the page shows no local part.
+    local_timeout: float = 0.2
+
     # The site search: pages one crawl reads, and the origin whose pages may
     # read the widget's JSON ("" for none). See "Site search widget".
     gftb_max_pages: int = GFTB_MAX_PAGES
@@ -352,6 +359,8 @@ class Config:
             valkey_connect_timeout=_float(env, "XOXD_VALKEY_CONNECT_TIMEOUT", cls.valkey_connect_timeout),
             valkey_timeout=_float(env, "XOXD_VALKEY_TIMEOUT", cls.valkey_timeout),
             valkey_retry_pause=_float(env, "XOXD_VALKEY_RETRY_PAUSE", cls.valkey_retry_pause),
+            local_enabled=_bool(env, "XOXD_LOCAL", cls.local_enabled),
+            local_timeout=_float(env, "XOXD_LOCAL_TIMEOUT", cls.local_timeout),
             gftb_max_pages=gftb_max_pages(env),
             gftb_widget_origin=parse_widget_origin(env.get("XOXD_GFTB_WIDGET_ORIGIN", cls.gftb_widget_origin)),
         )
@@ -359,6 +368,8 @@ class Config:
         return cfg
 
     def validate(self) -> None:
+        if not 0.0 < self.local_timeout <= 1.0:
+            raise ValueError("XOXD_LOCAL_TIMEOUT must be above 0 and at most 1 second")
         if not 1 <= self.gftb_max_pages <= GFTB_MAX_PAGES_CEILING:
             raise ValueError(f"XOXD_GFTB_MAX_PAGES must be 1 to {GFTB_MAX_PAGES_CEILING}")
         if parse_widget_origin(self.gftb_widget_origin) != self.gftb_widget_origin:

@@ -5,12 +5,14 @@ local-only object when its backend is not configured."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import threading
 import typing as t
 
 from . import counters as ctr
+from . import local_block
 from .cache import ResultCache
 from .clients import ClientCounter, RateLimiter
 from .config import Config
@@ -157,7 +159,11 @@ def suggester(valkey: t.Any = None) -> Suggester:
     e = embedder()
     se = suggest_embedder()
     cfg = config()
-    return Suggester(cfg, pool=p, valkey=valkey, embedder=e, suggest_embedder=se)
+    found = local_block.lookup() if cfg.local_enabled else None
+    # On the local block's own bounded pool, so a source that hangs never
+    # holds the typeahead's workers.
+    find = functools.partial(local_block.ask, found) if found is not None else None
+    return Suggester(cfg, pool=p, valkey=valkey, embedder=e, suggest_embedder=se, local_lookup=find)
 
 
 def client_counter(valkey: t.Any) -> ClientCounter | None:

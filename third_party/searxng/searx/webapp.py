@@ -122,6 +122,8 @@ from xoxd_search import addons as xoxd_addons
 from xoxd_search import site_meta as xoxd_site_meta
 from xoxd_search import pilot as xoxd_pilot
 from xoxd_search import gftb as xoxd_gftb
+from xoxd_search import local_block as xoxd_local_block
+from xoxd_search import place as xoxd_places
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
 from searx import favicons
@@ -757,11 +759,28 @@ def search():
     raw_text_query = None
     result_container = None
     sse_session_id = None
+    xoxd_place = None
     try:
         search_query, raw_text_query, _, _, selected_locale = get_search_query_from_webapp(
             sxng_request.preferences, sxng_request.form
         )
+        # xoxd-search overlay (TIN-8889): "LA events" and "plumber" ask the
+        # engines about Lewiston-Auburn (xoxd_search/place.py). The cache sees
+        # the query the engines see, so a row holds what its key says. The
+        # box keeps the typed text and the page links the other reading.
+        if output_format == 'html' and xoxd_local_block.PLUGIN_ID in sxng_request.user_plugins:
+            xoxd_place = xoxd_local_block.for_search(
+                search_query.query,
+                search_query.lang,
+                search_query.categories,
+                bool(raw_text_query.specific or search_query.external_bang),
+                sxng_request.form.get(xoxd_places.PARAM),
+            )
+            if xoxd_place is not None:
+                search_query.query = xoxd_place.web_query
         search_obj = searx.search.SearchWithPlugins(search_query, sxng_request, sxng_request.user_plugins)
+        # The plugin xoxd_local answers the first page only.
+        search_obj.xoxd_place = xoxd_place if search_query.pageno == 1 else None
 
         # Two-phase search for HTML (fast engines first, slow engines report
         # over SSE) only when XOXD_TWO_PHASE_HTML is on. The standard search
@@ -814,6 +833,10 @@ def search():
 
     if search_query.redirect_to_first_result and results:
         return redirect(results[0]['url'], 302)
+
+    # Lewiston in Idaho or New York goes below Maine (xoxd_search/place.py). A
+    # new list: the container's own order is what pg_cache stored.
+    results = xoxd_places.order(results, xoxd_place)
 
     for result in results:
         if output_format == 'html':
@@ -901,6 +924,9 @@ def search():
         timings = engine_timings_pairs,
         max_response_time = max_response_time,
         sse_session_id = sse_session_id,
+        xoxd_local = getattr(search_obj, 'xoxd_local', None),
+        xoxd_place_note = xoxd_local_block.note(xoxd_place, sxng_request.preferences.get_value("locale")),
+        xoxd_place_param = sxng_request.form.get(xoxd_places.PARAM) == xoxd_places.ANYWHERE,
         # fmt: on
     )
 
