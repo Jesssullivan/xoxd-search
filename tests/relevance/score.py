@@ -3,6 +3,11 @@
 
     python tests/relevance/score.py                  # xoxd_search.local.lookup
     python tests/relevance/score.py --json out.json  # and every query's row
+    python tests/relevance/score.py --queries tests/relevance/tools.jsonl
+
+``tools.jsonl`` holds everyday words for the tools of the Tool Bus. Its rows
+marked ``held`` are left out, and ``--held`` scores them alone. Tune on the
+others, and score the held ones once, at the end.
 
 A row holds the query, its language, and for a local query the ``kinds`` and
 ``words`` a right item has: a listed kind, and one of the words in its title,
@@ -17,7 +22,8 @@ Three numbers, over what the page would show:
 - ``false_block``: the share of the other queries that got a local block.
 
 ``block`` is the share of local queries whose page shows the block and not
-the strip. Rows marked ``needs native review`` are counted apart as well.
+the strip. ``right_block`` is the share whose block has a right item in its
+first 3: a tool the page does not show helps nobody. Rows marked ``needs native review`` are counted apart as well.
 """
 
 from __future__ import annotations
@@ -79,6 +85,7 @@ def score(find: local_block.Lookup, rows: list[dict[str, t.Any]], now, seconds: 
         if row["local"]:
             rights = [right(i, row) for i in ranked(answer, read, now)]
             one |= {"hit": any(rights[:3]), "ndcg": ndcg(rights, row["want"])}
+            one["right_block"] = one["block"] and one["hit"]
             one |= {"typo": bool(row.get("typo")), "draft": "review" in row}
         out.append(one)
 
@@ -93,6 +100,7 @@ def score(find: local_block.Lookup, rows: list[dict[str, t.Any]], now, seconds: 
             "hit_at_3": mean("hit", some),
             "ndcg_at_10": mean("ndcg", some),
             "block": mean("block", some),
+            "right_block": mean("right_block", some),
         }
 
     other = [o for o in out if not o["local"]]
@@ -111,12 +119,15 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", type=Path, help="write every query's row here")
+    parser.add_argument("--queries", type=Path, default=QUERIES, help="the set to score")
+    parser.add_argument("--held", action="store_true", help="score only the rows marked held")
     args = parser.parse_args(argv)
     find = local_block.lookup()
     if find is None:
         print("no local source: xoxd_search/local.py is not in this tree", file=sys.stderr)
         return 2
-    result = score(find, load(), dt.datetime.now(dt.timezone.utc))
+    rows = [row for row in load(args.queries) if bool(row.get("held")) is args.held]
+    result = score(find, rows, dt.datetime.now(dt.timezone.utc))
     if args.json:
         args.json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     missed = [o["q"] for o in result["rows"] if o["local"] and not o["hit"]]

@@ -202,7 +202,7 @@ def test_a_job_shows_its_tools_under_a_plain_title():
 @pytest.mark.parametrize(
     "query",
     "cut hair|cutting board|plywood|plywood prices|saw movie|cut|drill sergeant|sand dunes|hang seng index|mount everest"
-    "|water line|cut plywood boston|sew what|metal|python tutorial|cut costs|screw it".split("|"),
+    "|best cordless drill|slow cooker recipe|round table|make a hole in one|water line|cut plywood boston|sew what|metal|python tutorial|cut costs|screw it".split("|"),
 )
 def test_an_ordinary_search_shows_no_tools_for_a_job(query):
     every = [Item("tool", name, f"https://tools.example.org/{n}", score=0.3) for n, name in enumerate(

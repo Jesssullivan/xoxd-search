@@ -299,8 +299,9 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[L
 
 
 def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
-    """The tools for the job a query is about, "cut plywood", by the words of
-    ``sources/jobs.py``. None is strong: nobody named a tool."""
+    """The tools for the job a query is about, "cut plywood", or that have the
+    other name it uses, "power saw", by the table of ``sources/jobs.py``. None
+    is strong: nobody named a listed tool."""
     job = jobs.asked(query)
     if not job:
         return []
@@ -393,8 +394,12 @@ def club_items(
     until = time.monotonic() + min(MATCH_SECONDS, 0.8 * deadline_s)
     # Notices first: they are few, and a long tool list cannot starve them.
     found = _notices(query, feeds, now, until) + _tools(query, feeds, now, until) + _pages(query, index, limit)
+    # A tool that also shares a word, as "power saw" and "Circular Saw" do,
+    # keeps the better of its two scores.
+    able = {item.url: item for item in _job_tools(query, feeds, now)}
+    found = [item for item in found if item.url not in able or item.score > able[item.url].score]
     listed = {item.url for item in found}
-    found += [item for item in _job_tools(query, feeds, now) if item.url not in listed]
+    found += [item for url, item in able.items() if url not in listed]
     found = [item for item in found if item.kind == "page" or toolbus.is_public_link(item.url)]
     return sorted(found, key=lambda item: -item.score)[:limit]
 

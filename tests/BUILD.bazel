@@ -467,8 +467,10 @@ pytest_test(
     size = "small",
     src = "test_relevance.py",
     data = [
+        "fixtures/toolbus-cards.json",
         "relevance/queries.jsonl",
         "relevance/score.py",
+        "relevance/tools.jsonl",
     ],
     deps = ["//xoxd_search"],
 )

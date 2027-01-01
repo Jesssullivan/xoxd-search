@@ -137,6 +137,7 @@ def test_the_right_item_leads_and_is_strong(db, query, title):
     [
         ("cut plywood", "Circular Saw"),
         ("what do I need to cut plywood", "Circular Saw"),
+        ("rucksack", "External frame Backpack"),
         ("cutting board", "Circular Saw"),
         ("water line", "PEX Expansion Tool"),
         ("metal", "Metal Detector"),

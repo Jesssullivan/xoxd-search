@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import json
 import math
 import sys
 from collections import Counter
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).absolute().parent / "relevance"))
 import score  # noqa: E402
 
 from xoxd_search import place  # noqa: E402
+from xoxd_search.sources import jobs  # noqa: E402
 
 ROWS = score.load()
 LOCAL = [r for r in ROWS if r["local"]]
@@ -64,6 +66,31 @@ def test_the_place_module_reads_each_row_as_the_set_says(row):
         assert got.intent is None and got.reading is None and got.web_query == row["q"]
 
 
+
+# Everyday words for the Tool Bus's tools, written before sources/jobs.py was
+# tuned on the rows that are not held.
+TOOLS = score.load(score.QUERIES.with_name("tools.jsonl"))
+LISTED = [
+    row["name"]
+    for row in json.loads((Path(__file__).absolute().parent / "fixtures/toolbus-cards.json").read_text())["tools"]
+]
+
+
+def test_the_tool_set_is_half_other_queries_and_a_third_is_held_back():
+    assert len({r["q"] for r in TOOLS}) == len(TOOLS) >= 60
+    assert not {r["q"] for r in TOOLS} & {r["q"] for r in ROWS}
+    assert sum(r["local"] for r in TOOLS) * 2 == len(TOOLS)
+    for half in (True, False):
+        some = [r for r in TOOLS if r["local"] is half]
+        assert 0.3 <= sum(bool(r.get("held")) for r in some) / len(some) <= 0.34
+
+
+@pytest.mark.parametrize("row", [r for r in TOOLS if not r["local"]], ids=lambda r: r["q"])
+def test_a_query_for_something_else_names_no_tool(row):
+    assert not [name for name in LISTED if jobs.does(name, jobs.asked(row["q"]))]
+    assert place.read(row["q"], "en").web_query == row["q"]
+
+
 def test_ndcg_by_hand():
     assert score.ndcg([True], 1) == 1
     assert score.ndcg([False, True], 1) == pytest.approx(1 / math.log2(3))
@@ -86,7 +113,8 @@ def test_the_scorer_counts_hits_ranks_and_false_blocks():
     drill = Item("tool", "Cordless drill", "https://t.example.org/drill")
     answers = {"drill": Answer([saw, drill], True), "table of elements": Answer([saw], True)}
     got = score.score(lambda q, *_: answers.get(q, Answer([], False)), ROWS_SMALL, NOW)
-    assert got["all"] == {"queries": 2, "hit_at_3": 0.5, "ndcg_at_10": round(1 / math.log2(3) / 2, 4), "block": 0.5}
+    assert got["all"] == {"queries": 2, "hit_at_3": 0.5, "ndcg_at_10": round(1 / math.log2(3) / 2, 4), "block": 0.5,
+                          "right_block": 0.5}  # fmt: skip
     assert got["typo"]["hit_at_3"] == 0
     assert got["false_block"] == {"queries": 2, "share": 0.5}
     assert got["needs_native_review"]["queries"] == 0

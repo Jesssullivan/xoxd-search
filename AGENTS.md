@@ -817,8 +817,11 @@ processes. `xoxd_search/local_index.py` is the provider
   of them in the excerpt, then the rest. `NEARBY` is a short list reviewed by
   hand. Poland, Durham, Leeds and Wales are not in it, since each is as often
   another place.
-- `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
-  saw. The words are this repository's, matched and never shown.
+- `sources/jobs.py` holds, by kind of tool, the jobs it does and its other
+  names, so "make holes in a wall" finds the drill and "power saw" the circular
+  saw. A new drill on the list needs no edit. The table is this repository's,
+  matched and embedded and never shown. A change to it changes the stored
+  words, so the next ingest run drops those vectors and makes new ones.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when
   `XOXD_TEST_PG_URL` is set, and is skipped in GF's rows. Run it by hand after
   any change to the SQL. `//tests:local_index_test`, `//tests:ingest_test` and
@@ -989,10 +992,14 @@ off in the preferences, and then no query is read as local either.
   out as typed and its page shows the strip. So do a date after "events of" and
   the dates of `day_words._REMEMBERED`, such as "september 11 events", when no
   year is named and the query does not name this area.
-- **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
-  query must start with a verb of `xoxd_search/sources/jobs.py` and every other
-  word must be a job word of the same tool, so "cutting board", "plywood" and
-  "cut hair" show none.
+- **Jobs and other names.** "cut plywood" and "power saw" show the saws under
+  "Tools that may help". The query must be another name of the kind of tool, or
+  start with a verb of one of its jobs in `xoxd_search/sources/jobs.py` and name
+  a thing of the same job. Every other word must belong to it too, so "cutting
+  board", "plywood", "slow cooker recipe", "best cordless drill" and "cut hair"
+  show none. A neighbour of the vector search never opens the block, however
+  near it is. "tighten a bolt" and "clean up sawdust" show none until the Tool
+  Bus lists a wrench and a vacuum.
 - **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
   page for a search such as "chamber of commerce", until the Chamber gives a
   feed.
@@ -1035,7 +1042,9 @@ off in the preferences, and then no query is read as local either.
 - **Measure.** `python tests/relevance/score.py` scores the installed source
   against `tests/relevance/queries.jsonl`: a right item in the top 3, nDCG at
   10 and the share of other queries that get a local block. Run it before and
-  after a change to a source or its ranking.
+  after a change to a source or its ranking. `--queries
+  tests/relevance/tools.jsonl` scores everyday words for the tools. Tune on its
+  open rows, and score the held ones with `--held` once, at the end.
 
 ### Site search page
 

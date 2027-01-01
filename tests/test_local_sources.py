@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -360,8 +361,57 @@ def test_eastern_time_turns_with_the_clocks():
 
 def test_job_words_follow_the_name():
     assert "plywood" in jobs.terms("Jigsaw") and "pipe" in jobs.terms("Sawzall")
-    assert jobs.terms("Karaoke machine") == "sing singing party"
+    assert {"power", "skill"} <= set(jobs.terms("Circular Saw").split())
+    assert {"sing", "party"} <= set(jobs.terms("Karaoke machine").split())
+    # Too general to count alone in the full text.
+    assert not {"make", "put", "fix", "keep", "find"} & {w for name in LISTED for w in jobs.terms(name).split()}
     assert jobs.terms("Carpenter") == ""
+
+
+LISTED = [row["name"] for row in json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]]
+# Kinds the Tool Bus does not list today.
+LATER = ["Impact drill", "Socket set", "Wrench set", "Shop vac", "Ladder", "Screwdriver set", "Miter saw", "Hacksaw",
+         "Chain saw", "Tile saw", "Hole saw kit", "Drill bit set", "Drill press", "Pole saw"]  # fmt: skip
+
+
+def able(query, names):
+    return {name for name in names if jobs.does(name, jobs.asked(query))}
+
+
+@pytest.mark.parametrize(
+    "query, names",
+    [
+        ("power saw", {"Circular Saw", "Circular saw", "Jigsaw", "Rotosaw", "Sawzall"}),
+        ("make holes in a wall", {"DeWalt Cordless Drill (18v)"}),
+        ("fix a torn shirt", {"Sewing machine"}),
+        ("hang a shelf", {"DeWalt Cordless Drill (18v)", "Laser Level"}),
+        ("best way to cut plywood", {"Circular Saw", "Circular saw", "Hand saw", "Jigsaw", "Rotosaw", "Sawzall"}),
+        # Nothing on the list is for these.
+        ("tighten a bolt", set()),
+        ("clean up sawdust", set()),
+    ],
+)
+def test_a_query_finds_the_kinds_of_tool_for_it(query, names):
+    assert able(query, LISTED) == names
+
+
+def test_a_tool_that_joins_the_list_needs_no_edit():
+    assert able("make holes in a wall", LATER) == {"Impact drill"}
+    assert able("tighten a bolt", LATER) == {"Socket set", "Wrench set"}
+    assert able("clean up sawdust", LATER) == {"Shop vac"}
+    assert able("cut plywood", LATER) == able("power saw", LATER) == {"Miter saw"}
+    assert able("cut tree branches", LATER) == {"Chain saw", "Pole saw"}
+
+
+@pytest.mark.parametrize(
+    "query",
+    "round table pizza|sand table|cutting boards|best cordless drill|power drill prices|power saw movie|make a hole in one"
+    "|slow cooker recipe|fix a torn meniscus|drill down|level up|patch jacket|make a dress in the sims|carry a baby low"
+    "|karaoke bar|find my ring|wall hole|hang in there|put up with it|round edges css|make a wall|git prune branches"
+    "|cut|make|fix|saw|".split("|"),
+)
+def test_every_word_of_a_query_must_be_about_the_job(query):
+    assert not able(query, LISTED + LATER)
 
 
 # --- robots and fetching --------------------------------------------------------
