@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from xoxd_search import config, local, local_api, local_block, local_index, runtime
+from xoxd_search import config, local, local_api, local_block, local_index, place, runtime, toolbus
 from xoxd_search.local import LocalAnswer, LocalItem
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -135,8 +135,60 @@ def test_an_unknown_source_is_its_own_title():
 
 
 def test_strong_matches_come_first_and_the_others_say_related():
-    reply, _ = ask(Find(BITS, DRILL), q="drill")
-    assert [(i["title"], i["match"]) for i in reply["items"]] == [("Cordless drill", "strong"), ("Driver bits", "related")]
+    talk = item("event", "Drill team", 0.4, starts_at=at("2027-01-09T10:00"))
+    reply, _ = ask(Find(talk, BITS, DRILL), q="drill")
+    # The bits are a loose match of a tool, which the page does not offer.
+    assert [(i["title"], i["match"]) for i in reply["items"]] == [("Cordless drill", "strong"), ("Drill team", "related")]
+
+
+SHUT = [
+    row["q"]
+    for row in map(json.loads, (Path(__file__).parent / "relevance/shut.jsonl").read_text("utf-8").splitlines())
+]
+CARDS = Path(__file__).parent / "fixtures/toolbus-cards.json"
+
+
+@pytest.fixture(scope="module")
+def club():
+    """The club's own lookup over the real list of tools."""
+    tools = toolbus.usable(toolbus.feed_rows(CARDS.read_bytes(), "tools"), toolbus.parse_tool, toolbus.MAX_TOOLS)
+    feeds = toolbus.Feeds(tools=toolbus.match.Index(map(toolbus._tool_entry, tools)))
+
+    def find(query, lang, limit, deadline_s):
+        items = local.club_items(query, limit, None, feeds, deadline_s=10.0)
+        return LocalAnswer(items, any(i.score >= local.STRONG for i in items))
+
+    return find
+
+
+@pytest.mark.parametrize("q", ["i cut my hand with a saw", "homeless need a tent", *SHUT])
+def test_a_search_that_must_show_no_tool_gives_none(club, q):
+    assert titles(ask(club, q=q, limit="20")[0]) == []
+    assert titles(ask(club, q=q, kind="tool")[0]) == []
+
+
+def test_a_person_in_trouble_gets_no_strong_tool_but_the_rest():
+    found = LocalAnswer([item("tool", "Hand saw", 1.0), item("page", "Help")], True)
+    assert titles(ask(lambda *a, **k: found, q="i cut my hand with a saw")[0]) == ["Help"]
+
+
+@pytest.mark.parametrize("q", ["cordless drill", "dril", "sewng machne", "hem my curtains", "circular saw", "tent"])
+def test_a_tool_that_is_asked_for_is_there(club, q):
+    assert titles(ask(club, q=q)[0])
+
+
+def test_the_tools_are_those_of_the_page(club):
+    """No row of the query sets gets a tool here that the page does not choose."""
+    for name in ("queries", "answered", "shut"):
+        path = Path(__file__).parent / f"relevance/{name}.jsonl"
+        for row in map(json.loads, path.read_text("utf-8").splitlines()):
+            where = place.read(row["q"], "all", now=NOW)
+            if where.elsewhere or not where.block:
+                continue
+            answer = club(where.local_query, where.local_lang, local_api.ASK, 1.0)
+            kept = local_api._offered(list(answer.items), answer.strong, where.query)
+            shown = {i.title.casefold() for i in local_block.chosen(answer, where, NOW) if i.kind == "tool"}
+            assert bool(shown) or not [i for i in kept if i.kind == "tool"], row["q"]
 
 
 def test_the_kind_is_filtered_before_the_cut():
