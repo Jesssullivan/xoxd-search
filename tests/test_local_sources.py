@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from xoxd_search import gftb, toolbus  # noqa: E402
 from xoxd_search.sources import SourceError, auburn, fetch, jobs, rss, text, when  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME, SOURCES  # noqa: E402
+from xoxd_search.sources.unsafe import unsafe  # noqa: E402
 
 FIXTURES = ROOT / "tests/fixtures"
 UTC = dt.timezone.utc
@@ -368,6 +369,19 @@ def test_job_words_follow_the_name():
     assert jobs.terms("Carpenter") == ""
 
 
+@pytest.mark.parametrize(
+    "query, kept_out",
+    [(q, True) for q in (
+        "fix a gas leak|tool for asbestos tiles|lead pipe|get old paint off a dresser|sand down old deck boards|run live wires"
+        "|canning green beans|how to can salsa|put up tomatoes for winter|cut down a tree|remove a load bearing wall"
+        "|tubería de gas|lijar puerta vieja|peinture au plomb|poncer vieux parquet|fiação elétrica tomada|إصلاح الغاز|أسلاك كهرباء"
+    ).split("|")]
+    + [(q, False) for q in "taladro|electric drill|demo a wall|winter hiking gear|cortar madera".split("|")],
+)  # fmt: skip
+def test_no_tool_is_offered_by_meaning_for_an_unsafe_job(query, kept_out):
+    assert unsafe(query) is kept_out
+
+
 LISTED = [row["name"] for row in json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]]
 # Kinds the Tool Bus does not list today.
 LATER = ["Impact drill", "Socket set", "Wrench set", "Shop vac", "Ladder", "Screwdriver set", "Miter saw", "Hacksaw",
@@ -386,6 +400,8 @@ def able(query, names):
         ("fix a torn shirt", {"Sewing machine"}),
         ("hang a shelf", {"DeWalt Cordless Drill (18v)", "Laser Level"}),
         ("best way to cut plywood", {"Circular Saw", "Circular saw", "Hand saw", "Jigsaw", "Rotosaw", "Sawzall"}),
+        ("screw in the wall", {"DeWalt Cordless Drill (18v)"}),
+        ("canning tomatoes", {"4-Piece Canning Supply"}),
         # Nothing on the list is for these.
         ("tighten a bolt", set()),
         ("clean up sawdust", set()),
@@ -408,7 +424,8 @@ def test_a_tool_that_joins_the_list_needs_no_edit():
     "round table pizza|sand table|cutting boards|best cordless drill|power drill prices|power saw movie|make a hole in one"
     "|slow cooker recipe|fix a torn meniscus|drill down|level up|patch jacket|make a dress in the sims|carry a baby low"
     "|karaoke bar|find my ring|wall hole|hang in there|put up with it|round edges css|make a wall|git prune branches"
-    "|cut|make|fix|saw|".split("|"),
+    "|cut|make|fix|saw|canning vegetables|preserve vegetables|sand an old door|sand old floor|remove old varnish from a door"
+    "|round corner shelf|walk in the snow|baby backpack|cut a gas pipe|".split("|"),
 )
 def test_every_word_of_a_query_must_be_about_the_job(query):
     assert not able(query, LISTED + LATER)

@@ -47,6 +47,7 @@ import logging
 import os
 import re
 import socket
+import statistics
 import threading
 import time
 import typing as t
@@ -146,6 +147,25 @@ WHERE d.embedding IS NOT NULL AND d.embed_model = %(model)s AND {_LIVE}
 ORDER BY d.embedding <=> %(vec)s::halfvec
 LIMIT {NEAR_ROWS}
 """
+
+# Every live tool and its cosine similarity to the query, NULL for one with no
+# vector. The query's vector is the one the result cache asked for. On an exact
+# hit the cache asks for none, and the stored row holds it.
+TOOLS_SQL = f"""
+WITH q AS MATERIALIZED (
+    SELECT COALESCE(%(vec)s::halfvec, (
+        SELECT query_embedding FROM searxng_cache WHERE query_hash = %(key)s AND embed_model = %(model)s
+    )) AS vec
+)
+SELECT {_COLUMNS}, CASE WHEN d.embed_model = %(model)s THEN 1 - (d.embedding <=> q.vec) END AS near
+FROM q CROSS JOIN local_docs d
+WHERE q.vec IS NOT NULL AND d.kind = 'tool' AND d.expires_at > now()
+ORDER BY d.id
+"""
+# With fewer tools the middle of the list says nothing. With many that have no
+# vector yet, as after a change of the words, the best one may be missing.
+MIN_TOOLS = 5
+MIN_EMBEDDED = 0.9
 
 # Titles of government meetings. They are open to the public and few people who
 # ask what is on mean them, so they come after everything else unless the query
@@ -463,6 +483,16 @@ def read_query(query: str, now: dt.datetime) -> Ask:
 # --- ranking ------------------------------------------------------------------
 
 
+def ahead(near: t.Sequence[float], floor: float, margin: float) -> list[int]:
+    """The places in ``near``, best first, of the tools whose similarity is at
+    least ``floor`` and leads the median of all of them by ``margin``.
+    ``tests/relevance/near_grid.py`` measures the two numbers with it."""
+    if len(near) < MIN_TOOLS:
+        return []
+    least = max(floor, statistics.median(near) + margin)
+    return sorted((at for at, value in enumerate(near) if value >= least), key=lambda at: -near[at])
+
+
 # (lowest, span) of the scores of sure and of other matches.
 SURE = (STRONG + 0.02, 0.16)
 LOOSE = (0.12, 0.2)
@@ -763,6 +793,20 @@ class LocalIndex:
         ranked = sorted(hits.values(), key=lambda h: (-h.score, h.row[0]))[:limit]
         return [_item(h.row, h.score) for h in ranked]
 
+    def near_tools(
+        self, vec: t.Sequence[float] | None, key: str | None, floor: float, margin: float, deadline_s: float
+    ) -> list[LocalItem]:
+        """The tools clearly nearest to ``vec``, or to the vector of the cache
+        row ``key``. It never asks the embedder. None is strong."""
+        params = {"vec": vector_literal(vec) if vec is not None else None, "key": key, "model": self.space}
+        rows = self._run(TOOLS_SQL, params, self._clock() + deadline_s) or []
+        known = [row for row in rows if row[9] is not None]
+        if len(known) < MIN_EMBEDDED * len(rows):
+            return []
+        best = [known[at] for at in ahead([float(row[9]) for row in known], floor, margin)]
+        cards = local.listed_tools(row[4] for row in best)
+        return [_item(row, local.ABLE) for row in best] if cards is None else cards
+
     def _listing(self, ask: Ask, params: dict[str, t.Any], limit: int, deadline: float) -> list[LocalItem]:
         if ask.kind is None:
             return []
@@ -827,6 +871,18 @@ def stored_items(query: str, lang: str, limit: int, deadline_s: float) -> list[L
     not used: the stored text is English and the neighbours cross languages."""
     index = _index()
     return [] if index is None else index.items(query, limit, deadline_s)
+
+
+def near_tools(vec: t.Sequence[float] | None, key: str | None, deadline_s: float) -> list[LocalItem]:
+    """:meth:`LocalIndex.near_tools` by the process's settings. Empty while
+    ``XOXD_LOCAL_TOOL_NEAR`` is off."""
+    from . import runtime  # pylint: disable=import-outside-toplevel
+
+    cfg = runtime.config()
+    index = _index() if cfg.local_tool_near else None
+    if index is None or (vec is None and key is None):
+        return []
+    return index.near_tools(vec, key, cfg.local_tool_floor, cfg.local_tool_margin, deadline_s)
 
 
 # --- the status ---------------------------------------------------------------

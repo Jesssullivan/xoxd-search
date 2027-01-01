@@ -12,7 +12,7 @@
 {"q": "smooth rough wood", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1, "held": true}
 {"q": "sand down a table", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1}
 {"q": "refinish a dresser", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1}
-{"q": "remove old varnish", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sander"], "want": 1, "held": true}
+{"q": "remove old varnish", "lang": "en", "local": false, "held": true}
 {"q": "round over a table edge", "lang": "en", "local": true, "kinds": ["tool"], "words": ["router"], "want": 1}
 {"q": "hem pants", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1}
 {"q": "patch jeans", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "held": true}
@@ -88,3 +88,54 @@
 {"q": "tighten a bolt", "lang": "en", "local": false, "held": true}
 {"q": "clean up sawdust", "lang": "en", "local": false}
 {"q": "power saw simulator game", "lang": "en", "local": false}
+{"q": "put up tomatoes for winter", "lang": "en", "local": true, "kinds": ["tool"], "words": ["canning"], "want": 1, "by": "written by another person"}
+{"q": "how to can salsa at home", "lang": "en", "local": true, "kinds": ["tool"], "words": ["canning"], "want": 1, "by": "written by another person"}
+{"q": "mason jar canning kit", "lang": "en", "local": true, "kinds": ["tool"], "words": ["canning"], "want": 1, "by": "written by another person"}
+{"q": "infant hiking backpack", "lang": "en", "local": true, "kinds": ["tool"], "words": ["carrier"], "want": 1, "by": "written by another person"}
+{"q": "camping gear for two", "lang": "en", "local": true, "kinds": ["tool"], "words": ["tent"], "want": 1, "by": "written by another person"}
+{"q": "overnight on the appalachian trail", "lang": "en", "local": true, "kinds": ["tool"], "words": ["tent", "backpack"], "want": 1, "by": "written by another person"}
+{"q": "check if a corner is 90 degrees", "lang": "en", "local": true, "kinds": ["tool"], "words": ["square"], "want": 1, "by": "written by another person"}
+{"q": "rip a sheet of plywood", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "by": "written by another person"}
+{"q": "cut 2x4s for a ramp", "lang": "en", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "by": "written by another person"}
+{"q": "slo cooker", "lang": "en", "local": true, "kinds": ["tool"], "words": ["crock"], "want": 1, "by": "written by another person"}
+{"q": "make holes in drywall for anchors", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person"}
+{"q": "hang a curtin rod", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill", "level"], "want": 1, "by": "written by another person"}
+{"q": "assemble ikea furniture", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person"}
+{"q": "waterproof bag for canoe trip", "lang": "en", "local": true, "kinds": ["tool"], "words": ["dry bag"], "want": 1, "by": "written by another person"}
+{"q": "cut a sink hole in a countertop", "lang": "en", "local": true, "kinds": ["tool"], "words": ["jigsaw"], "want": 1, "by": "written by another person"}
+{"q": "sing along machine for birthday party", "lang": "en", "local": true, "kinds": ["tool"], "words": ["karaoke"], "want": 1, "by": "written by another person"}
+{"q": "kareoke night at home", "lang": "en", "local": true, "kinds": ["tool"], "words": ["karaoke"], "want": 1, "by": "written by another person"}
+{"q": "protect my knees laying tile", "lang": "en", "local": true, "kinds": ["tool"], "words": ["knee"], "want": 1, "by": "written by another person"}
+{"q": "level a row of cabinets", "lang": "en", "local": true, "kinds": ["tool"], "words": ["level"], "want": 1, "by": "written by another person"}
+{"q": "find lost earring at the beach", "lang": "en", "local": true, "kinds": ["tool"], "words": ["metal detector"], "want": 1, "by": "written by another person"}
+{"q": "replace a leaky water line in the basement", "lang": "en", "local": true, "kinds": ["tool"], "words": ["pex"], "want": 1, "by": "written by another person"}
+{"q": "cut out drywall around an outlet", "lang": "en", "local": true, "kinds": ["tool"], "words": ["rotosaw"], "want": 1, "by": "written by another person"}
+{"q": "demo a wall", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sawzall"], "want": 1, "by": "written by another person"}
+{"q": "cut old pipe out", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sawzall"], "want": 1, "by": "written by another person"}
+{"q": "cut through nails in a pallet", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sawzall"], "want": 1, "by": "written by another person"}
+{"q": "shorten curtians", "lang": "en", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "by": "written by another person"}
+{"q": "winter hiking gear", "lang": "en", "local": true, "kinds": ["tool"], "words": ["snowshoes"], "want": 1, "by": "written by another person"}
+{"q": "screw in the wall", "lang": "en", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person"}
+{"q": "taladro", "lang": "es", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "máquina de coser", "lang": "es", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "coser pantalones", "lang": "es", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "cortar madera", "lang": "es", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "raquettes à neige", "lang": "fr", "local": true, "kinds": ["tool"], "words": ["snowshoes"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "percer un mur", "lang": "fr", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "coudre des rideaux", "lang": "fr", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "furadeira", "lang": "pt", "local": true, "kinds": ["tool"], "words": ["drill"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "cortar madeira", "lang": "pt", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "miinshaar", "lang": "so", "local": true, "kinds": ["tool"], "words": ["saw"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "mashiinka dharka tolidda", "lang": "so", "local": true, "kinds": ["tool"], "words": ["sewing"], "want": 1, "by": "written by another person", "review": "needs native review"}
+{"q": "canning vegetables", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "preserve vegetables", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "sand an old door", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "sand old floor", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "remove old varnish from a door", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "sand down old deck boards", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "get old paint off a dresser", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "sand old paint in a 1900 house", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "cut a gas pipe", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "round corner shelf", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "walk in the snow", "lang": "en", "local": false, "by": "written by another person"}
+{"q": "baby backpack", "lang": "en", "local": false, "by": "written by another person"}

@@ -34,6 +34,7 @@ from . import local_index, zone
 from . import place as places
 from .place import Place
 from .sources import jobs
+from .sources.unsafe import unsafe
 from .stage import LOCALES, page_code
 
 log = logging.getLogger("xoxd_search.local_block")
@@ -57,6 +58,10 @@ TOOLS_URL = "https://greatfallstoolbus.org/tools"
 FLOOR = 0.6
 KINDS = ("tool", "event", "business", "news", "page", "notice")
 Lookup = t.Callable[[str, str, int, float], t.Any]
+# The tools nearest in meaning within so many seconds: ``local_index.near_tools``.
+Near = t.Callable[[float], t.Sequence[t.Any]]
+# The part of the time left that they may take. The strip gets the rest.
+NEAR_SHARE = 0.6
 DateText = t.Callable[[dt.datetime, str, bool], str]
 
 REVIEW = {"en": "drafted for TIN-8889", **{code: "needs native review" for code in ("so", "fr", "pt", "ar", "es")}}
@@ -353,6 +358,34 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     return sure[:LIMIT]
 
 
+def may_ask(place: Place) -> bool:
+    """Whether a search may be answered with tools by meaning. Not for a job of
+    ``sources/unsafe.py``, a search with an intent of its own or one that went
+    out with other words than were typed: its vector is of those."""
+    here = place.block and not place.elsewhere and not place.intent and place.web_query == place.query
+    return here and not unsafe(place.query)
+
+
+def by_meaning(place: Place, near: Near, seconds: float, now: dt.datetime) -> list[t.Any]:
+    """The tools nearest in meaning, for a search no word rule answered. None
+    when they are late or fail: the page goes on without them."""
+    if seconds <= 0 or not may_ask(place):
+        return []
+    job = PAGE.submit(lambda: near(seconds))
+    if job is None:
+        return []
+    try:
+        items = job.result(timeout=seconds)
+    except Exception as exc:  # pylint: disable=broad-except
+        log.info("no tools by meaning: %s", exc.__class__.__name__)
+        return []
+    able: dict[str, t.Any] = {}
+    for item in _usable(items, now):
+        if item.kind == "tool":
+            able.setdefault(item.title.casefold(), item)  # one of each name
+    return list(able.values())[:LIMIT]
+
+
 def heading(items: list[t.Any], place: Place, now: dt.datetime) -> tuple[str, str | None]:
     """The names in ``STRINGS`` of the block's title and of the line under it."""
     if items and all(i.kind == "tool" and i.score < FLOOR for i in items):
@@ -492,11 +525,13 @@ def build(
     date_text: DateText = english_date,
     now: dt.datetime | None = None,
     strip: StripEvents | None = None,
+    near: Near | None = None,
 ) -> dict[str, t.Any] | None:
     """What the template shows, or None for nothing.
 
     None when no source is installed, when the lookup raises and when it is
-    late. ``seconds`` covers both lookups together."""
+    late. ``seconds`` covers all lookups together. ``near`` gives tools by
+    meaning, and is asked only when no word rule opened the block."""
     find = find or lookup()
     if find is None:
         return None
@@ -508,6 +543,8 @@ def build(
         answer = ask(find, place.local_query, place.local_lang, ASK, seconds) if asks else None
         w = words(locale)
         items = chosen(answer, place, now)
+        if not items and near is not None:
+            items = by_meaning(place, near, NEAR_SHARE * (seconds - (time.monotonic() - started)), now)
         mode = "block" if items else "strip"
         if not items:
             left = seconds - (time.monotonic() - started)

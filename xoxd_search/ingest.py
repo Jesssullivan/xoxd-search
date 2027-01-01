@@ -102,6 +102,11 @@ WHERE id = %(id)s AND content_sha256 = %(sha)s
 """
 
 
+def embed_text(title: str, match_terms: str, text: str) -> str:
+    """The text of one row that is embedded."""
+    return normalize_query(f"{title}. {match_terms} {text}"[:1000])
+
+
 def content_sha256(doc: Doc) -> str:
     """Of the fields the vector is made from."""
     return hashlib.sha256("\n".join((doc.title, doc.match_terms, doc.text)).encode()).hexdigest()
@@ -169,7 +174,7 @@ def embed_pending(
     for row_id, title, match_terms, text, sha in rows:
         if calls >= MAX_EMBEDS:
             break
-        vec, reason = ask(normalize_query(f"{title}. {match_terms} {text}"[:1000]))
+        vec, reason = ask(embed_text(title, match_terms, text))
         if vec is None:
             if reason != SKIP_FAILED or embedder.refused or ask(EMBED_PROBE)[0] is None:
                 log.warning("embedding stopped after %d of %d rows", done, len(rows))

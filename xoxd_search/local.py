@@ -39,6 +39,8 @@ log.setLevel(logging.INFO)
 Kind = t.Literal["tool", "event", "business", "news", "page", "notice"]
 
 STRONG = 0.6
+# The score of a tool found by its job, its other name or its meaning.
+ABLE = 0.45
 MAX_QUERY_CHARS = 200
 MAX_LIMIT = 50
 # The most the matcher may take for one search.
@@ -298,6 +300,23 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[L
     return out
 
 
+def _able_tool(tool: toolbus.Tool, feeds: toolbus.Feeds, now: float) -> LocalItem:
+    """A tool that fits the search though nobody named it, so never strong."""
+    line = _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description)
+    return LocalItem(SOURCE, "tool", tool.name, tool.url, line, score=ABLE)
+
+
+def listed_tools(urls: t.Iterable[str]) -> list[LocalItem] | None:
+    """The cards in memory of the tools at ``urls``, in that order, without
+    those that left the list. None while no list is read."""
+    feeds = toolbus.FEEDS.current
+    if not len(feeds.tools):
+        return None
+    now = time.time()
+    known = {entry.item.url: entry.item for entry in feeds.tools.entries}
+    return [_able_tool(known[url], feeds, now) for url in urls if url in known]
+
+
 def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
     """The tools for the job a query is about, "cut plywood", or that have the
     other name it uses, "power saw", by the table of ``sources/jobs.py``. None
@@ -305,18 +324,7 @@ def _job_tools(query: str, feeds: toolbus.Feeds, now: float) -> list[LocalItem]:
     job = jobs.asked(query)
     if not job:
         return []
-    return [
-        LocalItem(
-            SOURCE,
-            "tool",
-            tool.name,
-            tool.url,
-            _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description),
-            score=0.45,
-        )
-        for tool in (entry.item for entry in feeds.tools.entries)
-        if jobs.does(tool.name, job)
-    ]
+    return [_able_tool(entry.item, feeds, now) for entry in feeds.tools.entries if jobs.does(entry.item.name, job)]
 
 
 def _clock(at: dt.datetime) -> str:

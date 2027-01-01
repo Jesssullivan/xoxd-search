@@ -109,6 +109,7 @@ KINDS: tuple[Kind, ...] = (
         jobs=(
             _job("make drill drilling bore put", "hole", extra="wall drywall wood board stud ceiling"),
             _job("drive put drill screw tighten loosen", "screw", extra="wall drywall wood board stud"),
+            _job("drill screw", "wall drywall stud ceiling", extra="wood into"),
             _job("hang mount put install anchor", "shelf shelves", extra=_ON_A_WALL),
             _job("hang mount", "picture mirror cabinet tv curtain", extra=_ON_A_WALL),
         ),
@@ -123,9 +124,10 @@ KINDS: tuple[Kind, ...] = (
             _job(
                 "sand sanding refinish refinishing smooth",
                 "wood floor furniture table deck door dresser chair cabinet desk",
-                extra="hardwood wooden rough old top kitchen",
+                # Not "old": an old finish may hold lead, and sanding spreads it.
+                extra="hardwood wooden rough top kitchen",
             ),
-            _job("remove strip", "varnish polyurethane", extra="old wood floor furniture table door from"),
+            _job("remove strip", "varnish polyurethane", extra="wood floor furniture table door from"),
         ),
     ),
     Kind(
@@ -173,9 +175,10 @@ KINDS: tuple[Kind, ...] = (
     Kind(
         r"\bcanning\b",
         "canning supplies, canning kit, canning equipment, canning set",
-        # The plural loses its "s" alone.
-        "tomato tomatoes jam pickle peach fruit vegetable",
-        (_job("canning preserve", "tomato tomatoes jam pickle peach fruit vegetable"),),
+        # The plural loses its "s" alone. No vegetables: most need a pressure
+        # canner, and the list does not say what the four pieces are.
+        "tomato tomatoes jam pickle peach fruit",
+        (_job("canning preserve", "tomato tomatoes jam pickle peach fruit"),),
         "jar",
     ),
     Kind(
@@ -193,7 +196,7 @@ KINDS: tuple[Kind, ...] = (
     ),
     Kind(
         r"\bbaby carrier\b|\bchild carrier\b",
-        "child carrier, baby carrier, kid carrier, toddler carrier, baby backpack",
+        "child carrier, baby carrier, kid carrier, toddler carrier, baby hiking backpack, child hiking backpack",
         "hike hiking trail walking",
         # Without the walk it is a question about pregnancy.
         (_job("carry", "baby child kid toddler", "hike hiking trail"),),
@@ -201,7 +204,8 @@ KINDS: tuple[Kind, ...] = (
     Kind(
         r"\bsnow ?shoes?\b",
         "snow shoes",
-        jobs=(_job("walk hike", "snow", extra="deep winter trail"),),
+        # "walk in the snow" alone is a song.
+        jobs=(_job("walk", "snow", "deep winter trail"), _job("hike", "snow", extra="deep winter trail")),
         words="winter hiking trail",
     ),
     Kind(
@@ -252,7 +256,16 @@ _AROUND = _words(
 # "best way to cut plywood" asks how. "best cordless drill" asks what to buy.
 _BEST_WAY = frozenset({("best", "way"), ("best", "tool")})
 # Things with a name of their own that reads like a job.
-_NAMES = frozenset({("cutting", "board"), ("sand", "table"), ("sanding", "table")})
+_NAMES = frozenset(
+    {
+        ("cutting", "board"),
+        ("sand", "table"),
+        ("sanding", "table"),
+        ("round", "table"),
+        ("round", "corner"),
+        ("round", "edge"),
+    }
+)
 # Verbs too general for the stored copy, where each word counts alone.
 _GENERAL = _words("make put keep fix find check remove install pick clean turn round shape reach")
 
