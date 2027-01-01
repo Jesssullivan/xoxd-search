@@ -31,6 +31,11 @@ MAX_ESCAPES = 4
 _LINK = re.compile(r"(?:https?://|www\.)\S+", re.I)
 _SPACE = re.compile(r"\s+")
 _BLOCK_END = re.compile(r"</(?:p|h[1-6]|li|div)>", re.I)
+# An address to write to or to call that the words of a link do not show, and an
+# extension of a number.
+_BEHIND = re.compile(
+    r"\b(?:mailto|tel)(?::|%3a)\s*[^\s<>]|email-protection|__cf_email__|\bext(?:ension|n)?\b\.? ?#?\d", re.I
+)
 _CLOSURE = re.compile(r"\bclos(?:ed|ure)\b|\bclosing (?:at|early)\b|\bcancell?ed\b|\bpostponed\b", re.I)
 
 
@@ -91,7 +96,13 @@ def about(markup: object) -> str:
     stands beside a mail address or a phone number is most often a name."""
     if not isinstance(markup, str):
         return ""
-    words = (strip_tags(part) for part in _BLOCK_END.split(markup))
+    for _ in range(MAX_ESCAPES):
+        # Escaped markup holds its links and the ends of its paragraphs too.
+        plainer = html.unescape(markup)
+        if plainer == markup:
+            break
+        markup = plainer
+    words = (strip_tags(part) for part in _BLOCK_END.split(markup) if not _BEHIND.search(part))
     return " ".join(w for w in words if w and scrub(w) == w and not w.casefold().endswith("contact:"))
 
 

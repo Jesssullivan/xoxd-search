@@ -64,7 +64,7 @@
 {"q": "library hours", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
 {"q": "public library", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
 {"q": "library events", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
-{"q": "auburn public library", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "intent": "library"}
+{"q": "auburn public library", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["auburn"], "want": 1, "intent": "library"}
 {"q": "libary hours", "lang": "en", "local": true, "kinds": ["page", "event", "notice"], "words": ["library"], "want": 1, "typo": true}
 {"q": "farmers market", "lang": "en", "local": true, "kinds": ["event", "business", "page"], "words": ["market"], "want": 1, "intent": "market"}
 {"q": "farmer's market today", "lang": "en", "local": true, "kinds": ["event", "business", "page"], "words": ["market"], "want": 1, "intent": "market"}
@@ -123,6 +123,17 @@
 {"q": "planning board meeting", "lang": "en", "local": true, "kinds": ["event"], "words": ["planning board"], "want": 2}
 {"q": "auburn school committee", "lang": "en", "local": true, "kinds": ["event"], "words": ["school committee"], "want": 1}
 {"q": "maine news", "lang": "en", "local": true, "kinds": ["news"], "words": [], "want": 3, "intent": "news"}
+{"q": "auburn planning board", "lang": "en", "local": true, "kinds": ["event"], "words": ["auburn"], "want": 1}
+{"q": "lewiston city council", "lang": "en", "local": true, "kinds": ["event"], "words": ["city council"], "want": 1, "intent": "city"}
+{"q": "events january 9", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1, "intent": "events"}
+{"q": "events january 20", "lang": "en", "local": true, "kinds": ["event"], "words": ["auburn school committee"], "want": 1, "intent": "events"}
+{"q": "events next weekend", "lang": "en", "local": true, "kinds": ["event"], "words": ["playdates"], "want": 1, "intent": "events"}
+{"q": "events on january 12", "lang": "en", "local": true, "kinds": ["event"], "words": ["video games"], "want": 1, "intent": "events"}
+{"q": "events in february", "lang": "en", "local": true, "kinds": ["event"], "words": ["rod stewart"], "want": 1, "intent": "events"}
+{"q": "february events", "lang": "en", "local": true, "kinds": ["event"], "words": ["rod stewart"], "want": 1, "intent": "events"}
+{"q": "when is the library closed", "lang": "en", "local": true, "kinds": ["notice"], "words": ["closed"], "want": 1}
+{"q": "school committee", "lang": "en", "local": true, "kinds": ["event"], "words": ["school committee"], "want": 1}
+{"q": "magic the gathering events", "lang": "en", "local": true, "kinds": ["event"], "words": ["magic"], "want": 1}
 {"q": "python tutorial", "lang": "en", "local": false}
 {"q": "python list sort", "lang": "en", "local": false}
 {"q": "javascript events", "lang": "en", "local": false}
@@ -164,3 +175,13 @@
 {"q": "new york public library", "lang": "en", "local": false}
 {"q": "christmas closing times", "lang": "en", "local": false}
 {"q": "minimum wage by state", "lang": "en", "local": false}
+{"q": "lewiston school committee", "lang": "en", "local": false}
+{"q": "parks and recreation lewiston", "lang": "en", "local": false}
+{"q": "auburn public library events", "lang": "en", "local": false, "intent": "library"}
+{"q": "video games for teens", "lang": "en", "local": false}
+{"q": "teen video games", "lang": "en", "local": false}
+{"q": "video games near me", "lang": "en", "local": false}
+{"q": "auburn video games", "lang": "en", "local": false}
+{"q": "video game events", "lang": "en", "local": false}
+{"q": "working group", "lang": "en", "local": false}
+{"q": "conservation groups near me", "lang": "en", "local": false}

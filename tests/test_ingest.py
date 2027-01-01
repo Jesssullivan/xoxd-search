@@ -71,6 +71,13 @@ class Conn:
         return [p for s, p in self.calls if s == sql]
 
 
+def test_what_cannot_be_stored_is_cut_out_and_a_long_title_is_cut():
+    odd = doc("A\0B \ud800" + "word " * 100, place="Hall " * 100, text="x\0")
+    (got,) = ingest.read_source(source("a", [odd]), lambda u: b"", NOW)
+    assert got.title.startswith("AB word") and len(got.title) <= ingest.TITLE_CHARS and got.title.endswith("word...")
+    assert len(got.place) <= ingest.PLACE_CHARS and got.text == "x"
+
+
 def run(conn, sources, **kw):
     asked = []
     code = ingest.run(conn, asked.append, now=lambda: NOW, sources=sources, pause=lambda s: None, **kw)
@@ -212,6 +219,68 @@ def test_a_503_ends_the_step_with_no_further_call():
     gateway.refused = True
     run(conn, [source("a", embed=True)], embedder=gateway, space="s")
     assert embedded(conn) == [0] and len(gateway.texts) == 2
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class Slow(Embedder):
+    """Every row times out and the known text is answered at once."""
+
+    def __init__(self, clock):
+        super().__init__()
+        self.clock = clock
+
+    def embed_result(self, text):
+        self.texts.append(text)
+        if text == ingest.EMBED_PROBE:
+            return [1.0] + [0.0] * 1023, None
+        self.clock.now += ingest.EMBED_TIMEOUT
+        return None, embed.SKIP_FAILED
+
+
+def many(monkeypatch, count):
+    rows = [(i, f"t{i}", "", "", f"sha{i}") for i in range(count)]
+    given = Conn.execute
+
+    def execute(self, sql, params=None):
+        reply = given(self, sql, params)
+        if sql == ingest.UNEMBEDDED_SQL:
+            reply.fetchall = staticmethod(lambda: rows)
+        return reply
+
+    monkeypatch.setattr(Conn, "execute", execute)
+
+
+def test_a_half_outage_ends_the_step_after_a_few_rows(monkeypatch):
+    many(monkeypatch, 60)
+    conn, clock = Conn(), Clock()
+    gateway = Slow(clock)
+    run(conn, [source("a", embed=True)], embedder=gateway, space="s", clock=clock)
+    assert embedded(conn) == [] and len(gateway.texts) == 2 * ingest.MAX_SKIPPED and clock.now <= 50
+
+
+def test_the_step_and_the_run_have_a_time_limit(monkeypatch):
+    many(monkeypatch, 60)
+    monkeypatch.setattr(ingest, "MAX_SKIPPED", 1000)
+    clock = Clock()
+    run(Conn(), [source("a", embed=True)], embedder=Slow(clock), space="s", clock=clock)
+    assert ingest.EMBED_SECONDS <= clock.now <= ingest.EMBED_SECONDS + ingest.EMBED_TIMEOUT
+    # Sources that took most of the run leave the step what is left.
+    clock = Clock()
+
+    def slow(src, get, now):
+        clock.now += ingest.RUN_SECONDS - 15
+        return [doc()]
+
+    late = dataclasses.replace(source("a", embed=True), read=slow)
+    run(Conn(), [late], embedder=Slow(clock), space="s", clock=clock)
+    assert clock.now <= ingest.RUN_SECONDS + ingest.EMBED_TIMEOUT < 480
 
 
 def test_known_texts_count_toward_the_calls_of_a_run(monkeypatch):

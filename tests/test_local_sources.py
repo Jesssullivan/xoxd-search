@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from xoxd_search import gftb, toolbus  # noqa: E402
-from xoxd_search.sources import SourceError, auburn, fetch, jobs, rss, text, when  # noqa: E402
+from xoxd_search.sources import SourceError, fetch, jobs, rss, series, text, when  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME, SOURCES  # noqa: E402
 
 FIXTURES = ROOT / "tests/fixtures"
@@ -163,6 +164,8 @@ def test_city_calendar_times_are_eastern_and_a_filler_end_is_no_end():
 
 def test_library_events_keep_each_day_and_a_closing_is_a_notice():
     docs = read("lewiston-library")
+    # One page for all days, and an address for each.
+    assert docs[1].url == docs[0].url.replace("#2027-02-03", "#2027-02-17") and len({d.url for d in docs}) == len(docs)
     story, closed, haiku = docs[0], docs[-2], docs[-1]
     assert [d.kind for d in docs] == ["event"] * 7 + ["notice", "event"]
     assert story.title == "SCHOOL-AGE STORYTIME" and story.place == "Lewiston Public Library"
@@ -184,8 +187,13 @@ def test_library_tags_are_words_to_match_and_a_bad_row_is_left_out():
     assert (doc.title, doc.match_terms, doc.place) == ("Lego & more", "fiber arts", "Room 2, Lewiston Public Library")
 
 
-def test_auburn_calendar_gives_the_next_meeting_of_each_name():
-    docs = {d.title: d for d in read("auburn")}
+def test_auburn_calendar_gives_every_coming_meeting():
+    every = read("auburn")
+    docs = {d.title: d for d in reversed(every)}
+    days = [when.to_local(d.starts_at).date().isoformat() for d in every if d.title == "Auburn City Council Workshop & Meeting"]
+    assert days[:3] == ["2027-01-04", "2027-02-01", "2027-03-01"] and "2027-01-19" in days and len(days) == len(set(days))
+    assert "2027-07-05" not in days and "2027-08-02" in days  # an EXDATE
+    assert sum(d.title == "Planning Board Meeting" for d in every) == 2
     council = docs["Auburn City Council Workshop & Meeting"]
     # The first Monday of January comes before the one typed in for the 19th.
     assert council.starts_at == dt.datetime(2027, 1, 4, 22, 30, tzinfo=UTC)
@@ -201,13 +209,55 @@ def test_a_monthly_series_skips_its_exceptions_and_ends():
     hour = dt.timedelta(hours=1)
     start, now = dt.datetime(2026, 9, 15, 18), dt.datetime(2026, 10, 1)
     rule = "DTSTART:20260915T180000\nRDATE:20260915T180000\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYSETPOS=3;BYDAY=TU"
-    nxt = lambda rule, now: auburn.next_start(start, rule, hour, now)  # noqa: E731
+    nxt = lambda rule, now: series.days(start, rule, hour, now)[0]  # noqa: E731
     assert nxt(rule, now) == dt.datetime(2026, 10, 20, 18)
     assert nxt(rule + "\nEXDATE:20261020T180000", now) == dt.datetime(2026, 11, 17, 18)
     assert nxt(rule, dt.datetime(2026, 10, 20, 18, 30)) == dt.datetime(2026, 10, 20, 18)  # it is on
     assert nxt(rule, dt.datetime(2026, 12, 31)) == dt.datetime(2027, 1, 19, 18)
-    assert nxt(rule + ";UNTIL=20261001T000000", now) == start  # over
-    assert nxt("RRULE:FREQ=DAILY;INTERVAL=1", now) == start == nxt(None, now)
+    assert series.days(start, rule + ";UNTIL=20261001T000000", hour, now) == []  # over
+
+
+@pytest.mark.parametrize(
+    "rule, days",
+    [
+        (None, ["01-05"]),
+        ("RRULE:FREQ=DAILY;INTERVAL=1;UNTIL=20270107T000000", ["01-05", "01-06", "01-07"]),
+        ("RRULE:FREQ=DAILY;INTERVAL=2;COUNT=3", ["01-05", "01-07", "01-09"]),
+        ("RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270114", ["01-05", "01-07", "01-12", "01-14"]),
+        ("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3\nEXDATE:20270119T180000", ["01-05", "02-02"]),
+        ("RRULE:FREQ=MONTHLY;BYSETPOS=-1;BYDAY=FR;COUNT=2", ["01-05", "01-29", "02-26"]),
+        ("RRULE:FREQ=MONTHLY;BYDAY=2WE;COUNT=2", ["01-05", "01-13", "02-10"]),
+        ("RRULE:FREQ=MONTHLY;COUNT=2\nRDATE:20270110T180000", ["01-05", "01-10", "02-05"]),
+        ("RRULE:FREQ=YEARLY;COUNT=2", ["01-05", "01-05"]),
+        ("RRULE:FREQ=HOURLY", ["01-05"]),
+        ("RRULE:FREQ=WEEKLY;BYDAY=XX", ["01-05"]),
+        ("RRULE:FREQ=DAILY;UNTIL=20279999T000000", ["01-05"]),
+    ],
+)
+def test_a_series_gives_each_of_its_days(rule, days):
+    start = dt.datetime(2027, 1, 5, 18)
+    got = series.days(start, rule, dt.timedelta(hours=1), dt.datetime(2027, 1, 1))
+    assert [f"{at:%m-%d}" for at in got] == days and all(at.hour == 18 for at in got)
+
+
+def test_a_series_is_kept_as_far_as_the_limits():
+    start, now, hour = dt.datetime(2020, 1, 6, 9), dt.datetime(2027, 1, 1), dt.timedelta(hours=1)
+    weekly = series.days(start, "RRULE:FREQ=WEEKLY", hour, now)
+    assert len(weekly) < series.MAX_DAYS and now + series.DAYS_AHEAD - weekly[-1] < dt.timedelta(days=7)
+    assert len(series.days(start, "RRULE:FREQ=DAILY", hour, now)) == series.MAX_DAYS
+    assert series.days(dt.datetime(9999, 12, 31, 9), None, hour, now) == []
+
+
+def test_a_date_no_calendar_holds_drops_its_row_alone():
+    row = '{"id": "%d", "title": "Walk", "start": "%s", "end": null}'
+    (doc,) = read("auburn", ("[" + row % (1, "9999-12-31T23:00:00") + "," + row % (2, "2027-01-05T09:00:00") + "]").encode())
+    assert doc.url.endswith("event=2")
+    body = (FIXTURES / FILES["dla-events"]).read_bytes()
+    reply = json.loads(body)
+    count = len(read("dla-events", body))
+    reply["events"].append({**reply["events"][0], "utc_start_date": "9999-12-31 23:00:00", "utc_end_date": None})
+    assert len(read("dla-events", json.dumps(reply).encode())) == count
+    assert rss.published({"pubDate": ["Fri, 31 Dec 9999 23:59:59 -0500"]}) is None
 
 
 def test_a_cancelled_meeting_and_a_closed_office_are_notices():
@@ -315,6 +365,28 @@ def test_scrub_takes_contact_details_and_leaves_numbers():
 def test_about_leaves_out_a_paragraph_that_names_a_contact():
     markup = "<h4>For more, contact:</h4><p>A Librarian, 555-0100</p><p>Bring a pen.</p><li>Write to a@example.org</li>Free"
     assert text.about(markup) == "Bring a pen. Free" and text.about(None) == ""
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        '<p>Ask <a href="mailto:a@example.org">Jane Roe</a></p>',
+        "<p>Ask <a href='MAILTO:%61'>Jane Roe</a></p>",
+        "&lt;p&gt;Ask &lt;a href=&quot;mailto:a@example.org&quot;&gt;Jane Roe&lt;/a&gt;&lt;/p&gt;",
+        '<p>Call <a href="tel:+1">Jane Roe</a></p>',
+        '<p>Ask <a href="/cdn-cgi/l/email-protection#1f">Jane Roe</a></p>',
+        "<p>Contact Jane Roe at extension 204</p>",
+        "<p>Jane Roe, ext. 204</p>",
+    ],
+)
+def test_a_name_beside_a_hidden_address_is_left_out(part):
+    assert text.about(f"<p>Bring a pen.</p>{part}<p>Free</p>") == "Bring a pen. Free"
+    assert text.about("<p>Bring an extension cord to the hotel: it is far.</p>").startswith("Bring an extension")
+
+
+def test_the_city_sources_name_its_copyright_page():
+    for name in ("lewiston-calendar", "lewiston-news", "lewiston-alerts"):
+        assert "lewistonmaine.gov/site/copyright" in BY_NAME[name].terms and "All rights reserved" in BY_NAME[name].terms
 
 
 def test_contacts_in_other_spellings_are_cut():

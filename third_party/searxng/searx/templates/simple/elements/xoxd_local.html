@@ -17,6 +17,9 @@
   <ul>
   {%- for item in xoxd_local['items'] %}
     <li>
+      {%- if item.line %}
+      <p class="xoxd-local-note">{{ item.line }}</p>
+      {%- endif %}
       {{ xoxd_open(item.url) }}<bdi>{{ item.title }}</bdi></a>
       <p class="xoxd-local-facts"><span>{{ item.label }}</span>
         {%- if item.date %}<time datetime="{{ item.iso }}">{{ item.date }}</time>{% endif %}
