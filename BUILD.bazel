@@ -4,6 +4,7 @@ exports_files([
     ".github/lanes.json",
     "AGENTS.md",
     "Justfile",
+    "LICENSE",
     "MODULE.bazel",
     "README.md",
     "requirements_test.lock",

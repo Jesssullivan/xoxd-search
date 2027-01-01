@@ -8,6 +8,7 @@ network beyond loopback.
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import gzip
 import hashlib
@@ -18,6 +19,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -222,7 +224,9 @@ def test_the_package_matches_the_file():
     project = tomllib.loads((HERE / "pyproject.toml").read_text())["project"]
     assert project["version"] == mcp.VERSION
     assert project["dependencies"] == []
-    assert project["license"] == "AGPL-3.0-or-later"
+    assert project["license"] == "AGPL-3.0-or-later" and project["license-files"] == ["LICENSE"]
+    # A build of the folder cannot reach the file above it, so the folder holds a copy.
+    assert (HERE / "LICENSE").read_bytes() == (HERE.parent / "LICENSE").read_bytes()
     assert project["scripts"] == {"great-falls-search-mcp": "great_falls_search_mcp:main"}
 
 
@@ -338,19 +342,101 @@ def test_http_holds_a_bound_on_requests_and_connections(site, monkeypatch):
             assert status == 503 and headers["Retry-After"] == "5"
             assert send(port, "GET", "/healthz")[0] == 200
         assert send(port, body=rpc("ping"))[0] == 200
-        idle = [socket.create_connection(("127.0.0.1", port)) for _ in range(2)]
-        with pytest.raises((OSError, http.client.HTTPException)):
-            send(port, body=rpc("ping"))
+        # Two connections is the bound. The one that has waited longest makes room, and no more than that.
+        idle = [socket.create_connection(("127.0.0.1", port), 10) for _ in range(2)]
+        assert send(port, "GET", "/healthz")[0] == 200
+        assert idle[0].recv(1) == b""
+        idle[1].settimeout(0.1)
+        with pytest.raises(TimeoutError):
+            idle[1].recv(1)
         for held in idle:
             held.close()
         for _ in range(100):
-            with contextlib.suppress(OSError, http.client.HTTPException):
-                if send(port, body=rpc("ping"))[0] == 200:
-                    break
+            if not server.waiting and server.connections._value == 2:
+                break
             time.sleep(0.05)
         else:
             pytest.fail("the connections were not given back")
         server.shutdown()
+
+
+def test_work_in_progress_is_never_closed_to_make_room(site, fake, monkeypatch):
+    monkeypatch.setattr(mcp, "HTTP_REQUESTS", 1)
+    fake.delay = 1
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        port = server.server_address[1]
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            search = pool.submit(send, port, body=CALLS[0])
+            while not fake.asked:
+                time.sleep(0.01)
+            for _ in range(3):
+                socket.create_connection(("127.0.0.1", port), 10)
+                assert send(port, "GET", "/healthz")[0] == 200
+            status, answer, _ = search.result()
+        assert status == 200 and answer["result"]["isError"] is False
+        server.shutdown()
+
+
+@contextlib.contextmanager
+def trickle(port, first):
+    """A connection that sends ``first`` and then a byte each 50 ms, until the server ends it."""
+    with socket.create_connection(("127.0.0.1", port), 10) as link:
+        link.sendall(first)
+        stop = threading.Event()
+
+        def drip():
+            with contextlib.suppress(OSError):
+                while not stop.wait(0.05):
+                    link.sendall(b"x")
+
+        thread = threading.Thread(target=drip, daemon=True)
+        thread.start()
+        try:
+            yield link
+        finally:
+            stop.set()
+            thread.join()
+
+
+def until_closed(link):
+    got = b""
+    with contextlib.suppress(ConnectionError):
+        while chunk := link.recv(65536):
+            got += chunk
+    return got
+
+
+@pytest.mark.parametrize("first", [
+    b"POST /mcp HTTP/1.1\r\nX-Slow: ", b"POST /mcp HTTP/1.1\r\nHost: localhost:%d\r\nContent-Length: 60000\r\n\r\n",
+])
+def test_a_byte_does_not_restart_the_deadline(site, monkeypatch, first):
+    monkeypatch.setattr(mcp, "HTTP_SECONDS", 0.5)
+    with mcp.Server("127.0.0.1", 0, site, []) as server:
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        port = server.server_address[1]
+        began = time.monotonic()
+        with trickle(port, first.replace(b"%d", str(port).encode())) as link:
+            assert until_closed(link) == b""
+        assert 0.4 < time.monotonic() - began < 5
+        server.shutdown()
+
+
+@pytest.mark.parametrize("extra", ["Host: evil.example", "Host: localhost:{port}\r\nOrigin: https://evil.example"])
+def test_host_and_origin_are_checked_before_the_body(fake, extra):
+    with http_server(fake) as server:
+        head = f"POST /mcp HTTP/1.1\r\n{extra.format(port=server.port)}\r\nContent-Length: 60000\r\n\r\n"
+        began = time.monotonic()
+        with trickle(server.port, head.encode()) as link:
+            assert until_closed(link).startswith(b"HTTP/1.1 403 ")
+        assert time.monotonic() - began < mcp.HTTP_SECONDS / 2
+
+
+def test_a_body_that_stops_short_is_refused(fake):
+    with http_server(fake) as server, socket.create_connection(("127.0.0.1", server.port), 10) as link:
+        link.sendall(f"POST /mcp HTTP/1.1\r\nHost: localhost:{server.port}\r\nContent-Length: 9\r\n\r\n{{}}".encode())
+        link.shutdown(socket.SHUT_WR)
+        assert until_closed(link).startswith(b"HTTP/1.1 400 ")
 
 
 @pytest.mark.parametrize("where", ["0.0.0.0:0", "[::]:0", "192.0.2.1:0", "example.org:0", ":8080", "127.0.0.1", "x:y"])
@@ -464,6 +550,35 @@ def test_search_web_output(site):
     assert found["truncated"] is False
 
 
+@pytest.mark.parametrize("query", [
+    "ip", "IP", "ip address", "iphone 17", "ipv6", "user-agent", "User-Agent string", "user agent", "!g ip",
+    ":en <3 user-agent", "my ip", "what is my ip", "What's my public IP address?", "whatismyip", "my user agent",
+])
+def test_no_answer_about_the_machine_that_asks(site, query):
+    found = ask(site, "search_web", query=query)
+    assert found["answers"] == [] and found["answers_note"] == mcp.SELF_NOTE
+    assert len(found["results"]) == 2
+
+
+@pytest.mark.parametrize("query", ["zip code", "my trip to Maine", "ship ip", "agent", "recipe", "!g moose ip"])
+def test_other_queries_keep_their_answers(site, query):
+    found = ask(site, "search_web", query=query)
+    assert found["answers"] == ["42"] and "answers_note" not in found
+
+
+@pytest.mark.parametrize("given, kept", [
+    ("a\ufe00b\ufe0fc\U000e0101d", "abcd"),
+    ("\U0001f600" + "\ufe01\ufe0f\U000e0148\U000e0155", "\U0001f600"),
+    ("\u2764\ufe0f" + "\ufe0f" * 9 + " moose", "\u2764\ufe0f moose"),
+    ("5\ufe0f 6", "5 6"),
+    *[(emoji, emoji) for emoji in (
+        "\u2764\ufe0f", "\u2764\ufe0f\u200d\U0001f525", "1\ufe0f\u20e3", "\u2194\ufe0f", "\u203c\ufe0f", "\u2600\ufe0e",
+        "\U0001f3f3\ufe0f\u200d\U0001f308", "\U0001f44d\U0001f3fd", "\xa9\ufe0f")],
+])
+def test_variation_selectors(given, kept):
+    assert mcp.clean(given) == kept
+
+
 def test_max_results_cuts(site):
     assert len(ask(site, "search_web", query="x", max_results=1)["results"]) == 1
     assert len(ask(site, "search_local", query="x", max_results=1)["items"]) == 1
@@ -558,6 +673,35 @@ def test_a_slow_site_and_a_dead_site(site, fake, monkeypatch, capsys):
         dead = mcp.Site(f"http://127.0.0.1:{free.getsockname()[1]}")
         assert "could not be reached" in refusal(dead, "search_web", query=SECRET)
     assert "zanzibar" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("first", [b"HTTP/1.1 200 OK\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\n"])
+def test_a_trickle_from_the_site_ends_at_the_limit(monkeypatch, first):
+    """One header, or a little of the body, each 50 ms. Each alone is well inside the limit."""
+    monkeypatch.setattr(mcp, "UPSTREAM_SECONDS", 0.5)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+
+        def serve():
+            link, _ = listener.accept()
+            with link, contextlib.suppress(OSError):
+                link.sendall(first)
+                for n in range(90):
+                    link.sendall(b"X-%d: 1\r\n" % n)
+                    time.sleep(0.05)
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        began = time.monotonic()
+        slow = mcp.Site(f"http://127.0.0.1:{listener.getsockname()[1]}")
+        assert "in time" in refusal(slow, "search_web", query="x")
+        assert time.monotonic() - began < 3
+        thread.join()
+
+
+def test_https_has_the_deadline_and_checks_certificates():
+    link = mcp.TimedTLSConnection("example.org", timeout=5)
+    assert link.response_class.func is mcp.TimedResponse
+    assert link._context.check_hostname and link._context.verify_mode == ssl.CERT_REQUIRED
 
 
 def test_a_defect_gives_no_traceback(site, monkeypatch, capsys):
