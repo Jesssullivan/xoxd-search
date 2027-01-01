@@ -6,6 +6,7 @@ The source is a fake with the shape of ``xoxd_search.local``:
 
 from __future__ import annotations
 
+import concurrent.futures
 import dataclasses
 import datetime as dt
 import importlib.util
@@ -21,6 +22,7 @@ import jinja2
 import pytest
 
 from xoxd_search import config, local_block, place, runtime
+from xoxd_search.cache import ResultCache, SearchParams
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -234,13 +236,61 @@ def test_a_job_shows_its_tools_under_a_plain_title():
 @pytest.mark.parametrize(
     "query",
     "cut hair|cutting board|plywood|plywood prices|saw movie|cut|drill sergeant|sand dunes|hang seng index|mount everest"
-    "|water line|cut plywood boston|sew what|metal|python tutorial|cut costs|screw it".split("|"),
+    "|best cordless drill|slow cooker recipe|round table|make a hole in one|water line|cut plywood boston|sew what|metal|python tutorial|cut costs|screw it".split("|"),
 )
 def test_an_ordinary_search_shows_no_tools_for_a_job(query):
     every = [Item("tool", name, f"https://tools.example.org/{n}", score=0.3) for n, name in enumerate(
         ["Circular Saw", "Cordless Drill", "Palm sander", "Laser Level", "Sewing machine", "PEX Expansion Tool", "Carpenter square"]
     )]  # fmt: skip
     assert build(query, Source(**{query: Answer(every, False)}))["mode"] == "strip"
+
+
+NEAR = Item("tool", "Cordless Drill", "https://tools.example.org/drill", score=0.45)
+
+
+def by_meaning(query, near, source=None, seconds=LONG, lang="all"):
+    return local_block.build(
+        place.read(query, lang), "en", seconds, find=source or Source(), now=NOW, strip=local_block.StripEvents(), near=near
+    )
+
+
+def test_tools_by_meaning_open_the_block_when_no_word_does():
+    asked = []
+
+    def near(seconds):
+        asked.append(seconds)
+        return [NEAR, dataclasses.replace(NEAR, title="cordless drill", url="https://tools.example.org/2"), SOON]
+
+    view = by_meaning("taladro", near)
+    assert view["mode"] == "block" and titles(view) == ["Cordless Drill"] and view["title"] == "Tools that may help"
+    assert len(asked) == 1 and 0 < asked[0] <= local_block.NEAR_SHARE * LONG
+
+
+@pytest.mark.parametrize(
+    "query, answer",
+    [
+        ("drill", Answer([DRILL], True)),  # words have answered
+        ("cut plywood", Answer([SAW], False)),
+        ("fix a gas leak", None),
+        ("events", None),  # an intent of its own
+        ("taladro boston", None),
+        ("LA plumber", None),  # the vector is of other words
+    ],
+)
+def test_tools_by_meaning_are_not_asked_for(query, answer):
+    asked = []
+    by_meaning(query, lambda seconds: asked.append(seconds) or [NEAR], Source(**({query: answer} if answer else {})))
+    assert asked == []
+
+
+def test_late_or_failed_tools_by_meaning_leave_the_strip():
+    def fails(seconds):
+        raise OSError("database")
+
+    assert by_meaning("taladro", fails)["mode"] == "strip" and by_meaning("taladro", lambda _: [])["mode"] == "strip"
+    started = time.monotonic()
+    view = by_meaning("taladro", lambda _: time.sleep(1.0) or [NEAR], seconds=0.2)
+    assert view["mode"] == "strip" and time.monotonic() - started < 0.6
 
 
 def test_a_long_title_in_the_strip_is_shortened_at_a_word():
@@ -445,6 +495,52 @@ def test_the_plugin_works_after_close_and_leaves_the_container_alone(monkeypatch
         work()
     assert search.xoxd_local["lang"] == "es"
     assert search.xoxd_local["items"][0]["date"] == "es:08, 18:30"
+
+
+def test_the_plugin_hands_over_the_vector_the_cache_has_and_starts_no_embed(monkeypatch):
+    plugin = load_plugin(monkeypatch)
+    on = config.Config(local_tool_near=True, local_tool_floor=0.5, local_tool_margin=0.1)
+    cache = ResultCache(None, None, on)  # an embed call would raise
+    monkeypatch.setattr(runtime, "result_cache", lambda: cache)
+    asked = []
+    monkeypatch.setattr(local_block.local_index, "near_tools", lambda vec, key, seconds: asked.append((vec, key)) or [NEAR])
+    monkeypatch.setattr(local_block, "lookup", Source)
+    late, done = concurrent.futures.Future(), concurrent.futures.Future()
+    done.set_result(([0.5], None))
+
+    def page(cfg, **has):
+        asked.clear()
+        monkeypatch.setattr(runtime, "config", lambda: cfg)
+        search = search_for("taladro")
+        search.search_query = types.SimpleNamespace(
+            query="taladro", categories=["general"], lang="all", pageno=1, safesearch=0, engineref_list=[]
+        )
+        for name, value in has.items():
+            setattr(search, name, value)
+        plugin.post_search(REQUEST, search)
+        for work in search.after_close:
+            work()
+        return search.xoxd_local["mode"], [*asked]
+
+    assert page(on, _xoxd_embed_tried=True, _xoxd_embedding=[1.0]) == ("block", [([1.0], None)])
+    assert page(on, _xoxd_embed_tried=True, _xoxd_pending=done) == ("block", [([0.5], None)])
+    # Still under way: the page goes on. No lookup, as for a site search: nothing to use.
+    assert page(on, _xoxd_embed_tried=True, _xoxd_pending=late) == ("strip", [])
+    assert page(on) == ("strip", [])
+    # An exact hit asks for no vector. Its row has one.
+    mode, ((vec, key),) = page(on, _xoxd_embed_tried=False)
+    assert mode == "block" and vec is None and key == SearchParams("taladro", "general", "all", 1, 0).key
+    assert page(config.Config(), _xoxd_embed_tried=True, _xoxd_embedding=[1.0]) == ("strip", [])
+
+
+def test_tools_by_meaning_are_off_and_need_both_numbers():
+    assert config.Config.from_env({}).local_tool_near is False
+    env = {"XOXD_LOCAL_TOOL_NEAR": "true", "XOXD_LOCAL_TOOL_FLOOR": "0.5", "XOXD_LOCAL_TOOL_MARGIN": "0.1"}
+    cfg = config.Config.from_env(env)
+    assert (cfg.local_tool_near, cfg.local_tool_floor, cfg.local_tool_margin) == (True, 0.5, 0.1)
+    for bad in ({"XOXD_LOCAL_TOOL_FLOOR": ""}, {"XOXD_LOCAL_TOOL_MARGIN": ""}, {"XOXD_LOCAL_TOOL_MARGIN": "1"}):
+        with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_FLOOR"):
+            config.Config.from_env({**env, **bad})
 
 
 def test_the_plugin_skips_a_search_with_no_reading(monkeypatch):

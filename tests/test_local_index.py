@@ -664,6 +664,28 @@ def test_it_is_a_provider_of_local_lookup():
         runtime.reset()
 
 
+def test_only_tools_well_ahead_of_the_middle_are_near():
+    assert li.ahead([0.40, 0.70, 0.42, 0.41, 0.66], 0.5, 0.2) == [1, 4]
+    assert li.ahead([0.60, 0.70, 0.62, 0.61, 0.66], 0.5, 0.2) == []  # all near: a general word
+    assert li.ahead([0.10, 0.45, 0.12, 0.11, 0.10], 0.5, 0.2) == []  # ahead, and still far
+    assert li.ahead([0.1, 0.9], 0.5, 0.2) == [] == li.ahead([], 0.5, 0.2)
+
+
+def test_near_tools_ask_no_embedder_and_wait_for_the_new_vectors(monkeypatch):
+    monkeypatch.setattr(toolbus.FEEDS, "_feeds", toolbus.Feeds())
+    rows = [row(i, near, title=f"Tool {i}") for i, near in enumerate([0.4, 0.8, 0.4, 0.4, 0.4, 0.4])]
+    gateway = Embedder()
+    ix = index({li.TOOLS_SQL: rows}, gateway)
+    (item,) = ix.near_tools([1.0, 0.0], None, 0.5, 0.2, 1.0)
+    assert item.title == "Tool 1" and item.score == local.ABLE < local.STRONG and gateway.texts == []
+    (_, params) = ix.pool.asked[0]
+    assert params == {"vec": "[1,0]", "key": None, "model": ix.space}
+    # One tool in six has no vector yet, and it may be the right one.
+    half = index({li.TOOLS_SQL: [*rows[:5], row(9, None)]})
+    assert half.near_tools([1.0, 0.0], None, 0.5, 0.2, 1.0) == []
+    assert index({li.TOOLS_SQL: UndefinedTable()}).near_tools(None, "k", 0.5, 0.2, 1.0) == []
+
+
 def test_the_distance_setting():
     assert li.near_distance({}) == li.NEAR_DISTANCE
     assert li.near_distance({"XOXD_LOCAL_NEAR_DISTANCE": "0.3"}) == 0.3

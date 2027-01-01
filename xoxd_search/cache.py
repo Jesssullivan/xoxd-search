@@ -704,6 +704,16 @@ class ResultCache:
         self._missed(ctr.SEMANTIC_MISS)
         return Lookup(None, "miss", vec, embed_tried=True)
 
+    def vector_at_hand(
+        self, params: SearchParams, embedding: list[float] | None, pending: concurrent.futures.Future | None, tried: bool
+    ) -> tuple[list[float] | None, str | None]:
+        """The vector this search already has, or the key of the row that may
+        hold it, for another reader of the same search. It asks nobody and
+        waits for nothing: an embed still under way gives neither."""
+        if embedding is None and pending is not None and pending.done():
+            embedding = _vector_of(pending)
+        return embedding, None if tried or embedding is not None else params.key
+
     def _missed(self, skipped: str | None) -> None:
         if skipped is not None:
             self.counters.add(skipped)

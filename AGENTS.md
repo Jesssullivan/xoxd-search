@@ -152,6 +152,9 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
+| `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the tools nearest in meaning. It needs the next two, and the process does not start without them. See "Near you in Lewiston-Auburn" |
+| `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of a tool shown by meaning. No default, because no value measured so far is free of false blocks |
+| `XOXD_LOCAL_TOOL_MARGIN` | How far that similarity must lead the median of all listed tools, 0 to 1. No default, for the same reason |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
@@ -836,8 +839,11 @@ processes. `xoxd_search/local_index.py` is the provider
   of them in the excerpt, then the rest. `NEARBY` is a short list reviewed by
   hand. Poland, Durham, Leeds and Wales are not in it, since each is as often
   another place.
-- `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
-  saw. The words are this repository's, matched and never shown.
+- `sources/jobs.py` holds, by kind of tool, the jobs it does and its other
+  names, so "make holes in a wall" finds the drill and "power saw" the circular
+  saw. A new drill on the list needs no edit. The table is this repository's,
+  matched and embedded and never shown. A change to it changes the stored
+  words, so the next ingest run drops those vectors and makes new ones.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when
   `XOXD_TEST_PG_URL` is set, and is skipped in GF's rows. Run it by hand after
   any change to the SQL. `//tests:local_index_test`, `//tests:ingest_test` and
@@ -1013,10 +1019,27 @@ off in the preferences, and then no query is read as local either.
   out as typed and its page shows the strip. So do a date after "events of" and
   the dates of `day_words._REMEMBERED`, such as "september 11 events", when no
   year is named and the query does not name this area.
-- **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
-  query must start with a verb of `xoxd_search/sources/jobs.py` and every other
-  word must be a job word of the same tool, so "cutting board", "plywood" and
-  "cut hair" show none.
+- **Jobs and other names.** "cut plywood" and "power saw" show the saws under
+  "Tools that may help". The query must be another name of the kind of tool, or
+  start with a verb of one of its jobs in `xoxd_search/sources/jobs.py` and name
+  a thing of the same job. Every other word must belong to it too, so "cutting
+  board", "plywood", "slow cooker recipe", "best cordless drill" and "cut hair"
+  show none. "tighten a bolt" and "clean up sawdust" show none until the Tool
+  Bus lists a wrench and a vacuum.
+- **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. Keep it off:
+  measured with real vectors on January 1, 2027, no floor and margin found a need
+  without a false block. 0.52 and 0.10 found 11 of 20 needs with 8 false of 38.
+  When no word
+  rule opens the block, the page asks for the tools nearest to the query. It
+  starts no embed call: it takes the vector that the result cache already has
+  for the search, or the one in the cached row on an exact hit. "Tools that may
+  help" opens when the best tool is at the floor or above and leads the median
+  of all tools by the margin. A late vector, a late database and a list of which
+  more than a tenth has no vector leave the strip.
+  `xoxd_search/sources/unsafe.py` is asked first. It keeps out gas, asbestos,
+  lead, old finishes, paint, live wires, food preserving, weapons and tree
+  felling in the site's six languages. A search in any other language is not
+  caught. The words that are not English need native review.
 - **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
   page for a search such as "chamber of commerce", until the Chamber gives a
   feed.
@@ -1059,7 +1082,15 @@ off in the preferences, and then no query is read as local either.
 - **Measure.** `python tests/relevance/score.py` scores the installed source
   against `tests/relevance/queries.jsonl`: a right item in the top 3, nDCG at
   10 and the share of other queries that get a local block. Run it before and
-  after a change to a source or its ranking.
+  after a change to a source or its ranking. `--queries
+  tests/relevance/tools.jsonl` scores everyday words for the tools. Tune on its
+  open rows, and score the held ones with `--held` once, at the end. Rows
+  marked `written by another person` come from a reader who had not seen the
+  table.
+- **Measure the floor and the margin.** `tests/relevance/near_grid.py texts`
+  prints each text to embed, as the live code builds it. `grid` takes the file
+  with a bge-m3 vector on each row and counts needs found and false blocks for
+  each floor and margin on one half. `held` scores the other half once.
 
 ### Site search page
 

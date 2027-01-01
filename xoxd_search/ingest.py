@@ -129,6 +129,11 @@ WHERE content_sha256 = %(sha)s AND source = (SELECT source FROM local_docs WHERE
 """
 
 
+def embed_text(title: str, match_terms: str, text: str) -> str:
+    """The text of one row that is embedded."""
+    return normalize_query(f"{title}. {match_terms} {text}"[:1000])
+
+
 def content_sha256(doc: Doc) -> str:
     """Of the fields the vector is made from."""
     return hashlib.sha256("\n".join((doc.title, doc.match_terms, doc.text)).encode()).hexdigest()
@@ -220,7 +225,7 @@ def embed_pending(
         if calls >= MAX_EMBEDS or skipped >= MAX_SKIPPED or clock() >= until:
             log.warning("embedding rests after %d of %d texts, %d of them failed", done, len(rows), skipped)
             break
-        vec, reason = ask(normalize_query(f"{title}. {match_terms} {text}"[:1000]))
+        vec, reason = ask(embed_text(title, match_terms, text))
         if vec is None:
             late = clock() >= until
             if reason != SKIP_FAILED or embedder.refused or late or ask(EMBED_PROBE)[0] is None:

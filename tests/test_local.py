@@ -466,6 +466,13 @@ def test_a_job_finds_its_tools_in_memory_and_none_is_strong(query):
     assert {"Circular Saw", "Hand saw"} <= {i.title for i in answer.items if i.kind == "tool"} and not answer.strong
 
 
+def test_another_name_finds_its_tools_in_the_order_of_the_list():
+    answer = local.lookup("power saw", limit=10)
+    tools = [i.title for i in answer.items if i.kind == "tool" and i.score == 0.45]
+    assert tools[0] == "Circular Saw" and {"Jigsaw", "Sawzall"} <= set(tools) and not answer.strong
+    assert len({i.url for i in answer.items}) == len(answer.items)
+
+
 def test_the_registered_names_load():
     for name in local.PROVIDERS:
         assert callable(local._load(name))

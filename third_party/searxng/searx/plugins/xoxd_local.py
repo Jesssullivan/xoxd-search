@@ -20,7 +20,8 @@ import babel.dates
 
 from searx.plugins import Plugin, PluginInfo
 
-from xoxd_search import local_block, runtime
+from xoxd_search import local_block, local_index, runtime
+from xoxd_search.cache import SearchParams
 
 if t.TYPE_CHECKING:
     from searx.extended_types import SXNG_Request
@@ -32,6 +33,24 @@ def date_text(at, code: str, day: bool) -> str:
     """The day, and the hour when there is one, as the page's language writes them."""
     text = babel.dates.format_skeleton("MMMEd", at, locale=code)
     return text if day else f"{text}, {babel.dates.format_time(at, 'short', locale=code)}"
+
+
+def near_tools(search: "SearchWithPlugins") -> local_block.Near | None:
+    """Tools by meaning, with the vector ``pg_cache`` already has for this
+    search. None while the setting is off or the cache did not look this search
+    up, as for a visitor who turned it off. It starts no embed."""
+    # Set by pg_cache before the engines ran, on every search it looks up.
+    tried = getattr(search, "_xoxd_embed_tried", None)
+    cache = runtime.result_cache() if runtime.config().local_tool_near and tried is not None else None
+    if cache is None:
+        return None
+    vec, key = cache.vector_at_hand(
+        SearchParams.from_search_query(search.search_query),
+        getattr(search, "_xoxd_embedding", None),
+        getattr(search, "_xoxd_pending", None),
+        tried,
+    )
+    return None if vec is None and key is None else lambda seconds: local_index.near_tools(vec, key, seconds)
 
 
 class SXNGPlugin(Plugin):
@@ -62,7 +81,7 @@ class SXNGPlugin(Plugin):
 
         def work() -> None:
             search.xoxd_local = local_block.build(  # type: ignore[attr-defined]
-                place, locale, runtime.config().local_timeout, date_text=date_text
+                place, locale, runtime.config().local_timeout, date_text=date_text, near=near_tools(search)
             )
 
         search.after_close.append(work)
