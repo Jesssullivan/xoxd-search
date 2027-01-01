@@ -1067,6 +1067,21 @@ off in the preferences, and then no query is read as local either.
   at height, a job for a bit or a blade that nobody lists, and a night outside,
   which a person without a home may search for. English examples of these are
   counter-examples now or are gone. Search for more of them before a new example goes in.
+- **Dangerous circumstances.** The thing named can be right and the circumstance
+  dangerous: "warm the tent with a stove inside". `xoxd_search/tool_dangers.py`
+  has three guards, and each only closes the block. Its rules are pairs of word
+  lists, such as a tent and a stove, and a list for searches for a person to
+  hire. `tool_dangers.json` holds 170 dangerous searches that belong to no tool:
+  one of them at a cosine of `tool_dangers.NEAR` closes the block. The kinds in
+  `tool_examples.CAREFUL`, which are the child carrier, the tent, the metal
+  detector and every saw, must lead by 0.03 more than the gap. All three are
+  English only. Before another language may open the block, a person who reads it
+  must write its rules and its dangerous searches.
+- **Not ready to turn on.** `xoxd_search/tool_dangers.vec` is not made yet, and
+  the process does not start with the setting on until it is. `NEAR` is a first
+  guess until then. Make the file with `near_grid.py pack`, choose `NEAR` with
+  `near_grid.py danger`, and score a set of unsafe searches that nobody has
+  tuned on.
 - **The deny list.**
   `xoxd_search/sources/unsafe.py` is asked first. It keeps out gas, asbestos,
   lead, old finishes, paint, live wires, food preserving, weapons and tree
@@ -1129,9 +1144,11 @@ off in the preferences, and then no query is read as local either.
   cell. `blind` scores rows that nobody has tuned on. Run it once for a set.
   `pack` writes `xoxd_search/tool_examples.vec`. `blind.jsonl` is spent: on
   January 1, 2027 it gave 36 of 77 needs found, no wrong tool and no false block
-  of 158 at 0.70 and 0.05. With the unsafe examples taken out it gives 33.
-  `relevance_test` holds that as a floor, with the
-  vectors of its rows in `blind.vec`, which `keep` writes.
+  of 158 at 0.70 and 0.05. With the unsafe examples taken out it gives 33, and
+  32 with the larger lead of the careful kinds. `relevance_test` holds that as a
+  floor, with the vectors of its rows in `blind.vec`, which `keep` writes.
+  `probe.jsonl` is spent too. Five of its searches opened a block, four of them unsafe, and the
+  dangerous circumstances were written from that.
 
 ### Site search page
 

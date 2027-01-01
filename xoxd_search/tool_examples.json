@@ -164,7 +164,7 @@
   },
   "detector": {
    "tools": ["\\bmetal detector\\b"],
-   "en": ["dropped my wedding ring in the grass", "look for old coins in a field", "find property pins", "treasure hunt at the beach", "lost keys in the snow", "locate nails in the yard", "search for relics at an old farm", "find an earring in the sand", "hunt for musket balls", "metal detector", "metal detecting"],
+   "en": ["dropped my wedding ring in the grass", "look for old coins in a field", "find property pins", "treasure hunt at the beach", "lost keys in the snow", "locate nails in the yard", "search for relics at an old farm", "find an earring in the sand", "metal detector", "metal detecting"],
    "es": ["detector de metales", "perdí mi anillo en el jardín", "buscar monedas antiguas", "encontrar llaves en la nieve", "buscar tesoros en la playa"],
    "fr": ["détecteur de métaux", "bague perdue dans l'herbe", "chercher des pièces anciennes", "clés perdues dans la neige", "chasse au trésor à la plage"],
    "pt": ["detetor de metais", "perdi o anel na relva", "procurar moedas antigas", "chaves perdidas na neve"],
@@ -209,7 +209,7 @@
   },
   "ladder": {
    "tools": ["\\bladder\\b"],
-   "en": ["reach a high ceiling light bulb", "get leaves out of gutters", "change smoke alarm battery on high ceiling", "get up on the garage roof", "extension ladder", "step ladder"],
+   "en": ["reach a high ceiling light bulb", "change smoke alarm battery on high ceiling", "extension ladder", "step ladder"],
    "es": ["escalera alta", "limpiar las canaletas"],
    "fr": ["échelle", "nettoyer les gouttières"],
    "pt": ["escadote", "limpar as caleiras"],
