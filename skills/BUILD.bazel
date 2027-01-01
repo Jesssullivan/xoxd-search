@@ -1,0 +1,8 @@
+# Agent skills for people who use search.xoxd.ai (TIN-8889).
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "files",
+    srcs = glob(["*/SKILL.md"]),
+)
