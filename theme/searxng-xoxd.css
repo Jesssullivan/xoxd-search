@@ -46,6 +46,7 @@
 	--color-result-background: var(--color-surface-50);
 	--color-result-border: var(--color-surface-200);
 	--color-result-url-font: var(--color-surface-500);
+	--color-local-facts-font: var(--color-surface-600);
 	--color-result-vim-selected: var(--color-surface-100);
 	--color-result-vim-arrow: var(--color-primary-500);
 	--color-result-description-highlight-font: var(--color-surface-950);
@@ -100,6 +101,7 @@
 	--color-result-background: var(--color-surface-900);
 	--color-result-border: var(--color-surface-800);
 	--color-result-url-font: var(--color-surface-300);
+	--color-local-facts-font: var(--color-surface-300);
 	--color-result-vim-selected: var(--color-surface-800);
 	--color-result-vim-arrow: var(--color-primary-400);
 	--color-result-description-highlight-font: var(--color-surface-50);
@@ -154,6 +156,7 @@
 		--color-result-background: var(--color-surface-900);
 		--color-result-border: var(--color-surface-800);
 		--color-result-url-font: var(--color-surface-300);
+		--color-local-facts-font: var(--color-surface-300);
 		--color-result-vim-selected: var(--color-surface-800);
 		--color-result-vim-arrow: var(--color-primary-400);
 		--color-result-description-highlight-font: var(--color-surface-50);
@@ -866,7 +869,7 @@ form.xoxd-busy #send_search::after {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 0.75rem;
-	color: var(--color-result-url-font);
+	color: var(--color-local-facts-font);
 }
 .xoxd-local-strip {
 	display: flex;

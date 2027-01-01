@@ -52,7 +52,7 @@ import time
 import typing as t
 
 from . import config as _config
-from . import local, match, toolbus, zone
+from . import day_words, local, match, toolbus, zone
 from .embed import EmbedClient, normalize_query, vector_literal
 from .gftb import _Watchdog
 from .local import STRONG, LocalItem
@@ -226,6 +226,7 @@ EVENT_WORDS = frozenset(
     "dhacdo dhacdooyin فعاليات".split()
 )
 NEWS_WORDS = frozenset("news headlines noticias notícias nouvelles actualités actualites wararka أخبار".split())
+_WHAT_TO_DO = ["what", "to", "do"]
 _THINGS_TO_DO = re.compile(r"\bthings? to do\b|\bwhat(?:'|’)?s (?:on|going on|happening)\b", re.I)
 PLACE_WORDS = frozenset("la l a lewiston auburn maine me near nearby here local downtown twin cities area".split())
 FILLER = frozenset(
@@ -233,9 +234,10 @@ FILLER = frozenset(
     "where when how what which who s this next upcoming coming find show get need want please "
     "borrow borrowing rent lend loan tool tools de del du des da en em el le les à".split()
 )
-TIME_WORDS = frozenset("today tonight tomorrow weekend week".split())
-# Only beside a word for events: "may" and "march" are verbs too.
-MONTHS = "january february march april may june july august september october november december".split()
+TIME_WORDS = frozenset(["today", "tonight", "tomorrow", day_words.OVERMORROW, "weekend", "week"])
+# With one of these a weekday, a date or a month is read: "may" and "march" are
+# verbs too, and "friday" alone is a film.
+DATED_WORDS = frozenset("festival festivals concert concerts gig gigs".split())
 # Words around "news" and "events" that name no subject.
 LATEST = frozenset("latest breaking newest recent".split())
 # These name none when nothing else is left: "community events", but not
@@ -243,6 +245,8 @@ LATEST = frozenset("latest breaking newest recent".split())
 ALONE = frozenset("community public new top all more calendar schedule list".split())
 # The places that tie a query to this area. "la" is also Los Angeles.
 NEAR_WORDS = frozenset("lewiston auburn near nearby local downtown".split())
+# The town beside ours, and not the capital.
+_LISBON = re.compile(r"\blisbon (?:falls|maine|me)\b")
 # These ask for a concert, "live music" too. "music" alone asks for a song.
 CONCERT_WORDS = frozenset("concert concerts gig gigs".split())
 # A gig is a job too, so alone it lists the concerts and is not strong.
@@ -294,6 +298,8 @@ def _window(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.
     elif "week" in words:
         start = day - day.weekday() * one + later
         end = start + 7 * one
+    elif day_words.OVERMORROW in words:
+        start, end = day + 2 * one, day + 3 * one
     elif "tomorrow" in words:
         start, end = day + one, day + 2 * one
     elif "tonight" in words:
@@ -305,16 +311,35 @@ def _window(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.
     return max(when.to_utc(start), now), when.to_utc(end)
 
 
-def _month(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.datetime | None]:
-    """The next or current month the query names, as an interval like that of
-    :func:`_window`."""
-    today = when.to_local(now)
-    for number, name in enumerate(MONTHS, 1):
-        if name in words:
-            first = dt.datetime(today.year + (number < today.month), number, 1)
-            after = dt.datetime(first.year + number // 12, number % 12 + 1, 1)
-            return max(when.to_utc(first), now), when.to_utc(after)
-    return None, None
+def _dated_window(found: day_words.Dated, now: dt.datetime) -> tuple[dt.datetime, dt.datetime]:
+    """The days of a weekday, a date or a month, as an interval like that of
+    :func:`_window`. Each is the next one to come, or the current one."""
+    today = when.to_local(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    one = dt.timedelta(days=1)
+    if found.weekdays:
+        first, *others = found.weekdays
+        if found.after:
+            start = today + (7 - today.weekday() + first) * one
+        else:
+            start = today + (first - today.weekday()) % 7 * one
+        # "saturday and sunday": each of the others after the first.
+        end = start + max([0, *((day - first) % 7 for day in others)]) * one + one
+    else:
+        assert found.month is not None
+        year = found.year or today.year + (found.month < today.month)
+        start = dt.datetime(year, found.month, 1)
+        end = dt.datetime(year + found.month // 12, found.month % 12 + 1, 1)
+        if found.days:
+            try:
+                start = dt.datetime(year, found.month, found.days[0])
+                if found.year is None and start < today:
+                    start = dt.datetime(year + 1, found.month, found.days[0])
+                last = dt.datetime(start.year, found.month, found.days[-1])
+                end = max(start, last) + one
+            except ValueError:
+                pass  # "february 30" is read as the month
+    since, until = when.to_utc(start), when.to_utc(end)
+    return (since if until <= now else max(since, now)), until
 
 
 def _meant(word: str) -> str:
@@ -338,13 +363,33 @@ def put_right(words: t.Iterable[str]) -> list[str]:
         before = out[at - 1] if at else ""
         if word == _SINGER and (before in ("this", "next") or (events and before != "the")):
             out[at] = "weekend"
+        elif word == "lewistown" and out[at + 1 : at + 2] in (["maine"], ["me"]):
+            out[at] = "lewiston"
     return out
 
 
+def day_names(words: t.Sequence[str]) -> frozenset[str]:
+    """Those of ``words`` that say when, in a query for events."""
+    found = day_words.dated(words)
+    return (TIME_WORDS | {"next"} | (found.used if found else frozenset())).intersection(words)
+
+
+def _what_to_do(words: list[str]) -> list[str]:
+    """Read "what to do today" as a search for events. "what to do with old
+    paint" is none, so nothing but a day or a place here may stand beside it."""
+    for at in range(len(words) - 2):
+        if words[at : at + 3] == _WHAT_TO_DO:
+            rest = [*words[:at], *words[at + 3 :]]
+            if PLACE_WORDS.union(day_names(rest), "in on at for the this around".split()).issuperset(rest):
+                return ["events", *rest]
+    return words
+
+
 def read_words(query: str) -> list[str]:
-    """The words of ``query``, put right."""
+    """The words of ``query``, put right, with the days in English."""
     asked = _THINGS_TO_DO.sub(" events ", normalize_query(query)[:200])
-    return put_right(w.casefold() for w in _WORD.findall(asked))
+    words = day_words.english([w.casefold() for w in _WORD.findall(asked)])
+    return _what_to_do(put_right(words))
 
 
 def days_asked(query: str, now: dt.datetime) -> tuple[dt.datetime, dt.datetime] | None:
@@ -352,6 +397,11 @@ def days_asked(query: str, now: dt.datetime) -> tuple[dt.datetime, dt.datetime] 
     ask = read_query(query, now)
     since, until = ask.since, ask.until
     return (since, until) if since and until else None
+
+
+def one_day(days: tuple[dt.datetime, dt.datetime]) -> bool:
+    """Whether the interval lies in one Eastern day."""
+    return when.to_local(days[0]).date() == when.to_local(days[1] - dt.timedelta(seconds=1)).date()
 
 
 def read_query(query: str, now: dt.datetime) -> Ask:
@@ -362,11 +412,14 @@ def read_query(query: str, now: dt.datetime) -> Ask:
     drop = PLACE_WORDS | FILLER | TIME_WORDS
     if "calendar" in words and "community" in words:
         words.append("events")
-    if EVENT_WORDS.intersection(words):
+    events = not EVENT_WORDS.isdisjoint(words)
+    if events or not DATED_WORDS.isdisjoint(words) or {"live", "music"}.issubset(words):
+        found = day_words.dated(words)
+        if found and (until is None or found.days or (found.weekdays and "week" in words)):
+            since, until = _dated_window(found, now)
+        drop = drop | (found.used if found else frozenset())
+    if events:
         kind = "event"
-        if until is None and not set(MONTHS).isdisjoint(words):
-            since, until = _month(words, now)
-            drop = drop | set(MONTHS)
         drop = drop | EVENT_WORDS | NEWS_WORDS | LATEST
     elif NEWS_WORDS.intersection(words):
         kind = "news"
@@ -398,7 +451,7 @@ def read_query(query: str, now: dt.datetime) -> Ask:
         since,
         until,
         named,
-        bool(NEAR_WORDS.intersection(words)),
+        bool(NEAR_WORDS.intersection(words) or _LISBON.search(" ".join(words))),
         tuple(city for city in CITIES if city in words) or tuple(CITIES),
         music,
         bool(local.BORROWING & local.tool_words(query, match.Index(()))[1]),

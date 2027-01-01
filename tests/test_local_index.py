@@ -174,6 +174,36 @@ def test_read_query(query, words, kind):
         ("events next weekend", (8, 22), (11, 5)),
         ("events this week", NOW, (4, 5)),
         ("events next week", (4, 5), (11, 5)),
+        ("events day after tomorrow", (3, 5), (4, 5)),
+        ("what to do today", NOW, (2, 5)),
+        # A Friday. "next" is the week after this one.
+        ("events monday", (4, 5), (5, 5)),
+        ("events on saturday", (2, 5), (3, 5)),
+        ("concerts friday", NOW, (2, 5)),
+        ("events next monday", (4, 5), (5, 5)),
+        ("events next saturday", (9, 5), (10, 5)),
+        ("events saturday and sunday", (2, 5), (4, 5)),
+        ("events january 4", (4, 5), (5, 5)),
+        ("events jan 4th", (4, 5), (5, 5)),
+        ("4th of january events", (4, 5), (5, 5)),
+        ("events january 4 2027", (4, 5), (5, 5)),
+        ("events january 4-6", (4, 5), (7, 5)),
+        # In the other languages.
+        ("eventos hoy", NOW, (2, 5)),
+        ("eventos mañana por la noche", (2, 5), (3, 5)),
+        ("eventos pasado mañana", (3, 5), (4, 5)),
+        ("eventos este fin de semana", (1, 22), (4, 5)),
+        ("eventos próximo fin de semana", (8, 22), (11, 5)),
+        ("événements aujourd’hui", NOW, (2, 5)),
+        ("événements ce soir", (1, 22), (2, 5)),
+        ("événements ce week-end", (1, 22), (4, 5)),
+        ("eventos amanhã", (2, 5), (3, 5)),
+        ("eventos neste fim de semana", (1, 22), (4, 5)),
+        ("فعاليات اليوم", NOW, (2, 5)),
+        ("فعاليات غداً", (2, 5), (3, 5)),
+        ("فعاليات نهاية هذا الأسبوع", (1, 22), (4, 5)),
+        ("dhacdooyin maanta", NOW, (2, 5)),
+        ("dhacdooyin berri", (2, 5), (3, 5)),
     ],
 )
 def test_days_are_eastern(query, since, until):
@@ -181,6 +211,49 @@ def test_days_are_eastern(query, since, until):
     at = lambda v: v if isinstance(v, dt.datetime) else dt.datetime(2027, 1, *v, tzinfo=UTC)  # noqa: E731
     assert (ask.since, ask.until) == (at(since), at(until)) == li.days_asked(query, NOW)
     assert li.days_asked("events", NOW) is None
+
+
+@pytest.mark.parametrize(
+    "query, words, kind, dated",
+    [
+        ("events in february", "", "event", True),
+        ("jazz events monday", "jazz", "event", True),
+        ("eventos de jazz hoy", "jazz", "event", True),
+        ("festivals saturday", "festivals", None, True),
+        ("eventos por la mañana", "", "event", False),  # the morning
+        ("friday", "friday", None, False),
+        ("monday january", "monday january", None, False),
+        ("black friday events", "black friday", "event", False),
+        ("first friday events", "first friday", "event", False),
+        ("news monday", "monday", "news", False),
+        ("what to do", "", "event", False),
+        ("what to do with old paint", "old paint", None, False),
+        ("lewistown maine events", "", "event", False),
+    ],
+)
+def test_a_weekday_or_a_date_counts_beside_a_word_for_events_alone(query, words, kind, dated):
+    ask = li.read_query(query, NOW)
+    assert (ask.words, ask.kind, ask.until is not None) == (words, kind, dated)
+
+
+def test_a_date_that_is_over_is_next_year_unless_the_query_names_the_year():
+    at = NOW + dt.timedelta(days=9)
+    assert li.days_asked("events january 4", at)[0].year == 2028
+    since, until = li.days_asked("events january 4 2027", at)
+    assert since < until < at
+    assert li.days_asked("events february 30", NOW) == li.days_asked("events february", NOW)
+
+
+def test_one_night_is_one_day():
+    for query, one in (("events tonight", True), ("events monday", True), ("events this weekend", False), ("events this week", False)):
+        assert li.one_day(li.days_asked(query, NOW)) is one, query
+    sunday = NOW + dt.timedelta(days=2, hours=12)
+    assert li.one_day(li.days_asked("events this weekend", sunday))
+
+
+def test_lisbon_in_maine_is_near_and_the_capital_is_not():
+    assert li.read_query("lisbon maine events", NOW).near and li.read_query("lisbon falls events", NOW).near
+    assert not li.read_query("lisbon events", NOW).near
 
 
 # --- ranking ----------------------------------------------------------------------

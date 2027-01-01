@@ -25,10 +25,10 @@ import dataclasses
 import json
 import re
 import typing as t
-import unicodedata
 from pathlib import Path
 
-from .local_index import put_right
+from . import day_words, local_index
+from .day_words import fold
 
 PLACE = "Lewiston-Auburn"
 # What the engines are asked. "Maine" keeps Idaho and New York out.
@@ -81,12 +81,15 @@ _ELSEWHERE = (
     "phoenix|austin|nashville|detroit|minneapolis|boston|worcester|springfield|providence|hartford|"
     "manchester|burlington|buffalo|niagara|niagara falls|clarkston|lewis clark|nez perce|toronto|montreal|"
     "quebec|ottawa|vancouver|halifax|new brunswick|london|paris|lisbon|lisboa|madrid|mogadishu|muqdisho|"
-    "nairobi|dubai|luanda|kinshasa|portland|bangor|augusta|biddeford|brunswick|waterville|canada|somalia|"
+    "nairobi|dubai|luanda|kinshasa|lewistown|portland|bangor|augusta|biddeford|brunswick|waterville|canada|somalia|"
     "kenya|france|spain|portugal|england|"
     # Named for Lewiston in Idaho or New York: papers, schools and sights.
     "lewiston tribune|lewiston morning tribune|lewiston porter|lew port|lewiston orchards|lewiston roundup|"
     "lewiston queenston|queenston|artpark"
 ).split("|")
+# Of those, what is near here all the same: the town of Lisbon, and Lewistown as
+# a slip beside the word Maine.
+_NEAR_HERE = re.compile(r" (?:lisbon|lewistown) (?:maine|me) | lisbon falls ")
 # A state's two letters count only after a town name: "Lewiston ID".
 _TOWN_STATE = re.compile(
     r"\b(?:lewiston|auburn)\s*,?\s+(?:id|ny|n\.y\.|mn|mi|ut|nc|ca|il|ne|al|wa|ma|ks)\b(?!\s+maine)", re.IGNORECASE
@@ -111,15 +114,6 @@ _MAINE_WORD = re.compile(r"(?<!\w),?\s*maine\b", re.IGNORECASE)
 _OPERATOR = re.compile(r"[\"“”]|(?:^|\s)[-+]\w|\b[a-z]{2,}:\S|\b(?:OR|AND|NOT)\b")
 
 MAX_CHARS = 120
-
-
-def fold(text: str) -> str:
-    """Lower case, no accents, Arabic letter forms joined, words only."""
-    text = text.casefold().replace("’", "'").replace("'s ", "s ").replace("s' ", "s ")
-    text = unicodedata.normalize("NFKD", text)
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = text.replace("ـ", "").replace("ى", "ي").replace("ة", "ه").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
-    return " ".join(re.findall(r"\w+", text))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -196,6 +190,9 @@ def elsewhere(query: str) -> bool:
     if _TOWN_STATE.search(query):
         return True
     folded = f" {fold(query)} "
+    folded = _NEAR_HERE.sub(" ", folded)
+    if " lisbon " in folded and (" lewiston " in folded or " auburn " in folded):
+        folded = folded.replace(" lisbon ", " ")  # the street, or the town beside ours
     return any(f" {name} " in folded for name in _ELSEWHERE)
 
 
@@ -275,6 +272,12 @@ def _without_near(text: str) -> str:
     return " ".join(_NEAR.sub(" ", text).split()) or text
 
 
+def _days_kept(words: list[str]) -> list[str]:
+    """The words of ``words`` that say when, in their order."""
+    days = local_index.day_names(words)
+    return [word for at, word in enumerate(words) if word in days and word not in words[:at]]
+
+
 def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = False) -> Place:
     """Read one query.
 
@@ -295,8 +298,18 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
     la = _la(query, base)
     text = la[1] if la else query
     # Slips in "events", "weekend" and the like are read, and sent as typed.
-    found, _words = cover(" ".join(put_right(fold(text).split())))
+    # So are the words for a day in the other languages.
+    typed_words = fold(text).split()
+    in_english = day_words.english(typed_words)
+    words = local_index.put_right(in_english)
+    found, _ = cover(" ".join(words))
     first = _first_intent(found)
+    if first is not None and first.intent == "events" and None in found:
+        # "events monday", "events january 4" and "events next weekend". A
+        # weekday or a date counts only beside an intent that has days.
+        days = local_index.day_names(words)
+        found, _ = cover(" ".join(word for word in words if word not in days))
+        first = _first_intent(found) or first
     whole = bool(found) and None not in found and first is not None
     if first is None or not (whole or la):
         if la is None:
@@ -320,9 +333,12 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
         # "events in LA" leaves "events in".
         typed = re.sub(r"\s+(?:in|near|at|around)$", "", typed, flags=re.IGNORECASE)
     local_query, local_lang = typed, base
-    if whole and "en" not in first.langs:
-        # The sources are in English. Ask them with the English words.
-        local_query, local_lang = intent["canonical"], "en"
+    other_days = intent["id"] == "events" and in_english != typed_words
+    if whole and ("en" not in first.langs or other_days):
+        # The sources are in English. Ask them with the English words, the
+        # days of a search for events included.
+        kept = _days_kept(words) if intent["id"] == "events" else []
+        local_query, local_lang = " ".join([intent["canonical"], *kept]), "en"
     if la:
         web = " ".join(f"{_MAINE_WORD.sub('', typed)} {WEB_PLACE_LA}".split())
         reading, other = "la", _angeles(query, la[0])

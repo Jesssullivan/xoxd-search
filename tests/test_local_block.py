@@ -123,6 +123,35 @@ def test_days_with_no_event_say_so_and_offer_the_next_ones():
     assert titles(view) == ["Art walk", "Skate day"] and view["note"] == ""
 
 
+@pytest.mark.parametrize(
+    "query, locale, asked, note",
+    [
+        ("eventos hoy", "es", "events today", "No hay nada anunciado para ese día."),
+        ("eventos mañana", "en", "events tomorrow", "Nothing is listed for that day."),
+        ("événements ce week-end", "fr", "events weekend", "Rien n'est annoncé pour ces jours-là."),
+        ("eventos hoje", "pt", "events today", "Não há nada anunciado para esse dia."),
+        ("فعاليات اليوم", "ar", "events today", "لا يوجد شيء مدرج لذلك اليوم."),
+        ("dhacdooyin berri", "so", "events tomorrow", "Waxba looma qorin maalintaas."),
+        ("events tonight", "en", "events tonight", "Nothing is listed for that day."),
+        ("events monday", "en", "events monday", "Nothing is listed for that day."),
+        ("events january 11", "en", "events january 11", "Nothing is listed for that day."),
+        ("what to do today", "en", "what to do today", "Nothing is listed for that day."),
+        ("events next week", "en", "events next week", ""),
+    ],
+)
+def test_a_day_with_nothing_says_so_in_every_language(query, locale, asked, note):
+    """Noon on Wednesday, January 6. The one event is on January 16."""
+    source = Source(**{asked: Answer([LATER], False)})
+    view = build(query, source, lang="all", locale=locale)
+    assert source.asked[0][0] == asked and view["mode"] == "block" and titles(view) == ["Ice festival"]
+    assert view["note"].startswith(note) and bool(view["note"]) is bool(note)
+
+
+def test_the_events_of_a_weekday_are_shown_alone():
+    view = build("events on friday", Source(**{"events on friday": Answer([LATER, SOON], True)}))
+    assert titles(view) == ["Art walk"] and view["note"] == ""
+
+
 def test_the_strip_and_the_block_show_events_in_one_order():
     answer = Answer([MEETING, LATER, SOON], True)
     block, strip = build("events", Source(events=answer)), build("python", Source(events=answer))
@@ -176,6 +205,14 @@ def test_a_long_title_in_the_strip_is_shortened_at_a_word():
 def test_a_named_other_place_never_gets_the_block():
     view = build("events in boston", Source(**{"events in boston": Answer([SOON], True)}))
     assert view["mode"] == "strip"
+
+
+@pytest.mark.parametrize("query", ["lewiston idaho", "events in boston", "lewistown news", "LA Lakers news"])
+def test_a_query_for_another_place_is_not_looked_up(query):
+    """Its page can only show the strip, so nothing waits for the embedder."""
+    source = Source(events=Answer([SOON], True))
+    assert titles(build(query, source)) == ["Art walk"]
+    assert source.asked == [("events", "en")]
 
 
 def test_a_query_in_another_language_asks_in_english():

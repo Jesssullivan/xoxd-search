@@ -941,7 +941,7 @@ off in the preferences, and then no query is read as local either.
   limit, the words and the choice of block or strip.
 - **Block or strip.** A strong match shows up to 4 items above the web
   results. A search for events or news as such takes any item of that kind. A
-  query that names another place, a bang and the tabs other than general and
+  query that names another place is not looked up at all. It, a bang and the tabs other than general and
   news get the strip: up to 2 events and the link to borrow tools. An onion
   search gets nothing, and so do page 2 and the JSON. An event that is over or
   has no date is shown nowhere. One that names no hour, a start at midnight,
@@ -951,8 +951,14 @@ off in the preferences, and then no query is read as local either.
   shows its first 2 items and the strip one event. A long title in the strip is
   shortened at a word and wraps.
 - **Days.** A search for events that names days shows the events of those days.
-  With none it says "Nothing is listed for those days. The next events:" and
-  shows the next ones with their dates.
+  With none it says "Nothing is listed for those days. The next events:", or
+  "for that day", and shows the next ones with their dates.
+  `xoxd_search/day_words.py` puts the words for a day, a week or a weekend in
+  the other five languages into English, so "eventos hoy" asks for "events
+  today". A weekday, a date such as "january 4" and a month are read in English
+  only, and only beside a word for events. "friday" alone is a film, and "black
+  friday" and "first friday" are names. "next" before a weekday is the week
+  after this one.
 - **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
   query must start with a verb of `xoxd_search/sources/jobs.py` and every other
   word must be a job word of the same tool, so "cutting board", "plywood" and
@@ -982,6 +988,8 @@ off in the preferences, and then no query is read as local either.
   typed. Lower case "la" is an article in four languages, so it counts only
   beside an English word of the list: "la events" is local and "la pizza" is
   not. "LA" beside a Los Angeles place or "Unified" is Los Angeles.
+  "lisbon maine" and "lisbon falls" are near, "lisbon" alone is the capital and
+  "lewistown" is another town.
   "L/A" and the word "Maine" are always this place. After a lower case "la"
   only a listed word, such as a month or "hours", keeps the query local.
 - **Order.** When the query names no other place, results about Lewiston in
@@ -991,7 +999,7 @@ off in the preferences, and then no query is read as local either.
 - **Suggestions.** `local_seed.json` and local titles come first
   (`xoxd_search/local_suggest.py`). Neither holds a visitor's query.
 - **Words.** Every line that is not English in `local_intents.json`,
-  `local_seed.json`, `local_block.STRINGS` and the query set is a model draft
+  `local_seed.json`, `day_words.py`, `local_block.STRINGS` and the query set is a model draft
   marked `needs native review`. Somali `war` is left out of the list, because a
   search for the English word would then be read as local news.
 - **Measure.** `python tests/relevance/score.py` scores the installed source

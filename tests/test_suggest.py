@@ -623,6 +623,7 @@ def test_a_failed_local_source_leaves_the_others_and_is_not_kept():
 def test_the_seed_list_names_this_place_and_marks_the_drafts():
     from xoxd_search import local_suggest
 
+    assert local_suggest.seeds("events in lewistow") and not local_suggest.seeds("events in lewistown")
     seeds = local_suggest.SEED["seeds"]
     assert set(seeds) == {"en", "so", "fr", "pt", "ar", "es"}
     for text in [t for texts in seeds.values() for t in texts]:

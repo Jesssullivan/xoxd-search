@@ -160,6 +160,67 @@ def test_a_misspelled_search_for_events_is_read_and_sent_as_typed(query):
     assert got.intent == "events" and got.whole_kind and got.web_query.startswith(query)
 
 
+@pytest.mark.parametrize(
+    "query, local",
+    [
+        ("eventos hoy", "events today"),
+        ("eventos mañana", "events tomorrow"),
+        ("qué hacer este fin de semana", "events weekend"),
+        ("événements ce week-end", "events weekend"),
+        ("sorties demain", "events tomorrow"),
+        ("concerts ce soir", "events tonight"),
+        ("eventos hoje", "events today"),
+        ("o que fazer amanhã", "events tomorrow"),
+        ("eventos no próximo fim de semana", "events next weekend"),
+        ("فعاليات اليوم", "events today"),
+        ("فعاليات غدا", "events tomorrow"),
+        ("فعاليات نهاية الأسبوع", "events weekend"),
+        ("dhacdooyin maanta", "events today"),
+        ("dhacdooyinka berri", "events tomorrow"),
+        ("dhacdooyin dhammaadka toddobaadka", "events weekend"),
+        ("eventos", "events"),
+    ],
+)
+def test_a_search_for_events_keeps_its_day_in_every_language(query, local):
+    got = place.read(query, "all")
+    assert (got.local_query, got.intent, got.whole_kind) == (local, "events", True)
+    assert got.web_query == f"{query} Lewiston Maine"
+
+
+@pytest.mark.parametrize(
+    "query", ["events monday", "events on saturday", "events january 4", "events next weekend", "what to do today", "events in may"]
+)
+def test_a_weekday_or_a_date_is_read_beside_events(query):
+    got = place.read(query, "en")
+    assert got.whole_kind and got.local_query == query and got.reading == "intent"
+
+
+@pytest.mark.parametrize("query", ["news monday", "pizza friday", "friday", "black friday events", "what to do with old paint", "the weeknd news"])
+def test_a_weekday_beside_anything_else_is_a_word_like_any_other(query):
+    got = place.read(query, "en")
+    assert got.reading is None and not got.whole_kind and got.web_query == query
+
+
+@pytest.mark.parametrize(
+    "query, away",
+    [
+        ("lisbon maine events", False),
+        ("Lisbon, ME events", False),
+        ("lisbon falls events", False),
+        ("lisbon street lewiston", False),
+        ("lisbon events", True),
+        ("lisbon portugal", True),
+        ("portland maine events", True),
+        ("lewistown events", True),
+        ("lewistown montana", True),
+        ("lewistown maine events", False),
+    ],
+)
+def test_lisbon_in_maine_is_near_and_lewistown_is_elsewhere(query, away):
+    got = place.read(query, "en")
+    assert got.elsewhere is away and not (away and got.orders)
+
+
 def test_every_list_has_the_six_languages_and_marks_the_drafts():
     for intent in place.WORDS["intents"]:
         assert set(intent["phrases"]) == LANGS, intent["id"]

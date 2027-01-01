@@ -87,6 +87,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "ar": "لا يوجد شيء مدرج لتلك الأيام. الفعاليات القادمة:",
         "es": "No hay nada anunciado para esos días. Los próximos eventos:",
     },
+    "later_day": {
+        "en": "Nothing is listed for that day. The next events:",
+        "so": "Waxba looma qorin maalintaas. Dhacdooyinka xiga:",
+        "fr": "Rien n'est annoncé pour ce jour-là. Les prochains événements :",
+        "pt": "Não há nada anunciado para esse dia. Os próximos eventos:",
+        "ar": "لا يوجد شيء مدرج لذلك اليوم. الفعاليات القادمة:",
+        "es": "No hay nada anunciado para ese día. Los próximos eventos:",
+    },
     "strip": {
         "en": "In Lewiston-Auburn",
         "so": "Lewiston-Auburn gudaheeda",
@@ -352,7 +360,7 @@ def heading(items: list[t.Any], place: Place, now: dt.datetime) -> tuple[str, st
     if place.whole_kind and "event" in place.kinds:
         days = local_index.days_asked(place.local_query, now)
         if days and not any(i.kind == "event" and on_days(i, days) for i in items):
-            return "title", "later"
+            return "title", "later_day" if local_index.one_day(days) else "later"
     return "title", None
 
 
@@ -495,7 +503,9 @@ def build(
     started = time.monotonic()
     now = now or dt.datetime.now(dt.timezone.utc)
     try:
-        answer = ask(find, place.local_query, place.local_lang, ASK, seconds) if place.block else None
+        # The page of a query for another place shows the strip alone.
+        asks = place.block and not place.elsewhere
+        answer = ask(find, place.local_query, place.local_lang, ASK, seconds) if asks else None
         w = words(locale)
         items = chosen(answer, place, now)
         mode = "block" if items else "strip"
