@@ -181,6 +181,12 @@ def test_read_query(query, words, kind):
         ("events on saturday", (2, 5), (3, 5)),
         ("concerts friday", NOW, (2, 5)),
         ("events next monday", (4, 5), (5, 5)),
+        ("events this friday", NOW, (2, 5)),
+        ("events this saturday", (2, 5), (3, 5)),
+        ("concerts this friday", NOW, (2, 5)),
+        ("events friday night", (1, 22), (2, 5)),
+        ("events this saturday evening", (2, 22), (3, 5)),
+        ("events friday and saturday night", NOW, (3, 5)),
         ("events next saturday", (9, 5), (10, 5)),
         ("events saturday and sunday", (2, 5), (4, 5)),
         ("events january 4", (4, 5), (5, 5)),
@@ -195,6 +201,7 @@ def test_read_query(query, words, kind):
         ("eventos este fin de semana", (1, 22), (4, 5)),
         ("eventos próximo fin de semana", (8, 22), (11, 5)),
         ("événements aujourd’hui", NOW, (2, 5)),
+        ("evenements aujourdhui", NOW, (2, 5)),
         ("événements ce soir", (1, 22), (2, 5)),
         ("événements ce week-end", (1, 22), (4, 5)),
         ("eventos amanhã", (2, 5), (3, 5)),
@@ -220,6 +227,9 @@ def test_days_are_eastern(query, since, until):
         ("jazz events monday", "jazz", "event", True),
         ("eventos de jazz hoy", "jazz", "event", True),
         ("festivals saturday", "festivals", None, True),
+        ("events friday night", "", "event", True),
+        ("jazz events this friday", "jazz", "event", True),
+        ("friday night lights", "friday night lights", None, False),
         ("eventos por la mañana", "", "event", False),  # the morning
         ("friday", "friday", None, False),
         ("monday january", "monday january", None, False),
@@ -241,6 +251,7 @@ def test_a_date_that_is_over_is_next_year_unless_the_query_names_the_year():
     assert li.days_asked("events january 4", at)[0].year == 2028
     since, until = li.days_asked("events january 4 2027", at)
     assert since < until < at
+    assert li.days_asked("january 6 events 2021", NOW) == li.days_asked("events january 6 2021", NOW)
     assert li.days_asked("events february 30", NOW) == li.days_asked("events february", NOW)
 
 

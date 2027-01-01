@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 
 from xoxd_search import place
@@ -168,6 +170,7 @@ def test_a_misspelled_search_for_events_is_read_and_sent_as_typed(query):
         ("qué hacer este fin de semana", "events weekend"),
         ("événements ce week-end", "events weekend"),
         ("sorties demain", "events tomorrow"),
+        ("evenements aujourdhui", "events today"),
         ("concerts ce soir", "events tonight"),
         ("eventos hoje", "events today"),
         ("o que fazer amanhã", "events tomorrow"),
@@ -188,17 +191,99 @@ def test_a_search_for_events_keeps_its_day_in_every_language(query, local):
 
 
 @pytest.mark.parametrize(
-    "query", ["events monday", "events on saturday", "events january 4", "events next weekend", "what to do today", "events in may"]
+    "query", ["events monday", "events on saturday", "events january 4", "events next weekend", "what to do today", "events in may",
+     "events this friday", "events this saturday", "concerts this friday", "events friday night", "events this friday night"]
 )
 def test_a_weekday_or_a_date_is_read_beside_events(query):
     got = place.read(query, "en")
     assert got.whole_kind and got.local_query == query and got.reading == "intent"
 
 
-@pytest.mark.parametrize("query", ["news monday", "pizza friday", "friday", "black friday events", "what to do with old paint", "the weeknd news"])
+@pytest.mark.parametrize("query", ["news monday", "pizza friday", "friday", "black friday events", "good friday night events", "friday night", "pizza this friday", "what to do with old paint", "the weeknd news"])
 def test_a_weekday_beside_anything_else_is_a_word_like_any_other(query):
     got = place.read(query, "en")
     assert got.reading is None and not got.whole_kind and got.web_query == query
+
+
+# Noon in Lewiston on January 1, 2027.
+NOW = dt.datetime(2027, 1, 1, 17, tzinfo=dt.timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "events of september 11 2001",
+        "january 6 2021 events",
+        "october 7 2023 events",
+        "march 2020 events",
+        "concerts september 2019",
+        "january 6 events 2021",
+        "2021 january 6 events",
+        "6 january 2021 events",
+        "events may 1968",
+        "events december 2026",
+        "events december 31 2026",
+        "festival june 2019",
+        "library events march 2020",
+        "events in lewiston march 2020",
+        "LA events march 2020",
+        "LA events 2019",
+        "eventos january 6 2021",
+        # No year, and still a day of the past.
+        "september 11 events",
+        "sept 11 events",
+        "11 september events",
+        "january 6 events",
+        "october 7 events",
+        "events of january 9",
+        "events of the 4th of july",
+    ],
+)
+def test_events_of_the_past_go_out_as_typed_and_open_no_block(query):
+    got = place.read(query, "en", now=NOW)
+    assert (got.web_query, got.local_query, got.reading, got.block) == (query, query, None, False)
+    assert not got.whole_kind and got.other_query == ""
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "events january 1 2027",
+        "events january 4 2027",
+        "events january 2027",
+        "events march 2028",
+        "events march",
+        "events january 9",
+        "events july 4",
+        "events of january 9 2027",
+        "events of january",
+        "september 11 events 2027",
+        "concerts january 6",
+        "local events january 6",
+        "events near me september 11",
+        "community events october 7",
+        "january 6 events lewiston",
+        "LA january 6 events",
+        "events of this weekend",
+    ],
+)
+def test_events_still_to_come_open_the_block(query):
+    got = place.read(query, "en", now=NOW)
+    assert got.block and got.intent == "events"
+
+
+def test_a_date_is_past_when_its_day_is_over_in_lewiston():
+    late = dt.datetime(2027, 1, 5, 4, 30, tzinfo=dt.timezone.utc)  # January 4, 11:30 PM
+    assert place.read("events january 4 2027", "en", now=late).block
+    assert not place.read("events january 4 2027", "en", now=late + dt.timedelta(hours=1)).block
+    # The last of two dates counts.
+    assert place.read("events december 30 2026 to january 2", "en", now=NOW).block
+
+
+def test_a_past_date_beside_anything_else_changes_nothing():
+    for query in ("plumber march 2020", "python 2019", "news march 2020"):
+        got = place.read(query, "en", now=NOW)
+        assert got.block and got.web_query == query
 
 
 @pytest.mark.parametrize(

@@ -743,14 +743,16 @@ processes. `xoxd_search/local_index.py` is the provider
   Lewiston closes its feed path to named AI crawlers, so its text stays out.
   The Sun Journal's stays out too. The registry says why.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
-  keeps its last good rows until they expire. Exit 0: a due source answered or
+  keeps its last good rows until they expire. So does one that answers with no
+  item at all. The status names it under `empty`, and it is no failure. Only a
+  source with `min_items` fails, at the second empty answer in a row. Exit 0: a due source answered or
   none was due. Exit 1: every due source failed. Exit 2: no database.
   `--status` prints the run state, `--dry-run` needs no database, `--force`
   ignores the intervals and `--source NAME` picks one.
 - `GET /local/status.json` gives each source's last success, item count,
   failures and `stale`. `ok` is false when a source that is on is stale.
-  `failing` names each source whose last read failed. It
-  answers 503 when the state cannot be read.
+  `failing` names each source whose last read failed and `empty` each one whose
+  last answer held no current item. It answers 503 when the state cannot be read.
 - Rights: the web role needs SELECT on the two tables. The ingest role needs
   SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
 - Three legs, joined by reciprocal rank: full text, trigrams over the title
@@ -958,7 +960,13 @@ off in the preferences, and then no query is read as local either.
   today". A weekday, a date such as "january 4" and a month are read in English
   only, and only beside a word for events. "friday" alone is a film, and "black
   friday" and "first friday" are names. "next" before a weekday is the week
-  after this one.
+  after this one. "this friday" is the next one to come and "friday night"
+  starts at 5 PM.
+- **The past.** "march 2020 events" and "concerts september 2019" ask for
+  history: when the year makes every date of a search for events past, it goes
+  out as typed and its page shows the strip. So do a date after "events of" and
+  the dates of `day_words._REMEMBERED`, such as "september 11 events", when no
+  year is named and the query does not name this area.
 - **Jobs.** "cut plywood" shows the saws under "Tools that may help". The
   query must start with a verb of `xoxd_search/sources/jobs.py` and every other
   word must be a job word of the same tool, so "cutting board", "plywood" and

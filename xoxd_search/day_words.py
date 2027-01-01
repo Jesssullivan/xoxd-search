@@ -4,13 +4,16 @@
 :func:`english` puts the words for a day, a week or a weekend into the English
 ones, so "eventos hoy" and "events today" are read by one rule.
 :func:`dated` finds a weekday or a date in English: "monday", "january 4".
+:func:`over` and :func:`remembered` tell a date that asks for the past.
 
 Every phrase that is not English is a model draft and needs native review.
 It reads words alone and knows no clock: ``local_index.py`` makes the days."""
 
 from __future__ import annotations
 
+import calendar
 import dataclasses
+import datetime as dt
 import re
 import typing as t
 import unicodedata
@@ -21,6 +24,12 @@ WEEKDAYS = tuple("monday tuesday wednesday thursday friday saturday sunday".spli
 _SHORT = {name[:3]: name for name in MONTHS} | {"sept": "september"}
 # A weekday after one of these is a name: "black friday", "first friday".
 _NAMED_DAY = frozenset("good black cyber super ash fat palm easter giving bowl first second third last every".split())
+# After a weekday these mean its evening: "friday night".
+_EVENING = frozenset(["night", "evening"])
+_YEAR = re.compile(r"(?:19|20)\d\d")
+# Dates that name what happened on them. With no year beside "events" they ask
+# for that day of the past, not for a calendar. Month and day.
+_REMEMBERED = frozenset({(1, 6), (9, 11), (10, 7)})
 # The day after tomorrow as one word.
 OVERMORROW = "overmorrow"
 
@@ -41,7 +50,7 @@ _PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "": ("por la mañana", "de la mañana", "en la mañana"),
     },
     "fr": {
-        "today": ("aujourd'hui", "ce matin", "cet après-midi"),
+        "today": ("aujourd'hui", "aujourdhui", "ce matin", "cet après-midi"),
         "tonight": ("ce soir",),
         "tomorrow": ("demain", "demain matin", "demain soir"),
         OVERMORROW: ("après-demain",),
@@ -131,6 +140,8 @@ class Dated:
     # 0 is Monday, in the order of the query. ``after``: "next" stands before.
     weekdays: tuple[int, ...] = ()
     after: bool = False
+    # "friday night": from 5 PM.
+    evening: bool = False
     month: int | None = None
     # One day, or the first and the last. Empty: the whole month.
     days: tuple[int, ...] = ()
@@ -142,7 +153,13 @@ def _number(word: str) -> int | None:
     return int(hit.group(1)) if hit and 1 <= int(hit.group(1)) <= 31 else None
 
 
-def _date(words: t.Sequence[str]) -> Dated | None:
+def _outer_year(words: t.Sequence[str]) -> int | None:
+    """The year a query starts or ends with: "january 6 events 2021"."""
+    return next((int(w) for w in (*words[-1:], *words[:1]) if _YEAR.fullmatch(w)), None)
+
+
+def _dates(words: t.Sequence[str]) -> t.Iterator[Dated]:
+    """Every date and month in ``words``, with its year when one is named."""
     for at, word in enumerate(words):
         name = _SHORT.get(word, word)
         if name not in MONTHS:
@@ -151,9 +168,10 @@ def _date(words: t.Sequence[str]) -> Dated | None:
         while end < len(words) and end < at + 3 and _number(words[end]) is not None:
             end += 1
         used = list(words[at:end])
-        year = int(words[end]) if end < len(words) and re.fullmatch(r"20\d\d", words[end]) else None
+        beside = end < len(words) and _YEAR.fullmatch(words[end])
+        year = int(words[end]) if beside else _outer_year(words)
         if year is not None:
-            used.append(words[end])
+            used.append(str(year))
         days = [_number(w) for w in words[at + 1 : end]]
         if not days:
             # "4 january" and "4th of january".
@@ -163,8 +181,11 @@ def _date(words: t.Sequence[str]) -> Dated | None:
                 used.append(words[before])
         if word not in MONTHS and not days:
             continue
-        return Dated(frozenset(used), month=MONTHS.index(name) + 1, days=tuple(d for d in days if d), year=year)
-    return None
+        yield Dated(frozenset(used), month=MONTHS.index(name) + 1, days=tuple(d for d in days if d), year=year)
+
+
+def _date(words: t.Sequence[str]) -> Dated | None:
+    return next(_dates(words), None)
 
 
 def _weekdays(words: t.Sequence[str]) -> Dated | None:
@@ -177,7 +198,15 @@ def _weekdays(words: t.Sequence[str]) -> Dated | None:
         return None
     first = found[0][0]
     after = "next" in words and ("week" in words or (first > 0 and words[first - 1] == "next"))
-    return Dated(frozenset(word for _, _, word in found), tuple(dict.fromkeys(day for _, day, _ in found)), after)
+    used, evening = {word for _, _, word in found}, False
+    for at, _, _ in found:
+        # "this friday" and "friday night".
+        if at and words[at - 1] == "this":
+            used.add("this")
+        if at + 1 < len(words) and words[at + 1] in _EVENING:
+            used.add(words[at + 1])
+            evening = evening or at == first
+    return Dated(frozenset(used), tuple(dict.fromkeys(day for _, day, _ in found)), after, evening)
 
 
 def dated(words: t.Sequence[str]) -> Dated | None:
@@ -185,3 +214,35 @@ def dated(words: t.Sequence[str]) -> Dated | None:
     asks it only of a query for events: "may" and "march" are verbs too."""
     date = _date(words)
     return date if date and date.days else _weekdays(words) or date
+
+
+def over(words: t.Sequence[str], today: dt.date) -> bool:
+    """Whether the year in a query for events makes its date past: "january 6
+    2021", "march 2020" or "2019" alone. With a second date that is not past,
+    or that names no year, it is not."""
+    dates = list(_dates(words))
+    if not dates:
+        year = _outer_year(words)
+        return year is not None and year < today.year
+    return all(date.year is not None and _last_day(date, date.year) < today for date in dates)
+
+
+def _last_day(date: Dated, year: int) -> dt.date:
+    assert date.month is not None
+    length = calendar.monthrange(year, date.month)[1]
+    return dt.date(year, date.month, min(max(date.days, default=length), length))
+
+
+def remembered(words: t.Sequence[str]) -> bool:
+    """Whether a date with no year asks for what happened on it: one of
+    ``_REMEMBERED``, or any day after "events of"."""
+    date = _date(words)
+    if date is None or not date.days or date.year is not None:
+        return False
+    if len(date.days) == 1 and (date.month, date.days[0]) in _REMEMBERED:
+        return True
+    for at, pair in enumerate(zip(words, words[1:])):
+        if pair in (("events", "of"), ("event", "of")):
+            rest = words[at + 3 :] if words[at + 2 : at + 3] == ["the"] else words[at + 2 :]
+            return bool(rest) and rest[0] in date.used
+    return False

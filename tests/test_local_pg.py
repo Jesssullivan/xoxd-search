@@ -318,6 +318,15 @@ def test_ingest_keeps_embeds_replaces_and_reports(db):
         assert run(one) == 0 and count() == 1 and count("embedding IS NULL") == 1
         assert ingest.status(db, now, [tools])["sources"][0]["failures"] == 0
 
+        none = lambda url: b'{"tools": []}'  # noqa: E731
+        assert run(none) == 0 and count() == 1
+        reply = ingest.status(db, dt.datetime.now(UTC), [tools])
+        assert reply["ok"] and reply["empty"] == ["toolbus-tools"] and reply["failing"] == []
+        assert run(none) == 1 and count() == 1  # the club always has tools
+        assert ingest.status(db, now, [tools])["failing"] == ["toolbus-tools"]
+        db.execute("UPDATE local_docs SET expires_at = now() WHERE source = 'toolbus-tools'")
+        assert run(none) == 1 and count() == 0
+
 
 def test_a_value_postgresql_refuses_fails_its_source_alone(db):
     nul = b'{"tools": [{"slug": "a", "name": "A\\u0000B"}]}'

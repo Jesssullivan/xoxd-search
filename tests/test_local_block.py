@@ -152,6 +152,22 @@ def test_the_events_of_a_weekday_are_shown_alone():
     assert titles(view) == ["Art walk"] and view["note"] == ""
 
 
+@pytest.mark.parametrize("query", ["events this friday", "events friday night", "events this friday night"])
+def test_this_friday_and_friday_night_open_the_block(query):
+    view = build(query, Source(**{query: Answer([LATER, SOON], True)}))
+    assert view["mode"] == "block" and titles(view) == ["Art walk"] and view["note"] == ""
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["events of september 11 2001", "january 6 2021 events", "march 2020 events", "concerts september 2019", "september 11 events"],
+)
+def test_events_of_the_past_show_the_strip_and_are_not_looked_up(query):
+    source = Source(**{query: Answer([SOON], True)}, events=Answer([SOON], True))
+    assert build(query, source)["mode"] == "strip"
+    assert source.asked == [("events", "en")]
+
+
 def test_the_strip_and_the_block_show_events_in_one_order():
     answer = Answer([MEETING, LATER, SOON], True)
     block, strip = build("events", Source(events=answer)), build("python", Source(events=answer))

@@ -324,6 +324,8 @@ def _dated_window(found: day_words.Dated, now: dt.datetime) -> tuple[dt.datetime
             start = today + (first - today.weekday()) % 7 * one
         # "saturday and sunday": each of the others after the first.
         end = start + max([0, *((day - first) % 7 for day in others)]) * one + one
+        if found.evening:
+            start += dt.timedelta(hours=17)
     else:
         assert found.month is not None
         year = found.year or today.year + (found.month < today.month)

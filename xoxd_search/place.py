@@ -11,6 +11,8 @@
   paz") and never in a search set to one of those languages.
 - A query made only of listed words and filler ("plumber near me") is searched
   in Lewiston, Maine. The page links the same search without the place.
+- A query for events on a date in the past ("january 6 2021 events") asks for
+  history. No place is read into it and it opens no local block.
 - Every other query goes to the engines as typed.
 
 The words are ``local_intents.json``. ``order`` puts results about Lewiston in
@@ -22,6 +24,7 @@ Nothing here keeps or logs a query. It imports nothing from ``searx``.
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import json
 import re
 import typing as t
@@ -29,6 +32,7 @@ from pathlib import Path
 
 from . import day_words, local_index
 from .day_words import fold
+from .sources import when
 
 PLACE = "Lewiston-Auburn"
 # What the engines are asked. "Maine" keeps Idaho and New York out.
@@ -109,6 +113,8 @@ _AFTER_LA = frozenset(
     " monday tuesday wednesday thursday friday saturday sunday hours with hiring open now free kids family"
     " schedule calendar tickets this next after before during until from by and or".split()
 )
+# Beside "events" these ask for what is on here: "community events january 6".
+_OURS_WORDS = local_index.NEAR_WORDS | {"community"}
 _MAINE_WORD = re.compile(r"(?<!\w),?\s*maine\b", re.IGNORECASE)
 # What a search operator looks like. Such a query goes out as typed.
 _OPERATOR = re.compile(r"[\"“”]|(?:^|\s)[-+]\w|\b[a-z]{2,}:\S|\b(?:OR|AND|NOT)\b")
@@ -220,7 +226,8 @@ class Place:
     other_query: str = ""
     elsewhere: bool = False
     here: bool = False
-    # False: the slim strip only, as on the image tab and after a bang.
+    # False: the slim strip only, as on the image tab, after a bang and for
+    # events of the past.
     block: bool = True
 
     @property
@@ -278,12 +285,29 @@ def _days_kept(words: list[str]) -> list[str]:
     return [word for at, word in enumerate(words) if word in days and word not in words[:at]]
 
 
-def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = False) -> Place:
+def _past(words: list[str], found: list[_Phrase | None], ours: bool, now: dt.datetime | None) -> bool:
+    """Whether a query for events names a date in the past. ``ours`` says that
+    it names this place: then a date with no year is the next one to come."""
+    events = not local_index.EVENT_WORDS.isdisjoint(words)
+    if not (
+        events
+        or not local_index.DATED_WORDS.isdisjoint(words)
+        or any(p is not None and p.intent == "events" for p in found)
+    ):
+        return False
+    today = when.to_local(now or dt.datetime.now(when.UTC)).date()
+    return day_words.over(words, today) or (events and not ours and day_words.remembered(words))
+
+
+def read(
+    query: str, lang: str = "all", anywhere: bool = False, plain: bool = False, now: dt.datetime | None = None
+) -> Place:
     """Read one query.
 
     ``lang``     the search language, such as ``fr-CA`` or ``all``.
     ``anywhere`` the visitor chose to search everywhere.
     ``plain``    the query picks its own engine or category with a bang.
+    ``now``      the time that says which dates are past, by default the clock.
     """
     query = " ".join(query.split())
     base = (lang or "all").replace("_", "-").split("-")[0].lower()
@@ -303,6 +327,9 @@ def read(query: str, lang: str = "all", anywhere: bool = False, plain: bool = Fa
     in_english = day_words.english(typed_words)
     words = local_index.put_right(in_english)
     found, _ = cover(" ".join(words))
+    ours = here or la is not None or bool(_NEAR.search(query)) or not _OURS_WORDS.isdisjoint(words)
+    if _past(words, found, ours, now):
+        return dataclasses.replace(asis, block=False)
     first = _first_intent(found)
     if first is not None and first.intent == "events" and None in found:
         # "events monday", "events january 4" and "events next weekend". A
