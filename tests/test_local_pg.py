@@ -342,14 +342,34 @@ def test_a_sort_of_event_on_a_day_is_the_one_of_that_day(sorts):
         assert [i.title for i in items if i.score >= STRONG] == titles
 
 
-def test_library_hours_shows_the_closings(db):
+@pytest.mark.parametrize(
+    "closings, shown",
+    [
+        # Days from now of New Year's Day and Martin Luther King Jr. Day.
+        ((0, 17), ["n0"]),  # read on January 1
+        ((13,), []),  # on January 5
+        ((7,), ["n7"]), ((8,), []),
+    ],
+)
+def test_library_hours_shows_a_closing_of_the_next_7_days(db, closings, shown):
+    day = "(date_trunc('day', now() AT TIME ZONE 'America/New_York') + interval '{} days') AT TIME ZONE 'America/New_York'"
     with db.transaction(force_rollback=True):
         db.execute("DELETE FROM local_docs")
-        _add(db, "lewiston-library", "notice", "Library CLOSED for Snow Day", "n1", starts="now() + interval '9 days'")
-        _add(db, "lewiston-library", "event", "Library book club", "e1", starts="now() + interval '2 days'")
+        for days in closings:
+            _add(db, "lewiston-library", "notice", f"Library CLOSED for holiday {days}", f"n{days}", starts=day.format(days), expires=day.format(days + 1))
+
+        def strong(query):
+            return [i.url.rpartition("/")[2] for i in found(db, query) if i.score >= STRONG]
+
         for query in ("library hours", "public library hours", "lewiston library hours"):
-            assert [i.title for i in found(db, query) if i.score >= STRONG] == ["Library CLOSED for Snow Day"], query
-        assert all(i.score < STRONG for q in ("auburn library hours", "boston public library hours") for i in found(db, q))
+            assert strong(query) == shown, query
+        assert strong("auburn library hours") == strong("boston public library hours") == []
+        # The day it names, however far, and no other.
+        today = dt.datetime.now(zone.EASTERN).date()
+        on, after = (today + dt.timedelta(days=closings[-1] + more) for more in (0, 1))
+        assert strong(f"library hours {on:%B} {on.day}") == [f"n{closings[-1]}"]
+        assert strong(f"library hours {after:%B} {after.day}") == []
+        assert len(strong("library closed")) == len(closings)
 
 
 def test_a_far_date_starts_from_that_date(db):

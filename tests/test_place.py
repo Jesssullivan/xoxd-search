@@ -280,6 +280,16 @@ def test_a_date_is_past_when_its_day_is_over_in_lewiston():
     assert place.read("events december 30 2026 to january 2", "en", now=NOW).block
 
 
+@pytest.mark.parametrize(
+    "now, block",
+    [((2027, 1, 1), False), ((2027, 2, 10), False), ((2028, 1, 5), True), ((2027, 12, 1), True), ((2028, 2, 29), True), ((2028, 3, 5), True)],
+)
+def test_a_february_29_that_the_year_lacks_opens_no_block(now, block):
+    at = dt.datetime(*now, 17, tzinfo=dt.timezone.utc)
+    assert place.read("events february 29", "en", now=at).block is block
+    assert place.read("events february 28", "en", now=at).block
+
+
 def test_a_past_date_beside_anything_else_changes_nothing():
     for query in ("plumber march 2020", "python 2019", "news march 2020"):
         got = place.read(query, "en", now=NOW)

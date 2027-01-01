@@ -812,7 +812,8 @@ processes. `xoxd_search/local_index.py` is the provider
   "bugs near me" does not show "CLAY LOVE BUGS". Such events are strong and show
   the soonest first (`local_index._names_kind`). "storytime january 12" shows
   the one of that day. "kids events lewiston" goes by the source's own tags.
-  "library hours" shows the closings, since no source lists the hours.
+  "library hours" shows a closing of the next 7 days, or of the day it names,
+  and else the strip: no source lists the hours.
 - A query that names one of the two cities is not answered by the other. An
   item belongs to the cities in its title, its place and its source
   (`local_index._CITY_OF`), and one of the other city alone is never strong. A

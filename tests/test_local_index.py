@@ -782,3 +782,23 @@ def test_a_day_just_past_is_not_one_of_next_year(today, query, since):
     ask = li.read_query(query, now)
     assert (ask.since and ask.since.astimezone(zone.EASTERN).date()) == (since and dt.date(*since))
     assert (ask.until is None) is (since is None)
+
+
+@pytest.mark.parametrize(
+    "day, query, first, end",
+    [
+        (1, "library hours", (1, 1), (1, 9)), (5, "library hours", (1, 5), (1, 13)),
+        (5, "library hours january 18", (1, 18), (1, 19)), (5, "library hours monday", (1, 11), (1, 12)),
+        (5, "library hours tomorrow", (1, 6), (1, 7)),
+    ],
+)
+def test_library_hours_asks_for_the_closings_of_these_days(day, query, first, end):
+    ask = li.read_query(query, dt.datetime(2027, 1, day, 12, tzinfo=zone.EASTERN))
+    got = [at.astimezone(zone.EASTERN).date() for at in (ask.since, ask.until)]
+    assert ask.words == "library closed" and got == [dt.date(2027, *first), dt.date(2027, *end)]
+
+
+def test_other_hours_ask_for_no_closing():
+    now = dt.datetime(2027, 1, 5, 12, tzinfo=zone.EASTERN)
+    for query in ("library hours january 4", "library hours christmas", "library of congress hours", "store hours"):
+        assert "closed" not in li.read_query(query, now).words, query

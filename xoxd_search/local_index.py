@@ -513,6 +513,19 @@ def _ends_in_kind(words: list[str]) -> bool:
     return bool(words) and (_joined(words)[-1][-1] in _ONE_NAME or words[-1] in _ONE_NAME or (len(words) > 1 and words[-1] in _GATHERINGS))
 
 
+# How many days ahead a closing answers "library hours".
+CLOSING_DAYS = 7
+
+
+def no_such_day(words: t.Sequence[str], now: dt.datetime) -> bool:
+    """Whether the day is February 29 of a year that has none."""
+    found = day_words.dated(words)
+    if not found or (found.month, found.days) != (2, (29,)):
+        return False
+    since, _ = _dated_window(found, now)
+    return since is not None and when.to_local(since).day != 29
+
+
 def read_query(query: str, now: dt.datetime) -> Ask:
     words = read_words(query)
     since, until = _window(words, now)
@@ -546,9 +559,19 @@ def read_query(query: str, now: dt.datetime) -> Ask:
             left = rest
             if until is None or found.days:
                 since, until = _dated_window(found, now)
-    if sorted(w for w in left if w != "public") == ["hours", "library"]:
-        # No source lists the hours. The closings are what it says of them.
-        left = ["library", "closed"]
+    if kind is None and {"library", "hours"}.issubset(left):
+        # No source lists the hours. A closing says something of them on the
+        # day that is named, or in the next 7 days.
+        day = day_words.dated(words)
+        day = day if day and (day.days or day.weekdays) else None
+        if {"library", "hours", "public"}.union(day.used if day else ()).issuperset(left):
+            if day:
+                since, until = _dated_window(day, now)
+            elif until is None:
+                today = when.to_local(now).replace(hour=0, minute=0, second=0, microsecond=0)
+                since, until = now, when.to_utc(today + (CLOSING_DAYS + 1) * dt.timedelta(days=1))
+            if until is not None:
+                left = ["library", "closed"]
     music = bool(CONCERT_WORDS.intersection(left)) or (
         "music" in left and ("live" in left or kind == "event" or until is not None)
     )
