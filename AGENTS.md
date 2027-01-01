@@ -723,17 +723,23 @@ processes. `xoxd_search/local_index.py` is the provider
 - `sources/fetch.py` reads each host's `robots.txt` on every run and asks
   nothing it closes to `xoxd-search-local`. A robots file that cannot be read
   closes the host for that run. It keeps the file's crawl delay, at most 30
-  seconds. It follows redirects on the same host only. On the members host it
-  asks for `/robots.txt` and the two public feeds.
-- `embed` in the registry says whose text may go to the embedder. The Sun
-  Journal and the city feeds are off. The registry says why.
+  seconds. It follows redirects on the same host only.
+- The members host is read through `toolbus.feed_body` alone, so the rule of
+  "Tools and notices" holds here too: the two exact feed paths, no redirect
+  and no other request. That host's `robots.txt` is not read.
+- A feed with rows and no usable one is a failure. Its last good rows stay and
+  the status names it. News dated more than an hour ahead is not usable.
+- `embed` in the registry says whose text may go to the embedder. The City of
+  Lewiston closes its feed path to named AI crawlers, so its text stays out.
+  The Sun Journal's stays out too. The registry says why.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
-  keeps its last good rows until they expire. Exit 0: a source answered or
-  none was due. Exit 1: every asked source failed. Exit 2: no database.
+  keeps its last good rows until they expire. Exit 0: a due source answered or
+  none was due. Exit 1: every due source failed. Exit 2: no database.
   `--status` prints the run state, `--dry-run` needs no database, `--force`
   ignores the intervals and `--source NAME` picks one.
 - `GET /local/status.json` gives each source's last success, item count,
-  failures and `stale`. `ok` is false when a source that is on is stale. It
+  failures and `stale`. `ok` is false when a source that is on is stale.
+  `failing` names each source whose last read failed. It
   answers 503 when the state cannot be read.
 - Rights: the web role needs SELECT on the two tables. The ingest role needs
   SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
@@ -742,10 +748,17 @@ processes. `xoxd_search/local_index.py` is the provider
   words gave no sure match, in what is left of the deadline. They share the
   caller row's one slot with searches, so a busy embedder costs that leg
   alone. A neighbour alone never reaches `local.STRONG`.
+- `strong` follows the rules of `local.py` and `match.py`, by the same
+  functions as the copy in memory. Job words, a trigram and a neighbour find
+  an item and never make it strong. A headline is strong only when the query
+  says "news" or names this area.
+- The deadline holds when the database says nothing: a watchdog shuts the
+  connection's socket, and the index rests for 30 seconds.
 - Every statement leaves out expired rows and events that have ended.
 - "LA events" and "news" have no word to match. They list the next events or
   the newest news, with every source in turn. An empty weekend lists the next
-  events.
+  events. Government meetings come after public events. "the weekend" alone
+  lists events and is not strong.
 - `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
   saw. The words are this repository's, matched and never shown.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when

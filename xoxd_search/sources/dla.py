@@ -7,7 +7,7 @@ import datetime as dt
 import json
 from urllib.parse import urlsplit
 
-from . import Doc, Get, Source, SourceError, text, when
+from . import Doc, Get, Source, SourceError, some_usable, text, when
 
 MAX_PAGES = 4
 
@@ -27,9 +27,18 @@ def _place(venue: object, area: str) -> str:
     return ", ".join(p for p in parts if p) or area
 
 
+def _next_page(link: object, src: Source) -> str | None:
+    """The next page of this feed: the same host and the same API path. Any
+    other address is not asked."""
+    here = urlsplit(src.url)
+    url = text.link_on(link, here.netloc)
+    return url if url and urlsplit(url).path.rstrip("/") == here.path else None
+
+
 def read(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
     host = urlsplit(src.url).netloc
     docs: list[Doc] = []
+    rows = 0
     url: str | None = src.url
     for _ in range(MAX_PAGES):
         if url is None:
@@ -41,6 +50,7 @@ def read(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
                 raise TypeError
         except (ValueError, KeyError, TypeError) as exc:
             raise SourceError("not an events reply") from exc
+        rows += len(events)
         for ev in events:
             if not isinstance(ev, dict):
                 continue
@@ -63,5 +73,6 @@ def read(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
                     expires_at=end or when.day_end(start),
                 )
             )
-        url = text.link_on(reply.get("next_rest_url"), host)
+        url = _next_page(reply.get("next_rest_url"), src)
+    some_usable(rows, len(docs))
     return docs

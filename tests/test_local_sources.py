@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from xoxd_search import gftb, toolbus  # noqa: E402
 from xoxd_search.sources import SourceError, fetch, jobs, rss, text, when  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME, SOURCES  # noqa: E402
 
@@ -67,6 +68,8 @@ def test_every_source_states_its_terms_and_every_off_one_its_reason():
 
 def test_sources_whose_owner_limits_model_use_are_not_embedded():
     assert {s.name for s in SOURCES if s.embed} == {"toolbus-tools", "toolbus-notices", "dla-events", "mainepublic"}
+    for name in ("lewiston-calendar", "lewiston-news"):
+        assert "never sent to the embedder" in BY_NAME[name].robots
 
 
 # --- readers ------------------------------------------------------------------
@@ -120,17 +123,26 @@ def test_downtown_events_keep_time_and_place():
     assert len(event.text) <= 300
 
 
-def test_downtown_events_follow_pages_on_the_same_host_only():
+@pytest.mark.parametrize(
+    "last",
+    [
+        "https://example.org/wp-json/tribe/events/v1/events?page=3",
+        "https://downtownlewiston.com/wp-admin/",
+        "https://downtownlewiston.com/wp-json/tribe/events/v1/events/../../../users",
+        "https://downtownlewiston.com/wp-json/wp/v2/users",
+    ],
+)
+def test_downtown_events_follow_pages_of_the_same_feed_only(last):
     src = BY_NAME["dla-events"]
+    second = "https://downtownlewiston.com/wp-json/tribe/events/v1/events/?page=2"
     asked = []
 
     def get(url):
         asked.append(url)
-        following = "https://downtownlewiston.com/2" if len(asked) == 1 else "https://example.org/3"
-        return b'{"events": [], "next_rest_url": "%s"}' % following.encode()
+        return b'{"events": [], "next_rest_url": "%s"}' % (second if len(asked) == 1 else last).encode()
 
     assert src.read(src, get, NOW) == []
-    assert asked == [src.url, "https://downtownlewiston.com/2"]
+    assert asked == [src.url, second]
 
 
 def test_city_calendar_times_are_eastern_and_a_filler_end_is_no_end():
@@ -162,9 +174,45 @@ def test_a_reply_that_is_not_the_feed_is_a_failure(name, body):
         read(name, body)
 
 
-def test_a_feed_with_an_entity_is_refused():
-    with pytest.raises(SourceError):
-        rss.items(b'<!DOCTYPE x [<!ENTITY a "b">]><rss><channel/></rss>')
+# A field each reader needs, and the name it has after the feed changed.
+CHANGED = {
+    "toolbus-tools": (b'"slug"', b'"key"'),
+    "toolbus-notices": (b'"date"', b'"day"'),
+    "dla-events": (b'"utc_start_date"', b'"begins_utc"'),
+    "lewiston-calendar": (b"EventDates>", b"Days>"),
+    "sunjournal": (b"pubDate>", b"issued>"),
+    "mainepublic": (b"link>", b"href>"),
+}
+NEWS = """<?xml version="1.0" encoding="%s"?>%s<rss version="2.0"><channel><title>t</title>
+<item><title>%s</title><link>%s</link><pubDate>%s</pubDate></item></channel></rss>"""
+CITY = "https://www.lewistonmaine.gov/CivicAlerts.aspx?AID=1"
+
+
+def flash(title="Road work", link=CITY, date="Thu, 31 Dec 2026 12:00:00 -0500", code="utf-8", head=""):
+    return (NEWS % (code, head, title, link, date)).encode(code)
+
+
+@pytest.mark.parametrize("name", CHANGED)
+def test_rows_that_came_with_none_usable_are_a_failure(name):
+    old, new = CHANGED[name]
+    body = (FIXTURES / FILES[name]).read_bytes()
+    assert old in body
+    with pytest.raises(SourceError, match="usable"):
+        read(name, body.replace(old, new))
+
+
+def test_city_news_rows_need_a_link_and_a_date_that_is_not_in_the_future():
+    assert [d.title for d in read("lewiston-news", flash())] == ["Road work"]
+    for changed in (flash(link="https://example.org/1"), flash(date="soon"), flash(date="Thu, 31 Dec 2099 12:00:00 -0500")):
+        with pytest.raises(SourceError, match="usable"):
+            read("lewiston-news", changed)
+
+
+@pytest.mark.parametrize("code", ["utf-8", "utf-16"])
+def test_a_feed_with_an_entity_is_refused_in_any_encoding(code):
+    assert rss.items(flash(code=code))[0]["title"] == ["Road work"]
+    with pytest.raises(SourceError, match="document type"):
+        rss.items(flash("&a;", code=code, head='<!DOCTYPE x [<!ENTITY a "b">]>'))
 
 
 # --- text and time ------------------------------------------------------------
@@ -174,6 +222,35 @@ def test_scrub_takes_contact_details_and_leaves_numbers():
     assert text.scrub("Call (555) 555-0100, 555.555.0100 or +1 555 555 0100 now") == "Call , or now"
     assert text.scrub("Write a.b+c@mail.example.org or see www.example.org/x") == "Write or see"
     assert text.scrub("Route 202, 2026-2027, $1,200, January 4, 2027") == "Route 202, 2026-2027, $1,200, January 4, 2027"
+
+
+def test_contacts_in_other_spellings_are_cut():
+    assert text.scrub("Call 2075550123 or +12075550123 now") == "Call or now"
+    for gap in "\u2010\u2011\u2013\u2014\u00a0":
+        assert text.scrub(f"Call 207{gap}555{gap}0123 now") == "Call now"
+    assert text.scrub("Write sam [at] example [dot] org or sam(at)example.org now") == "Write or now"
+    assert text.scrub("Meet at noon (at the park)") == "Meet at noon (at the park)"
+
+
+@pytest.mark.parametrize(
+    "markup, words",
+    [
+        ("<p>Fish &amp; chips</p>", "Fish & chips"),
+        ("&lt;p&gt;Fish &amp;amp; chips&lt;/p&gt;", "Fish & chips"),
+        ("Hi &lt;script&gt;alert(1)&lt;/script&gt;there", "Hi there"),
+        ("&amp;lt;b&amp;gt;Bold&amp;lt;/b&amp;gt; move", "Bold move"),
+        ("Ages &lt; 5 and 5 > 3", "Ages < 5 and 5 > 3"),
+    ],
+)
+def test_markup_escaped_twice_comes_out_as_words(markup, words):
+    assert text.plain(markup) == words
+
+
+def test_markup_escaped_many_times_never_comes_out_as_a_tag():
+    markup = "<img src=x>go"
+    for _ in range(9):
+        assert not re.search(r"<[A-Za-z/!?]", text.plain(markup)), markup
+        markup = markup.replace("&", "&amp;").replace("<", "&lt;")
 
 
 def test_eastern_time_turns_with_the_clocks():
@@ -231,6 +308,45 @@ def test_fetch_reads_robots_once_and_keeps_the_crawl_delay():
     with pytest.raises(SourceError, match="robots"):
         f.get("https://a.org/no")
     assert len(web.asked) == 3
+
+
+class Club:
+    """The members host behind toolbus.py's own request function."""
+
+    def __init__(self, status=200, kind="application/json"):
+        self.asked, self.reply = [], gftb.Response(status, {"content-type": kind, "location": "/login?next=/members/people.json"}, b"{}")
+
+    def __call__(self, path, timeout, max_bytes):
+        self.asked.append(path)
+        return self.reply
+
+
+def test_the_members_host_gives_its_two_feeds_and_nothing_else():
+    web, club = Web({}), Club()
+    f = fetch.Fetcher(web, clock=lambda: web.time, pause=web.pause, feed=club)
+    for name in ("toolbus-tools", "toolbus-notices"):
+        assert f.get(BY_NAME[name].url) == b"{}"
+    assert club.asked == ["/tools/cards.json", "/notices.json"] and web.waits == [1.0]
+    host = "https://members.greatfallstoolbus.org"
+    for path in ("", "/", "/robots.txt", "/login", "/members/people.json", "/tools/cards.json?all=1", "/tools/cards.json/", "/tools/../notices.json"):
+        with pytest.raises(SourceError):
+            f.get(host + path)
+    for other in (host + ".", host + ":443", "https://x@members.greatfallstoolbus.org"):
+        with pytest.raises(SourceError):
+            f.get(other + "/tools/cards.json")
+    assert len(club.asked) == 2 and web.asked == []
+
+
+def test_a_redirect_of_the_members_host_is_a_failure():
+    for club in (Club(302), Club(200, "text/html")):
+        web = Web({})
+        with pytest.raises(SourceError):
+            fetch.Fetcher(web, pause=web.pause, feed=club).get(BY_NAME["toolbus-tools"].url)
+        assert club.asked == ["/tools/cards.json"] and web.asked == []
+
+
+def test_the_real_request_function_of_the_members_host_is_the_one_of_toolbus():
+    assert fetch.Fetcher()._feed is toolbus.feed_get
 
 
 def test_no_robots_file_is_no_rule_and_an_unreadable_one_closes_the_host():

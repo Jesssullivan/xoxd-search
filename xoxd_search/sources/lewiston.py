@@ -7,7 +7,7 @@ import datetime as dt
 import re
 from urllib.parse import urlsplit
 
-from . import Doc, Get, Source, SourceError, rss, text, when
+from . import Doc, Get, Source, rss, some_usable, text, when
 
 # The feed's last minute of the day. The city's committee meetings carry it, so
 # it is read as "no end time given".
@@ -50,6 +50,5 @@ def read_calendar(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
                 expires_at=end or when.day_end(when.to_utc(days[-1])),
             )
         )
-    if rows and not docs:
-        raise SourceError("no item has a date and a link")
+    some_usable(len(rows), len(docs))
     return docs

@@ -13,7 +13,9 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import os
+import signal
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -29,7 +31,7 @@ psycopg = pytest.importorskip("psycopg")
 
 from xoxd_search import ingest, migrate, runtime  # noqa: E402
 from xoxd_search.local import STRONG  # noqa: E402
-from xoxd_search.local_index import LocalIndex  # noqa: E402
+from xoxd_search.local_index import LocalIndex, bounded  # noqa: E402
 from xoxd_search.sources import SourceError  # noqa: E402
 from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
@@ -104,18 +106,74 @@ def found(conn, query, **kw):
         ("drill", "DeWalt Cordless Drill (18v)"),
         ("dril", "DeWalt Cordless Drill (18v)"),
         ("sewng machne", "Sewing machine"),
-        ("cut plywood", "Circular Saw"),
-        ("what do I need to cut plywood", "Circular Saw"),
         ("city council", "City Council Workshop & Meeting"),
-        ("franco center", "Rod Stewart tribute concert Feb. 13"),
-        ("coast guard schooner", "Coast Guard removes potential pollutants"),
+        ("franco center events in Lewiston", "Rod Stewart tribute concert Feb. 13"),
+        ("coast guard news", "Coast Guard removes potential pollutants"),
         ("LA events", "Inauguration for Elected Officials"),
+        ("community events", "Inauguration for Elected Officials"),
         ("LA news", "Coast Guard removes potential pollutants"),
+        ("latest news", "Coast Guard removes potential pollutants"),
+        ("breaking news", "Coast Guard removes potential pollutants"),
     ],
 )
 def test_the_right_item_leads_and_is_strong(db, query, title):
     first = found(db, query)[0]
     assert first.title.startswith(title) and first.score >= STRONG
+
+
+@pytest.mark.parametrize(
+    "query, title",
+    [
+        ("cut plywood", "Circular Saw"),
+        ("what do I need to cut plywood", "Circular Saw"),
+        ("cutting board", "Circular Saw"),
+        ("water line", "PEX Expansion Tool"),
+        ("metal", "Metal Detector"),
+        ("mental", "Metal Detector"),
+        ("lever", "Laser Level"),
+        ("franco center", "Rod Stewart tribute concert Feb. 13"),
+        ("coast guard", "Coast Guard removes potential pollutants"),
+    ],
+)
+def test_a_job_word_a_general_word_or_a_headline_leads_and_is_not_strong(db, query, title):
+    items = found(db, query)
+    assert items[0].title.startswith(title) and all(i.score < STRONG for i in items)
+
+
+def test_no_ordinary_search_is_strong(db):
+    """The list that the copy in memory is held to."""
+    from test_local import ORDINARY
+
+    wrong = {q: i.title for q in [*ORDINARY, "squad", "hand", "dry"] for i in found(db, q) if i.score >= STRONG}
+    assert wrong == {}
+
+
+def test_meetings_come_after_public_events(db):
+    items = found(db, "LA events")
+    assert items[-1].title == "City Council Workshop & Meeting" and "Meeting" in items[-2].title
+    assert items[0].starts_at < items[1].starts_at and items[1].starts_at > items[-1].starts_at
+
+
+def test_a_stopped_server_process_cannot_hold_a_lookup(db):
+    with connect(dbname=db.info.dbname) as conn:
+        pid = conn.info.backend_pid
+        try:
+            assert b"postgres" in Path(f"/proc/{pid}/cmdline").read_bytes()
+            os.kill(pid, signal.SIGSTOP)
+        except OSError:
+            pytest.skip("the server's processes are not this user's")
+        try:
+            started = time.monotonic()
+            assert LocalIndex(Pool(conn)).items("drill", 5, 0.2) == []
+            assert time.monotonic() - started < 0.3 and conn.closed
+        finally:
+            os.kill(pid, signal.SIGCONT)
+
+
+def test_a_slow_statement_leaves_the_connection_usable(db):
+    with pytest.raises(psycopg.errors.QueryCanceled), bounded(Pool(db), 0.2) as conn:
+        conn.execute("SELECT pg_sleep(2)")
+    assert not db.closed and found(db, "drill")
 
 
 @pytest.mark.parametrize("query", ["python tutorial", "metal music", "cut hair", "los angeles events", "'; DROP TABLE x --", "a:* & !b | (c", "%s %(q)s"])

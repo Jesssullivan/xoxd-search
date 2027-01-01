@@ -4,8 +4,8 @@
 ``registry`` lists every source with its terms, robots rule and times. A
 reader is ``read(src, get, now) -> list[Doc]``: ``get(url)`` returns the body
 of a public page after the robots rule allowed it. A reader raises
-:class:`SourceError` when the reply is not what it expects, so a changed feed
-never empties the index.
+:class:`SourceError` when the reply is not what it expects, also when rows
+came and none was usable, so a changed feed never empties the index.
 """
 
 from __future__ import annotations
@@ -17,6 +17,13 @@ import typing as t
 
 class SourceError(Exception):
     """A source gave no usable reply. The text is short, fixed and public."""
+
+
+def some_usable(rows: int, used: int) -> None:
+    """A feed with no row is an answer. One with rows and no usable one is a
+    failure, so the last good rows stay and the status says so."""
+    if rows and not used:
+        raise SourceError(f"{rows} rows came and none was usable")
 
 
 @dataclasses.dataclass(frozen=True)

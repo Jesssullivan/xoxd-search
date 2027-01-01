@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from xoxd_search import ingest  # noqa: E402
 from xoxd_search.sources import Doc, Source, SourceError  # noqa: E402
+from xoxd_search.sources.registry import BY_NAME  # noqa: E402
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2027, 1, 1, 6, 0, tzinfo=UTC)
@@ -83,6 +84,15 @@ def test_a_failed_source_keeps_its_rows_and_the_run_still_passes():
     assert conn.given(ingest.SUCCESS_SQL) == [{"source": "a", "now": NOW, "items": 1}]
     assert conn.given(ingest.FAILURE_SQL) == [{"source": "b", "now": NOW, "error": "status 503"}]
     assert conn.given(ingest.GONE_SQL) == [("a", NOW)]  # nothing of b is deleted
+
+
+def test_a_changed_feed_keeps_its_rows_and_is_a_failure():
+    src = BY_NAME["dla-events"]
+    body = (ROOT / "tests/fixtures/local/dla-events.json").read_bytes().replace(b'"utc_start_date"', b'"begins_utc"')
+    conn = Conn()
+    assert ingest.run(conn, lambda url: body, now=lambda: NOW, sources=[src]) == 1
+    assert conn.given(ingest.GONE_SQL) == [] and conn.given(ingest.SUCCESS_SQL) == []
+    assert conn.given(ingest.FAILURE_SQL)[0]["error"] == "1 rows came and none was usable"
 
 
 def test_exit_is_one_only_when_every_asked_source_fails():
@@ -152,12 +162,15 @@ def test_status_names_last_success_staleness_and_why_a_source_is_off():
     state = [("a", NOW, NOW - HOUR, 4, 0, None), ("b", NOW, NOW - 7 * HOUR, 2, 3, "status 503")]
     reply = json.loads(json.dumps(ingest.status(Conn(state), NOW, sources)))
     a, b, c, d = reply["sources"]
-    assert reply["ok"] is False
+    assert reply["ok"] is False and reply["failing"] == ["b"]
     assert a["last_success"] == "2027-01-01T05:00:00+00:00" and not a["stale"] and a["items"] == 4
     assert b["stale"] and b["failures"] == 3 and b["error"] == "status 503"
     assert c["stale"] and c["last_success"] is None  # never answered
     assert d == {"source": "d", "title": "D", "enabled": False, "reason": "Permission needed: ask."}
     assert ingest.status(Conn(state), NOW, sources[:1])["ok"] is True
+    # One failure shows at once, long before the source is stale.
+    one = ingest.status(Conn([("a", NOW, NOW - HOUR, 4, 1, "status 503")]), NOW, sources[:1])
+    assert one["ok"] is True and one["failing"] == ["a"]
 
 
 def test_the_hash_covers_what_the_vector_is_made_from():

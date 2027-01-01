@@ -6,6 +6,10 @@ asks nothing the file closes to ``AGENT``. A robots.txt that answers 4xx means
 no rule, as RFC 9309 says, and one that cannot be read closes the host for the
 run. Requests to one host are at least the file's crawl delay apart. A redirect
 to another host is refused, and the path it leads to is checked again.
+
+The members host of the Great Falls Tool Bus also holds private pages. It is
+read by ``xoxd_search/toolbus.py`` alone, under that file's rule: the two exact
+feed paths, no redirect and no other request, robots.txt included.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import time
 import typing as t
 from urllib.parse import unquote, urljoin, urlsplit
 
+from .. import gftb, toolbus
 from ..gftb import _Watchdog
 from . import SourceError
 
@@ -30,6 +35,7 @@ MAX_REDIRECTS = 3
 MIN_GAP = 1.0
 MAX_GAP = 30.0
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 
 
 class Reply(t.NamedTuple):
@@ -123,18 +129,25 @@ class Fetcher:
         transport: Transport = https_get,
         clock: t.Callable[[], float] = time.monotonic,
         pause: t.Callable[[float], None] = time.sleep,
+        feed: gftb.Fetch = toolbus.feed_get,
     ):
         self._transport = transport
+        self._feed = feed
         self._clock = clock
         self._pause = pause
         self._robots: dict[str, Robots | None] = {}
         self._last: dict[str, float] = {}
 
-    def _ask(self, host: str, path: str, max_bytes: int, gap: float) -> Reply:
+    def _wait(self, host: str, gap: float) -> None:
         if host in self._last:
             wait = self._last[host] + min(max(gap, MIN_GAP), MAX_GAP) - self._clock()
             if wait > 0:
                 self._pause(wait)
+
+    def _ask(self, host: str, path: str, max_bytes: int, gap: float) -> Reply:
+        if host == toolbus.HOST:
+            raise SourceError("the members host is read by toolbus.py alone")
+        self._wait(host, gap)
         try:
             return self._transport(host, path, max_bytes)
         finally:
@@ -165,13 +178,29 @@ class Fetcher:
             raise SourceError("redirected to another host")
         return (parts.path or "/") + ("?" + parts.query if parts.query else "")
 
+    def _members_feed(self, path: str) -> bytes:
+        try:
+            if path not in toolbus.FEED_PATHS:
+                raise gftb.Refused("path")
+            self._wait(toolbus.HOST, MIN_GAP)
+            try:
+                return toolbus.feed_body(path, self._feed)
+            finally:
+                self._last[toolbus.HOST] = self._clock()
+        except gftb.Refused as exc:
+            raise SourceError("not a public feed of the members site") from exc
+        except gftb.FetchError as exc:
+            raise SourceError(f"feed not read ({exc})") from exc
+
     def get(self, url: str) -> bytes:
         parts = urlsplit(url)
         host = parts.netloc.lower()
-        if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9.-]+", host):
+        if parts.scheme != "https" or not _HOST.fullmatch(host):
             raise SourceError("not a plain https address")
-        rules = self._rules(host)
         path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+        if host == toolbus.HOST:
+            return self._members_feed(path)
+        rules = self._rules(host)
         for _ in range(MAX_REDIRECTS + 1):
             if not rules.allows(path):
                 raise SourceError("robots.txt closes this path")

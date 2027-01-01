@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import socket
 import sys
 import threading
 import time
@@ -18,7 +19,8 @@ import pytest
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from xoxd_search import local, local_index as li, runtime  # noqa: E402
+from xoxd_search import local, local_index as li, runtime, toolbus  # noqa: E402
+from xoxd_search.sources import jobs  # noqa: E402
 
 UTC = dt.timezone.utc
 # Friday, January 1, 2027, 1:00 in the morning in Lewiston.
@@ -40,6 +42,15 @@ class Pool:
     def __init__(self, rows=None, trgm=True):
         self.rows = {li.TRGM_SQL: [(1,)] if trgm else [], **(rows or {})}
         self.asked = []
+        self.closed = 0
+        # A stand-in for the connection's own socket.
+        self.near, self.far = socket.socketpair()
+
+    def fileno(self):
+        return self.near.fileno()
+
+    def close(self):
+        self.closed += 1
 
     @contextlib.contextmanager
     def connection(self, timeout):
@@ -95,6 +106,15 @@ def index(rows=None, embedder=None, trgm=True, **kw):
         ("borrow a drill in Lewiston", "drill", None),
         ("what do I need to cut plywood", "cut plywood", None),
         ("LA events", "", "event"),
+        ("latest news", "", "news"),
+        ("breaking news", "", "news"),
+        ("community events", "", "event"),
+        ("public events calendar", "", "event"),
+        ("community college events", "community college", "event"),
+        ("new york news", "new york", "news"),
+        ("latest council news", "council", "news"),
+        ("current events", "current", "event"),
+        ("the weekend", "", "event"),
         ("events this weekend", "", "event"),
         ("things to do in Lewiston-Auburn", "", "event"),
         ("What's happening tonight?", "", "event"),
@@ -134,30 +154,92 @@ def test_days_are_eastern(query, since, until):
 # --- ranking ----------------------------------------------------------------------
 
 
-def judge(words, kind, title, n, every, key, in_title):
-    return li._judge(words, row(1, n, every, key, in_title, kind=kind, title=title))
+def keep(words, kind, title, n, every, key, in_title):
+    return li._keep(words, row(1, n, every, key, in_title, kind=kind, title=title))
 
 
-def test_what_is_kept_and_what_is_strong():
-    assert judge("drill", "tool", "Cordless Drill (18v)", 1, 1, 1, 1) == (True, True)
-    assert judge("cut plywood", "tool", "Circular Saw", 2, 2, 2, 0) == (True, True)
-    assert judge("plywood", "tool", "Circular Saw", 1, 1, 1, 0) == (True, False)  # one job word alone
-    assert judge("cut hair", "tool", "Circular Saw", 2, 1, 1, 0) == (False, False)
-    assert judge("table saw", "tool", "Hand saw", 2, 1, 1, 1) == (True, False)
-    assert judge("saw movie", "tool", "Hand saw", 2, 1, 1, 1) == (False, False)
-    assert judge("live music", "event", "Open mic", 2, 2, 0, 0) == (True, False)  # only in the text
-    assert judge("fire", "news", "Crews at work", 1, 1, 0, 0) == (False, False)
-    assert judge("fire", "news", "Fire downtown", 1, 1, 1, 1) == (True, False)
-    assert judge("school fire", "news", "Fire at a school", 2, 2, 2, 2) == (True, True)
+def test_what_the_word_leg_keeps():
+    assert keep("drill", "tool", "Cordless Drill (18v)", 1, 1, 1, 1)
+    assert keep("cut plywood", "tool", "Circular Saw", 2, 2, 2, 0)
+    assert not keep("cut hair", "tool", "Circular Saw", 2, 1, 1, 0)
+    assert keep("table saw", "tool", "Hand saw", 2, 1, 1, 1)
+    assert not keep("saw movie", "tool", "Hand saw", 2, 1, 1, 1)
+    assert keep("live music", "event", "Open mic", 2, 2, 0, 0)  # only in the text
+    assert not keep("fire", "news", "Crews at work", 1, 1, 0, 0)
+    assert keep("fire", "news", "Fire downtown", 1, 1, 1, 1)
+
+
+TOOLS = [
+    (tool.name, tool.description)
+    for tool in map(toolbus.parse_tool, json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"])
+]
+
+
+def strong_titles(query, rows=None):
+    """What is strong when every leg finds every row: the worst case."""
+    rows = rows or [row(i, title=name, text=text) for i, (name, text) in enumerate(TOOLS)]
+    ids = li._strong(query, li.read_query(query, NOW), rows)
+    return {r[3] for r in rows if r[0] in ids}
+
+
+@pytest.mark.parametrize(
+    "query",
+    "metal|mental|squad|lever|hand|dry|cutting board|water line|level|square|router|cut plywood|plywood|picture hanging"
+    "|sand|snow|baby|fire drill|saw movie|metal music|power bank|jam jar|party|pipe|table saw|hair dryer".split("|"),
+)
+def test_an_ordinary_word_or_a_job_word_makes_no_tool_strong(query):
+    assert strong_titles(query) == set()
+
+
+@pytest.mark.parametrize(
+    "query, title",
+    [
+        ("drill", "DeWalt Cordless Drill (18v)"),
+        ("dril", "DeWalt Cordless Drill (18v)"),
+        ("sewng machne", "Sewing machine"),
+        ("metal detector", "Metal Detector"),
+        ("borow a level", "Laser Level"),
+        ("dry bag", "Dry bag"),
+        ("hand saw in Lewiston", "Hand saw"),
+    ],
+)
+def test_a_tools_own_name_is_strong(query, title):
+    assert strong_titles(query) == {title}
+
+
+def test_the_stored_copy_is_never_strong_where_the_copy_in_memory_is_not():
+    """Over every word of every name and job, alone."""
+    feeds = toolbus.Feeds(
+        tools=toolbus.match.Index(
+            toolbus._tool_entry(toolbus.Tool(name, f"{toolbus.TOOLS_PAGE}/t-{i}", description=text))
+            for i, (name, text) in enumerate(TOOLS)
+        )
+    )
+    words = {w for name, _ in TOOLS for w in toolbus.match.tokenize(name + " " + jobs.terms(name))}
+    assert len(words) > 100
+    for word in words:
+        known = {i.title for i in local._tools(word, feeds, 0.0, time.monotonic() + 5) if i.score >= local.STRONG}
+        assert strong_titles(word) <= known, word
+
+
+def test_when_an_event_a_notice_or_a_headline_is_strong():
+    jazz = [row(1, kind="event", title="Jazz night")]
+    assert strong_titles("jazz night", jazz) and strong_titles("jazz events in Lewiston", jazz)
+    assert not strong_titles("jazz", jazz) and not strong_titles("jazz events", jazz)
+    council = [row(1, kind="event", title="City Council Workshop & Meeting")]
+    assert strong_titles("city council", council) and not strong_titles("council", council)
+    fire = [row(1, kind="news", title="School fire in Lewiston")]
+    assert strong_titles("school fire news", fire) and strong_titles("Lewiston school fire", fire)
+    assert not strong_titles("school fire", fire) and not strong_titles("fire news", fire)
 
 
 def test_an_item_two_legs_agree_on_leads_and_scores_split_at_strong():
     ix = index({
-        li.WORDS_SQL: [row(1, 1, 1, 1, 1, title="Drill press"), row(2, 1, 1, 1, 1, title="Drill"), row(3, 1, 1, 0, 0, title="Bits")],
+        li.WORDS_SQL: [row(1, 1, 1, 1, 1, title="Cordless drill"), row(2, 1, 1, 1, 1, title="Drill"), row(3, 1, 1, 0, 0, title="Bits")],
         li.TYPO_SQL: [row(2, 1.0, title="Drill")],
     })
     items = ix.items("drill", 5, 1.0)
-    assert [i.title for i in items] == ["Drill", "Drill press", "Bits"]
+    assert [i.title for i in items] == ["Drill", "Cordless drill", "Bits"]
     assert [i.score >= local.STRONG for i in items] == [True, True, False]
     assert all(0 < i.score < 0.8 for i in items)
     assert items[0].snippet == "Tool to borrow from the Here."
@@ -232,14 +314,41 @@ def test_no_time_left_asks_nothing():
     assert ix.items("drill", 5, 0.0) == [] and ix.pool.asked == []
 
 
+class Silent(Pool):
+    """A server that is stopped: a statement waits until the socket ends."""
+
+    def execute(self, sql, params=None):
+        self.near.recv(1)
+        raise OSError("server closed the connection")
+
+
+def test_a_server_that_says_nothing_cannot_hold_a_lookup(monkeypatch):
+    ix = li.LocalIndex(Silent(), now=lambda: NOW)
+    started = time.monotonic()
+    assert ix.items("drill", 5, 0.2) == []
+    assert time.monotonic() - started < 0.5 and ix.pool.closed == 1
+    started = time.monotonic()
+    assert ix.items("drill", 5, 0.2) == [] and time.monotonic() - started < 0.1  # paused
+    monkeypatch.setattr(li, "STATUS_SECONDS", 0.2)
+    monkeypatch.setattr(runtime, "pool", Silent)
+    started = time.monotonic()
+    assert li.status_reply()[0] == 503 and time.monotonic() - started < 0.5
+
+
 # --- lists ------------------------------------------------------------------------------
 
 
 def test_a_list_is_strong_and_in_order_of_time():
-    later, sooner = (row(i, None, 1, kind="event", starts=NOW + dt.timedelta(days=i)) for i in (5, 2))
-    items = index({li.LIST_SQL: [later, sooner]}).items("LA events", 5, 1.0)
-    assert [i.url[-1] for i in items] == ["2", "5"]
+    later, sooner = (row(i, None, False, 1, kind="event", starts=NOW + dt.timedelta(days=i)) for i in (5, 2))
+    meeting = row(1, None, True, 1, kind="event", starts=NOW + dt.timedelta(days=1))
+    rows = {li.LIST_SQL: [meeting, later, sooner]}
+    items = index(rows).items("LA events", 5, 1.0)
+    assert [i.url[-1] for i in items] == ["2", "5", "1"]  # the meeting last
     assert all(i.score >= local.STRONG for i in items) and items[0].score > items[1].score
+    # A day alone may mean a song or a show.
+    for query in ("the weekend", "tonight"):
+        items = index(rows).items(query, 5, 1.0)
+        assert len(items) == 3 and all(i.score < local.STRONG for i in items)
 
 
 def test_an_empty_weekend_lists_the_next_events():
@@ -284,7 +393,7 @@ def test_status_reply_is_the_ingest_status(monkeypatch):
     monkeypatch.setattr(runtime, "pool", Pool)
     code, body, headers = li.status_reply()
     reply = json.loads(body)
-    assert code == 200 and len(reply["sources"]) == 11 and headers["Cache-Control"] == "public, max-age=60"
+    assert code == 200 and len(reply["sources"]) == 11 and reply["failing"] == [] and headers["Cache-Control"] == "public, max-age=60"
     webapp = (ROOT / "third_party/searxng/searx/webapp.py").read_text(encoding="utf-8")
     assert "@app.route(xoxd_local_index.STATUS_PATH, methods=['GET'])\ndef xoxd_local_status():" in webapp
 

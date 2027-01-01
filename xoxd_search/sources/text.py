@@ -8,8 +8,22 @@ import html.parser
 import re
 from urllib.parse import urlsplit
 
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_PHONE = re.compile(r"(?<![\w-])(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\d{3}[-. ])?\d{3}[-. ]\d{4}(?![\w-])")
+_EMAIL = re.compile(
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    # "name [at] host [dot] org"
+    r"|[\w.+-]+ ?[\[({] ?at ?[\])}] ?[\w-]+(?:(?:\.| ?[\[({] ?dot ?[\])}] ?)[\w-]+)*",
+    re.I,
+)
+# What stands between the groups of a telephone number: a space, a point or any
+# hyphen or dash.
+_GAP = r"[-. \u00a0\u2009\u202f\u2010-\u2015\u2212]"
+_PHONE = re.compile(
+    rf"(?<![\w-])(?:\+?1{_GAP}?)?(?:\(\d{{3}}\) ?|\d{{3}}{_GAP})?\d{{3}}{_GAP}\d{{4}}(?![\w-])"
+    r"|(?<![\w-])(?:\+?1)?[2-9]\d{9}(?![\w-])"
+)
+_TAG = re.compile(r"<(?=[A-Za-z/!?])")
+# Markup escaped more often than this loses its "<" and stays as words.
+MAX_ESCAPES = 4
 _LINK = re.compile(r"(?:https?://|www\.)\S+", re.I)
 _SPACE = re.compile(r"\s+")
 
@@ -42,10 +56,17 @@ def squash(text: str) -> str:
 
 
 def strip_tags(markup: str) -> str:
-    p = _Text()
-    p.feed(markup)
-    p.close()
-    return squash("".join(p.parts))
+    """The words of ``markup``. Some feeds escape their markup twice, so what
+    one pass uncovers goes through again until nothing changes."""
+    for _ in range(MAX_ESCAPES):
+        p = _Text()
+        p.feed(markup)
+        p.close()
+        words = squash("".join(p.parts))
+        if words == markup:
+            break
+        markup = words
+    return _TAG.sub("", markup)
 
 
 def scrub(text: str) -> str:

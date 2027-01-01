@@ -15,8 +15,10 @@ PostgreSQL advisory lock sends the second one home.
   gateway's caller row. The first refusal or failure ends that step, and the
   next run goes on.
 
-Exit status: 0 when a source answered or none was due, 1 when every source
-that was asked failed, 2 when the database cannot be used.
+Exit status: 0 when a due source answered or none was due, 1 when every due
+source failed, 2 when the database cannot be used. A source that failed while
+another answered does not change the exit status. The status names it under
+``failing``.
 
 ``--status`` prints the state as JSON and asks no source. ``--dry-run`` reads
 the sources and prints counts with no database.
@@ -198,7 +200,8 @@ def run(
 
 def status(conn: t.Any, now: dt.datetime, sources: t.Iterable[Source] = SOURCES) -> dict[str, t.Any]:
     """The run state of every source, for people and alerts. ``ok`` is false
-    when a source that is on has no success inside its ``stale_after``."""
+    when a source that is on has no success inside its ``stale_after``.
+    ``failing`` names each source whose last read failed, stale or not."""
     state = {row[0]: row[1:] for row in conn.execute(STATE_SQL).fetchall()}
 
     def iso(value: dt.datetime | None) -> str | None:
@@ -220,7 +223,12 @@ def status(conn: t.Any, now: dt.datetime, sources: t.Iterable[Source] = SOURCES)
         else:
             row["reason"] = src.off_reason
         out.append(row)
-    return {"generated_at": iso(now), "ok": not any(r.get("stale") for r in out), "sources": out}
+    return {
+        "generated_at": iso(now),
+        "ok": not any(r.get("stale") for r in out),
+        "failing": [r["source"] for r in out if r.get("failures")],
+        "sources": out,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

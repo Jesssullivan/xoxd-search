@@ -10,24 +10,18 @@ in-memory provider shows it.
 from __future__ import annotations
 
 import datetime as dt
-import json
 import typing as t
 
-from .. import toolbus
+from .. import gftb, toolbus
 from . import Doc, Get, Source, SourceError, jobs, text, when
 
 
-def _rows(body: bytes, key: str, parse: t.Callable[[t.Any], t.Any]) -> list[t.Any]:
+def _rows(body: bytes, key: str, parse: t.Callable[[t.Any], t.Any], most: int) -> list[t.Any]:
+    """Read by the same code as the copy in memory."""
     try:
-        rows = json.loads(body)[key]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise SourceError(f"not a {key} feed") from exc
-    if not isinstance(rows, list):
-        raise SourceError(f"not a {key} feed")
-    found = [item for item in map(parse, rows) if item is not None]
-    if rows and not found:
-        raise SourceError(f"no usable row in the {key} feed")
-    return found
+        return toolbus.usable(toolbus.feed_rows(body, key), parse, most)
+    except gftb.FetchError as exc:
+        raise SourceError(f"{key} feed: {exc}") from exc
 
 
 def read_tools(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
@@ -41,13 +35,13 @@ def read_tools(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
             place=src.area,
             expires_at=now + src.keep,
         )
-        for tool in _rows(get(src.url), "tools", toolbus.parse_tool)
+        for tool in _rows(get(src.url), "tools", toolbus.parse_tool, toolbus.MAX_TOOLS)
     ]
 
 
 def read_notices(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
     docs = []
-    for notice in _rows(get(src.url), "notices", toolbus.parse_notice):
+    for notice in _rows(get(src.url), "notices", toolbus.parse_notice, toolbus.MAX_NOTICES):
         start, end = notice.starts_at, notice.ends_at
         if start and end and end <= start:
             end = None

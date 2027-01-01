@@ -16,12 +16,16 @@ that have ended, whatever the ingest job did last.
 A query that only asks what is on ("events this weekend", "LA news") has no
 word to match. It lists the coming events or the newest news instead.
 
-An item scores at ``local.STRONG`` or above only when words, not a guess, tie
-it to the query: every query word is in its title, match words or place, or the
-title is a close misspelling, or the visitor asked for local events or news by
-name. A neighbour alone never does. Both bands stay under the in-memory
-provider's own, so a live tool card with its availability wins over its stored
-copy.
+An item scores at ``local.STRONG`` or above by the rules of ``local.py`` and
+``match.py``, the ones the copy in memory follows, so a stored copy never undoes
+them: see :func:`_strong`. The words for a job, a trigram and a neighbour find
+an item and never make it strong. A list is strong when the visitor asked for
+events or news by name. Both bands stay under the in-memory provider's own, so
+a live tool card with its availability wins over its stored copy.
+
+The deadline holds on this side too. ``statement_timeout`` runs in the server,
+which says nothing when it is stopped, so a watchdog shuts the connection's
+socket when the time is up.
 
 It imports nothing from ``searx``. It logs no query.
 """
@@ -29,18 +33,22 @@ It imports nothing from ``searx``. It logs no query.
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import dataclasses
 import datetime as dt
 import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 import typing as t
 
 from . import config as _config
+from . import local, match, toolbus
 from .embed import EmbedClient, normalize_query, vector_literal
+from .gftb import _Watchdog
 from .local import STRONG, LocalItem
 from .sources import when
 from .vectors import VectorCache
@@ -63,6 +71,9 @@ COVERAGE = 0.6
 # Seconds kept back from the embedder for the neighbour statement.
 NEAR_SQL_MARGIN = 0.05
 MIN_LEG_SECONDS = 0.01
+# The server's own limit ends a statement this much before the watchdog does:
+# a canceled statement leaves the connection usable.
+SERVER_MARGIN = 0.02
 # After a database error the index is not asked for this long.
 ERROR_PAUSE = 30.0
 # A missing pg_trgm is looked for again after this long.
@@ -120,18 +131,28 @@ ORDER BY d.embedding <=> %(vec)s::halfvec
 LIMIT {NEAR_ROWS}
 """
 
+# Titles of government meetings. They are open to the public and few people who
+# ask what is on mean them, so a list puts them after everything else.
+MEETING = (
+    r"\m(meetings?|(sub)?committees?|councils?|commissions?|task force|board of"
+    r"|(school|planning|zoning|finance|appeals|advisory|library) board)\M"
+)
 # The next items of every source in turn, so one busy calendar does not push
-# the others off a short list. They are then shown in order of time.
+# the others off a short list. They are then shown in order of time, meetings
+# last.
 LIST_SQL = f"""
 SELECT * FROM (
-    SELECT {_COLUMNS}, d.published_at, row_number() OVER (
-        PARTITION BY d.source
-        ORDER BY CASE WHEN d.kind = 'news' THEN NULL ELSE d.starts_at END, d.published_at DESC NULLS LAST, d.id
+    SELECT e.*, row_number() OVER (
+        PARTITION BY e.source, e.meeting
+        ORDER BY CASE WHEN e.kind = 'news' THEN NULL ELSE e.starts_at END, e.published_at DESC NULLS LAST, e.id
     ) AS turn
-    FROM local_docs d
-    WHERE {_LIVE}
+    FROM (
+        SELECT {_COLUMNS}, d.published_at, d.kind = 'event' AND d.title ~* '{MEETING}' AS meeting
+        FROM local_docs d
+        WHERE {_LIVE}
+    ) AS e
 ) AS d
-ORDER BY d.turn, d.starts_at NULLS LAST, d.published_at DESC NULLS LAST, d.id
+ORDER BY d.meeting, d.turn, d.starts_at NULLS LAST, d.published_at DESC NULLS LAST, d.id
 LIMIT %(limit)s
 """
 
@@ -154,6 +175,13 @@ FILLER = frozenset(
     "borrow borrowing rent lend loan tool tools de del du des da en em el le les à".split()
 )
 TIME_WORDS = frozenset("today tonight tomorrow weekend week".split())
+# Words around "news" and "events" that name no subject.
+LATEST = frozenset("latest breaking newest recent".split())
+# These name none when nothing else is left: "community events", but not
+# "community college events" or "new york news".
+ALONE = frozenset("community public new top all more calendar schedule list".split())
+# The places that tie a query to this area. "la" is also Los Angeles.
+NEAR_WORDS = frozenset("lewiston auburn near nearby local downtown".split())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -164,6 +192,10 @@ class Ask:
     kind: str | None = None
     since: dt.datetime | None = None
     until: dt.datetime | None = None
+    # The query says "events" or "news", not only a day.
+    named: bool = False
+    # It names a place of this area.
+    near: bool = False
 
 
 def _window(words: list[str], now: dt.datetime) -> tuple[dt.datetime | None, dt.datetime | None]:
@@ -193,17 +225,26 @@ def read_query(query: str, now: dt.datetime) -> Ask:
     words = [w.casefold() for w in _WORD.findall(asked)]
     since, until = _window(words, now)
     kind = None
-    if EVENT_WORDS.intersection(words) or "weekend" in words or "tonight" in words:
+    named = True
+    drop = PLACE_WORDS | FILLER | TIME_WORDS
+    if EVENT_WORDS.intersection(words):
         kind = "event"
+        drop = drop | EVENT_WORDS | NEWS_WORDS | LATEST
     elif NEWS_WORDS.intersection(words):
         kind = "news"
         since = until = None
-    drop = PLACE_WORDS | FILLER | TIME_WORDS | (EVENT_WORDS | NEWS_WORDS if kind else frozenset())
+        drop = drop | NEWS_WORDS | LATEST
+    else:
+        named = False
+        if "weekend" in words or "tonight" in words:
+            kind = "event"
     left = [w for w in dict.fromkeys(words) if w not in drop]
+    if named and ALONE.issuperset(left):
+        left = []
     # "concert tonight" names its own word, so a notice may answer it too.
-    if left and kind == "event" and not EVENT_WORDS.intersection(words):
+    if left and not named:
         kind = None
-    return Ask(" ".join(left[:MAX_WORDS]), kind, since, until)
+    return Ask(" ".join(left[:MAX_WORDS]), kind, since, until, named, bool(NEAR_WORDS.intersection(words)))
 
 
 # --- ranking ------------------------------------------------------------------
@@ -238,16 +279,61 @@ def _same_thing(words: str, title: str) -> bool:
     return bool(names) and _singular(words.split()[-1]) == _singular(names[-1])
 
 
-def _judge(words: str, row: tuple) -> tuple[bool, bool]:
-    """(keep, strong) for one row of the full text leg."""
+def _keep(words: str, row: tuple) -> bool:
+    """Is one row of the full text leg worth showing?"""
     kind, title = row[2], row[3]
     n, every, key, in_title = row[9:13]
     need = n if n <= 2 else COVERAGE * n
     if kind == "news":
         # A word in passing in an excerpt says little. The headline must match.
         every = in_title
-    strong = key == n and (n >= 2 or (in_title == n and kind != "news"))
-    return every >= need or (kind == "tool" and in_title > 0 and _same_thing(words, title)), strong
+    return every >= need or (kind == "tool" and in_title > 0 and _same_thing(words, title))
+
+
+def _strong(query: str, ask: Ask, rows: list[tuple], until: float | None = None) -> set[int]:
+    """The ids of the rows that answer the query itself, by the rules the copy
+    in memory follows.
+
+    - A tool: ``local.is_strong_tool``, over its name and description. The job
+      words of ``sources/jobs.py`` do not count, so "cutting board" finds saws
+      and is not strong.
+    - An event or a notice: ``local.is_strong_notice`` over its title. Or the
+      query says "events" and names this area, and each word is a sure match
+      in the title or the place: "jazz events in Lewiston".
+    - News: the same rule over the headline, and the query must say "news" or
+      name this area. Two everyday words share a headline too often.
+    """
+    strong: set[int] = set()
+    tools = match.Index(
+        match.Entry((row[0], toolbus.Tool(row[3], row[4])), row[4], row[3], ((row[3], match.NAME), (row[5], match.DESCRIPTION)))
+        for row in rows
+        if row[2] == "tool"
+    )
+    if len(tools):
+        words, filler = local.tool_words(query, tools)
+        for hit in tools.search(query, words, until):
+            row_id, tool = hit.item
+            if local.is_strong_tool(dataclasses.replace(hit, item=tool), words, filler):
+                strong.add(row_id)
+    others = match.Index(
+        match.Entry(row, row[4], row[3], ((row[3], match.NAME), (row[6] if row[2] != "news" else "", match.CATEGORY)))
+        for row in rows
+        if row[2] != "tool"
+    )
+    words = match.query_tokens(ask.words)
+    for hit in others.search(ask.words, words, until) if len(others) else ():
+        if hit.item[2] == "news":
+            good = (ask.named or ask.near) and local.is_strong_notice(hit, words)
+        else:
+            good = local.is_strong_notice(hit, words) or (
+                ask.kind == "event"
+                and ask.near
+                and all(m is not None and m.sure for m in hit.matches)
+                and any(local.tells(word) for word in words)
+            )
+        if good:
+            strong.add(hit.item[0])
+    return strong
 
 
 def _item(row: tuple, score: float) -> LocalItem:
@@ -257,6 +343,32 @@ def _item(row: tuple, score: float) -> LocalItem:
     if len(text) > SNIPPET_CHARS:
         text = text[: SNIPPET_CHARS - 3].rpartition(" ")[0] + "..."
     return LocalItem(source, kind, title, url, text, place or None, starts_at, ends_at, round(score, 4))
+
+
+@contextlib.contextmanager
+def bounded(pool: t.Any, seconds: float) -> t.Iterator[t.Any]:
+    """A connection in a transaction that this process leaves within
+    ``seconds``, whatever the server does. The server gets a slightly shorter
+    limit for each statement."""
+    end = time.monotonic() + seconds
+    with pool.connection(timeout=seconds) as conn:
+        left = max(end - time.monotonic(), MIN_LEG_SECONDS)
+        # A descriptor of its own: shutting it down ends the connection under
+        # it, and it cannot be closed and reused by another thread.
+        sock = socket.socket(fileno=os.dup(conn.fileno()))
+        watchdog = _Watchdog(left)
+        try:
+            watchdog.watch(sock)
+            with conn.transaction():
+                limit = max(left - SERVER_MARGIN, MIN_LEG_SECONDS)
+                conn.execute("SELECT set_config('statement_timeout', %s, true)", (f"{int(limit * 1000)}ms",))
+                yield conn
+        finally:
+            late = watchdog.stop()
+            sock.close()
+            if late:
+                # Never back to the pool as a good one.
+                conn.close()
 
 
 class LocalIndex:
@@ -289,13 +401,11 @@ class LocalIndex:
         if left < MIN_LEG_SECONDS or self._clock() < self._off_until:
             return None
         try:
-            with self.pool.connection(timeout=left) as conn, conn.transaction():
-                left = max(deadline - self._clock(), MIN_LEG_SECONDS)
-                conn.execute(
-                    "SELECT set_config('statement_timeout', %s, true), "
-                    "set_config('pg_trgm.strict_word_similarity_threshold', %s, true)",
-                    (f"{int(left * 1000)}ms", str(TYPO_FLOOR)),
-                )
+            with bounded(self.pool, left) as conn:
+                if sql == TYPO_SQL:
+                    conn.execute(
+                        "SELECT set_config('pg_trgm.strict_word_similarity_threshold', %s, true)", (str(TYPO_FLOOR),)
+                    )
                 return conn.execute(sql, params).fetchall()
         except Exception as exc:  # pylint: disable=broad-except
             name = exc.__class__.__name__
@@ -303,7 +413,8 @@ class LocalIndex:
                 # Installed, but not where this role looks for functions.
                 self._trgm, self._trgm_at = False, self._clock()
             elif name not in ("QueryCanceled", "PoolTimeout"):
-                # No table yet, or no database: do not ask on every search.
+                # No table yet, no database or one that says nothing: do not
+                # ask on every search.
                 self._off_until = self._clock() + ERROR_PAUSE
                 log.warning("local index off for %.0f seconds: %s", ERROR_PAUSE, name)
             return None
@@ -353,23 +464,22 @@ class LocalIndex:
 
         hits: dict[int, _Hit] = {}
 
-        def add(rows: t.Iterable[tuple[tuple, bool]]) -> None:
-            for rank, (row, strong) in enumerate(rows, 1):
-                hit = hits.setdefault(row[0], _Hit(row))
-                hit.fused += 1.0 / (RRF_K + rank)
-                hit.strong = hit.strong or strong
+        def add(rows: t.Iterable[tuple]) -> None:
+            for rank, row in enumerate(rows, 1):
+                hits.setdefault(row[0], _Hit(row)).fused += 1.0 / (RRF_K + rank)
 
-        judged = ((row, *_judge(ask.words, row)) for row in self._run(WORDS_SQL, params, deadline) or [])
-        add([(row, strong) for row, keep, strong in judged if keep])
+        add([row for row in self._run(WORDS_SQL, params, deadline) or [] if _keep(ask.words, row)])
         # Three letters share trigrams with half the dictionary.
         if len(ask.words) >= 4 and self._has_trgm(deadline):
-            add([(row, True) for row in self._run(TYPO_SQL, {**params, "longest": max(ask.words.split(), key=len)}, deadline) or []])
+            add(self._run(TYPO_SQL, {**params, "longest": max(ask.words.split(), key=len)}, deadline) or [])
+        for row_id in _strong(query, ask, [hit.row for hit in hits.values()], time.monotonic() + local.MATCH_SECONDS):
+            hits[row_id].strong = True
         if not any(h.strong for h in hits.values()):
             vec = self._vector(normalize_query(query), deadline)
             if vec is not None:
                 near = {**params, "vec": vector_literal(vec), "model": self.space}
                 rows = self._run(NEAR_SQL, near, deadline) or []
-                add([(row, False) for row in rows if row[9] <= self.near_distance])
+                add([row for row in rows if row[9] <= self.near_distance])
         ranked = sorted(hits.values(), key=lambda h: (-h.score, h.row[0]))[:limit]
         return [_item(h.row, h.score) for h in ranked]
 
@@ -381,11 +491,12 @@ class LocalIndex:
         if rows == [] and ask.until is not None:
             # Nothing on those days: the next ones, each with its date.
             rows = self._run(LIST_SQL, {**params, "since": None, "until": None}, deadline)
-        low, span = SURE
+        # "the weekend" and "tonight" alone may mean a song or a show.
+        low, span = SURE if ask.named else LOOSE
         if ask.kind == "news":
             rows = sorted(rows or [], key=lambda row: row[9], reverse=True)
         else:
-            rows = sorted(rows or [], key=lambda row: row[7])
+            rows = sorted(rows or [], key=lambda row: (row[10], row[7]))
         return [_item(row, low + span * (1 - at / len(rows))) for at, row in enumerate(rows)]
 
 
@@ -443,8 +554,7 @@ def status_reply() -> tuple[int, bytes, dict[str, str]]:
 
     headers = {"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"}
     try:
-        with runtime.pool().connection(timeout=STATUS_SECONDS) as conn, conn.transaction():
-            conn.execute("SELECT set_config('statement_timeout', '1000ms', true)")
+        with bounded(runtime.pool(), STATUS_SECONDS) as conn:
             reply = ingest.status(conn, dt.datetime.now(when.UTC))
     except Exception as exc:  # pylint: disable=broad-except
         log.warning("local status not read: %s", exc.__class__.__name__)

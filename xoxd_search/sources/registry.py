@@ -3,13 +3,15 @@
 
 The terms and robots notes are what was read on January 1, 2027. ``fetch.py``
 reads each host's robots.txt again on every run and obeys it, so a changed
-rule stops the reader with no release. A source that is off names its reason
-and is never asked.
+rule stops the reader with no release. The members host of the Tool Bus is the
+one exception: see ``fetch.py``. A source that is off names its reason and is
+never asked.
 
-``embed`` is a choice per owner. The Sun Journal's robots file allows search
-use and grants nothing on input to models. The City of Lewiston's refuses its
-feed path to named AI search crawlers. Neither names this reader, and their
-items are matched by words alone.
+``embed`` is a choice per owner. The City of Lewiston closes its feed path to
+named AI crawlers. Its file does not name this reader, which reads the feed for
+word search, and the city's text stays out of the embeddings. The Sun Journal's
+robots file allows search use and grants nothing on input to models, so its
+text stays out too. Items of both are matched by words alone.
 """
 
 from __future__ import annotations
@@ -24,7 +26,11 @@ DAYS = dt.timedelta(days=1)
 
 _CITY_ROBOTS = (
     "RSSFeed.aspx is open to agents the file does not name, with a 10 second crawl delay. "
-    "It is closed to a list of named AI search crawlers."
+    "It is closed to a list of named AI crawlers, so the city's text is never sent to the embedder."
+)
+_MEMBERS_ROBOTS = (
+    "Allow: / when read by hand. The reader asks for the two public feeds alone, follows no redirect "
+    "and does not read the file."
 )
 _NEWS_NOTE = "Headline, short excerpt and link only. No model summary."
 
@@ -34,7 +40,7 @@ SOURCES: tuple[Source, ...] = (
         title="Great Falls Tool Bus tools",
         url="https://members.greatfallstoolbus.org/tools/cards.json",
         terms="The club publishes the feed for its public site. No separate reuse terms were found.",
-        robots="Allow: /",
+        robots=_MEMBERS_ROBOTS,
         contact="https://greatfallstoolbus.org/",
         licence_note="Public tool list of the Great Falls Tool Bus.",
         area="Great Falls Tool Bus",
@@ -49,7 +55,7 @@ SOURCES: tuple[Source, ...] = (
         title="Great Falls Tool Bus notices",
         url="https://members.greatfallstoolbus.org/notices.json",
         terms="The club publishes the feed for its public site. No separate reuse terms were found.",
-        robots="Allow: /",
+        robots=_MEMBERS_ROBOTS,
         contact="https://greatfallstoolbus.org/",
         licence_note="Public notices of the Great Falls Tool Bus.",
         area="Great Falls Tool Bus",

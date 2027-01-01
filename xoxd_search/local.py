@@ -158,7 +158,7 @@ def _is_slip(token: str, word: str) -> bool:
     return match.edit_distance(token, word, 1) == 1 and match.is_sure(token, word, match.FUZZY_ONE)
 
 
-def _tool_words(query: str, known: match.Index) -> tuple[list[str], set[str]]:
+def tool_words(query: str, known: match.Index) -> tuple[list[str], set[str]]:
     """The words that name a tool, and the filler the query held. Misspelled
     filler is filler too, unless a tool carries that word."""
     words: list[str] = []
@@ -184,12 +184,12 @@ def _surely(word: str, token: str) -> bool:
     return match.is_sure(word, token, match.token_match(word, token))
 
 
-def _tells(token: str) -> bool:
+def tells(token: str) -> bool:
     """False for a word too general to say which tool, and for a number."""
     return token not in GENERAL and token not in FILLER and not token.isdigit()
 
 
-def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[str]) -> bool:
+def is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[str]) -> bool:
     """True when the query asks for this tool and not for something else that
     shares its words.
 
@@ -213,15 +213,25 @@ def _is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[
         return False
     last = name[-1] if name else ""
     if filler & ASKING:
-        return len(words) > 1 or _surely(words[0], last) or any(_tells(x) and _surely(words[0], x) for x in name)
+        return len(words) > 1 or _surely(words[0], last) or any(tells(x) and _surely(words[0], x) for x in name)
     if not all(m.sure_name for m in hit.matches):
         return False
     if len(words) == 1 and "tool" not in filler:
         # The start of a longer word is not the word, as "snow" of "snowshoes".
         # One letter short is a slip: "dril".
         cut_short = last.startswith(words[0]) and len(last) > len(words[0]) + 1
-        return _tells(last) and _surely(words[0], last) and not cut_short
-    return any(_tells(token) and _surely(word, token) for word in words for token in name)
+        return tells(last) and _surely(words[0], last) and not cut_short
+    return any(tells(token) and _surely(word, token) for word in words for token in name)
+
+
+def is_strong_notice(hit: match.Hit[t.Any], words: list[str]) -> bool:
+    """True for two words or more, each a sure match in the title, and one of
+    them in the title as typed that is more than a general word."""
+    return (
+        len(words) > 1
+        and all(m is not None and m.sure_name for m in hit.matches)
+        and any(m and w != "help" and tells(w) and m.score >= match.NAME for w, m in zip(words, hit.matches))
+    )
 
 
 def _cut(text: str) -> str:
@@ -236,7 +246,7 @@ def _line(*parts: str) -> str:
 def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
     if not len(feeds.tools):
         return []
-    words, filler = _tool_words(query, feeds.tools)
+    words, filler = tool_words(query, feeds.tools)
     if not words:
         if not filler & LENDING:
             return []
@@ -264,7 +274,7 @@ def _tools(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[L
                 tool.name,
                 tool.url,
                 _line(f"Tool to borrow from the {CLUB}", feeds.availability(tool, now), tool.category, tool.description),
-                score=0.8 + 0.2 * part if _is_strong_tool(hit, words, filler) else 0.2 + 0.2 * part,
+                score=0.8 + 0.2 * part if is_strong_tool(hit, words, filler) else 0.2 + 0.2 * part,
             )
         )
     return out
@@ -288,9 +298,7 @@ def _when(notice: toolbus.Notice) -> str:
 
 
 def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list[LocalItem]:
-    """Notices that hold every word of the query. Strong: two words or more,
-    each a sure match in the title, and one of them in the title as typed that
-    is more than a general word."""
+    """Notices that hold every word of the query."""
     words = match.query_tokens(query)
     top = 4.0 * len(words) + match.NAME_EXACT_BONUS
     out = []
@@ -298,11 +306,7 @@ def _notices(query: str, feeds: toolbus.Feeds, now: float, until: float) -> list
         notice = hit.item
         if None in hit.matches or not all(m.sure for m in hit.matches) or not toolbus.is_current(notice, now):
             continue
-        strong = (
-            len(words) > 1
-            and all(m.sure_name for m in hit.matches)
-            and any(w != "help" and _tells(w) and m.score >= match.NAME for w, m in zip(words, hit.matches))
-        )
+        strong = is_strong_notice(hit, words)
         out.append(
             LocalItem(
                 SOURCE,
