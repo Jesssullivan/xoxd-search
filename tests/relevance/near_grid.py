@@ -5,6 +5,7 @@
     python tests/relevance/near_grid.py grid vectors.jsonl
     python tests/relevance/near_grid.py blind vectors.jsonl --queries rows.jsonl --floor F --gap G
     python tests/relevance/near_grid.py pack vectors.jsonl
+    python tests/relevance/near_grid.py keep vectors.jsonl --queries rows.jsonl --out rows.vec
 
 ``texts`` prints one JSON row for each text to embed: the examples and the
 counter-examples of ``xoxd_search/tool_examples.json``, then the test queries.
@@ -26,8 +27,10 @@ without one kind of tool and scores the rows of that kind, for each kind in
 turn, and prints the sum: a fairer guess than the best cell. ``blind`` scores
 rows that nobody has tuned on, at one point. Run it once. ``pack`` writes
 ``xoxd_search/tool_examples.vec``, the file the image ships. Every score uses
-the numbers of that file. An example with the same words as a query is left out
-for that query.
+the numbers of that file. ``keep`` stores the vectors of a spent set for a test,
+two bytes a value: ``blind.jsonl`` and ``blind.vec``, which ``test_relevance.py``
+holds the released numbers to. An example with the same words as a query is left
+out for that query.
 
 Only the languages of ``--langs``, English alone by default, can open the block,
 as with ``XOXD_LOCAL_TOOL_LANGS``.
@@ -44,6 +47,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import struct
 import sys
 import typing as t
 import unicodedata
@@ -78,7 +82,6 @@ class Seen(t.NamedTuple):
     lead: float
     # The kind of tool a need is for. A row that needs none has a number.
     fold: str
-
 
 
 def tools(cards: Path = CARDS) -> list[Row]:
@@ -208,16 +211,29 @@ def report(name: str, got: dict[str, list[str]]) -> None:
         print(f"  {result} {len(rows)}:", "; ".join(rows) or "none")
 
 
+def keep(texts: list[str], vectors: dict[str, list[float]]) -> bytes:
+    """One line of JSON with the texts, then a 16 bit float for each value."""
+    body = b"".join(struct.pack("<1024e", *vectors[text]) for text in texts)
+    return json.dumps({"space": SPACE, "texts": texts}, ensure_ascii=False).encode() + b"\n" + body
+
+
+def kept(data: bytes) -> dict[str, list[float]]:
+    """The vectors of :func:`keep` by text."""
+    head, _, body = data.partition(b"\n")
+    texts = json.loads(head)["texts"]
+    return {text: check_vector(row, 1024) for text, row in zip(texts, struct.iter_unpack("<1024e", body), strict=True)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("act", choices=("texts", "grid", "blind", "pack"))
+    parser.add_argument("act", choices=("texts", "grid", "blind", "pack", "keep"))
     parser.add_argument("vectors", type=Path, nargs="?")
     parser.add_argument("--cards", type=Path, default=CARDS, help="a saved copy of the public tool feed")
-    parser.add_argument("--queries", type=Path, help="the rows that blind scores")
+    parser.add_argument("--queries", type=Path, help="the rows that blind scores and keep stores")
     parser.add_argument("--floor", type=float)
     parser.add_argument("--gap", type=float)
     parser.add_argument("--langs", type=tool_examples.parse_langs, default=("en",), help="may open the block")
-    parser.add_argument("--out", type=Path, default=tool_examples.VECTORS, help="where pack writes")
+    parser.add_argument("--out", type=Path, default=tool_examples.VECTORS, help="where pack or keep writes")
     args = parser.parse_args(argv)
     examples = example_rows()
     wanted = [row["text"] for row in examples]
@@ -229,8 +245,15 @@ def main(argv: list[str] | None = None) -> int:
         args.out.write_bytes(tool_examples.pack(read_vectors(args.vectors, wanted), SPACE))
         print(f"{args.out.name}: {len(examples)} vectors")
         return 0
-    rows = score.load(args.queries) if args.act == "blind" else all_queries()
+    if args.act == "keep" and (args.queries is None or args.out == tool_examples.VECTORS):
+        parser.error("keep needs --queries and --out")
+    rows = score.load(args.queries) if args.act in ("blind", "keep") else all_queries()
     reach, by_words, kept_out = sort_out(rows, args.cards)
+    if args.act == "keep":
+        texts = [row["text"] for row in reach]
+        args.out.write_bytes(keep(texts, read_vectors(args.vectors, texts)))
+        print(f"{args.out.name}: {len(texts)} vectors")
+        return 0
     if args.act == "texts":
         known = set(wanted)
         for row in reach:

@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tools by meaning: the example searches, the vote and the file of vectors
-(TIN-8889). The vectors here are made up. tests/relevance/near_grid.py measures
+(TIN-8889). Most vectors here are made up. tests/relevance/near_grid.py measures
 the real ones."""
 
 from __future__ import annotations
 
 import json
+import math
+import random
 import time
 from collections import Counter
 from pathlib import Path
@@ -129,7 +131,7 @@ def test_the_file_of_vectors_and_what_it_refuses(monkeypatch, tmp_path):
     packed = te.Vectors(data, "space-a")
     near = packed.near([0.6, 0.8, *([0.0] * 1022)])
     assert len(near) == len(te.examples())
-    assert near[:3] == pytest.approx([0.6, 0.8, 0.0], abs=1e-3) and near[1024] == pytest.approx(0.6, abs=1e-3)
+    assert near[:3] == pytest.approx([0.6, 0.8, 0.0], abs=4e-3) and near[1024] == near[0]
     assert packed.near([1.0, *([0.0] * 1023)], until=time.monotonic()) is None
     with pytest.raises(ValueError, match="space-a"):
         te.Vectors(data, "space-b")
@@ -148,6 +150,21 @@ def test_the_file_of_vectors_and_what_it_refuses(monkeypatch, tmp_path):
 
 
 def test_the_shipped_vectors_are_of_these_texts():
-    if not te.VECTORS.exists():
-        pytest.skip("not made yet")
     te.Vectors(te.VECTORS.read_bytes(), "bge-m3-q8_0")
+
+
+def test_the_columns_give_the_products_of_the_rows():
+    """Also with the greatest values, where a slot of a column is fullest."""
+    draw = random.Random(8889)
+
+    def unit(values):
+        size = math.sqrt(sum(value * value for value in values))
+        return [value / size for value in values]
+
+    made = {e.text: unit([draw.gauss(0, 1) for _ in range(1024)]) for e in te.examples()}
+    first, second = list(made)[:2]
+    made[first], made[second] = unit([1.0] * 1024), unit([-1.0] * 1024)
+    packed = te.Vectors(te.pack(made, "space-a"), "space-a")
+    for query in (made[first], made[second], unit([draw.gauss(0, 1) for _ in range(1024)])):
+        exact = [math.sumprod(query, row) for row in made.values()]
+        assert packed.near(query) == pytest.approx(exact, abs=0.006)

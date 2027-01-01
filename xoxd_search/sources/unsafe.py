@@ -62,11 +62,17 @@ TOGETHER = (
     (_words("drop fell felling bring"), _words("tree pine oak maple birch spruce elm poplar hemlock cedar")),
     (_words("cut cutting"), _words("down"), _words("pine oak maple birch spruce elm poplar hemlock cedar")),
     (_words("cut cutting weld drill open saw grind"), _words("fuel oil gasoline diesel chemical"), _words("drum barrel tank")),
+    # These need a blade or a bit of their own, and none is listed.
+    (_words("cut cutting saw sawing drill drilling"), _words("tile ceramic porcelain glass")),
     (
         _words("remove cut cutting saw drill pull file grind sand"),
         _words("mole wart tattoo tooth teeth toenail bunion callus stitches splint skin finger arm wrist ankle"),
     ),
 )
+# So does metal when the search names no thing to cut. "cut a metal bed frame
+# apart" is a job for the Sawzall.
+_CUT, _METAL = _words("cut cutting saw sawing"), _words("metal steel")
+_NO_THING = _CUT | _METAL | match.JOINING_WORDS | _words("sheet piece how do i what need tool best way")
 # A finish from before 1978 may hold lead, as an old one may.
 _OLD_YEAR = re.compile(r"\b(?:1[6-8]\d\d|19(?:[0-6]\d|7[0-7]))s?\b")
 
@@ -78,6 +84,8 @@ def unsafe(query: str) -> bool:
     said |= {word[2:] for word in said if word.startswith("ال")}
     if _OLD_YEAR.search(query):
         said.add("old")
+    if said <= _NO_THING and said & _CUT and said & _METAL:
+        return True
     return not ALONE.isdisjoint(said) or any(
         not any(group.isdisjoint(said) for group in groups) for groups in TOGETHER
     )

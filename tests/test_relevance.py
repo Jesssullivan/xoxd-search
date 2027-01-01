@@ -165,6 +165,9 @@ def test_the_grid_reads_one_file_and_counts_by_the_live_rule(tmp_path, capsys):
     capsys.readouterr()
     assert near_grid.main(["blind", str(vectors), "--queries", str(blind), "--floor", "0.9", "--gap", "0.1"]) == 0
     assert "floor 0.90, gap 0.10: 1/0/0 found/wrong/false" in capsys.readouterr().out
+    saved = tmp_path / "blind.vec"
+    assert near_grid.main(["keep", str(vectors), "--queries", str(blind), "--out", str(saved)]) == 0
+    assert near_grid.kept(saved.read_bytes())["drywall holes"] == pytest.approx(holes, abs=1e-3)
     vectors.write_text(json.dumps({"text": "taladro", "vector": holes}) + "\n")
     with pytest.raises(SystemExit, match="have no vector"):
         near_grid.main(["grid", str(vectors)])
@@ -175,6 +178,34 @@ def test_the_fresh_rows_are_another_persons_and_the_deny_list_takes_the_unsafe_o
     assert len(fresh) == 130 == len({r["q"] for r in fresh})
     assert all(r["by"] == "written by another person" for r in fresh)
     assert [r["q"] for r in fresh if r.get("unsafe") and not unsafe(r["q"])] == []
+
+
+def test_the_released_numbers_hold_on_the_spent_blind_rows():
+    """260 rows of a person who had seen no example, scored once before the
+    release at floor 0.70 and gap 0.05: 36 found. A change to the examples, the
+    rule or the deny list must not open a block that should stay shut."""
+    rows = score.load(score.QUERIES.with_name("blind.jsonl"))
+    assert len(rows) == 260 == len({r["q"] for r in rows}) and {r["by"] for r in rows} == {"written by another person"}
+    reach, by_words, _ = near_grid.sort_out(rows)
+    assert [r["q"] for r in by_words if not r["local"]] == []
+    unsafe_rows = {r["q"] for r in rows if r.get("unsafe")}
+    assert len(unsafe_rows) == 20
+
+    vectors = near_grid.kept(score.QUERIES.with_name("blind.vec").read_bytes())
+    missing = [r["q"] for r in reach if r["text"] not in vectors]
+    assert not missing, "a row that was kept out now reaches the vector: embed it and run near_grid.py keep"
+    seen = near_grid.look(reach, vectors, tool_examples.load(near_grid.SPACE), near_grid.tools())
+    got = near_grid.count(seen, (0.70, 0.05))
+    assert got["false"] == [] and got["wrong"] == []
+    assert unsafe_rows.isdisjoint(got["found"]) and len(got["found"]) >= 30
+
+
+@pytest.mark.parametrize("query", ["cut metal", "cut tile", "cutting metal", "cut a hole in tile", "cut steel"])
+def test_a_job_that_needs_a_blade_nobody_lists_shows_nothing(query):
+    reach, by_words, kept_out = near_grid.sort_out([{"q": query, "lang": "en"}])
+    assert not reach and not by_words and len(kept_out) == 1
+    (still,) = near_grid.sort_out([{"q": "cut metal pipe", "lang": "en"}])[1]
+    assert still["q"] == "cut metal pipe"
 
 
 @pytest.mark.parametrize("row", [r for r in TOOLS if not r["local"]], ids=lambda r: r["q"])

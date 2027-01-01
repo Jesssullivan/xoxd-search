@@ -510,11 +510,12 @@ class Stopped(Pool):
     """The server is gone: a pool waits for a connection and gives none."""
 
     waits = 0
+    sleep = staticmethod(time.sleep)
 
     @contextlib.contextmanager
     def connection(self, timeout):
         self.waits += 1
-        time.sleep(timeout)
+        self.sleep(timeout)
         raise PoolTimeout
         yield
 
@@ -577,18 +578,25 @@ def test_lookups_cut_by_one_stall_count_as_one_failure():
 
 def test_the_tools_in_memory_show_in_time_with_the_database_stopped(monkeypatch):
     """The first lookup waited out the page's whole limit, and the page
-    dropped the drill with it."""
-    stopped = li.LocalIndex(Stopped(), now=lambda: NOW)
+    dropped the drill with it. The clock here moves only while the pool waits,
+    so a busy host changes nothing."""
+    at = [100.0]
+    clock = types.SimpleNamespace(monotonic=lambda: at[0], time=time.time)
+    for module in (local, local.match, li):
+        monkeypatch.setattr(module, "time", clock)
+    pool = Stopped()
+    pool.sleep = lambda seconds: at.__setitem__(0, at[0] + seconds)
+    stopped = li.LocalIndex(pool, now=lambda: NOW, clock=clock.monotonic)
     tools = json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]
     feeds = toolbus.Feeds(tools=toolbus.match.Index(toolbus._tool_entry(toolbus.parse_tool(c)) for c in tools))
     monkeypatch.setattr(toolbus, "FEEDS", types.SimpleNamespace(current=feeds))
     monkeypatch.setattr(li, "_index", lambda: stopped)
     for _ in range(3):
-        started = time.monotonic()
+        started = at[0]
         answer = local.lookup("borrow a drill", deadline_s=0.5)
-        assert time.monotonic() - started < 0.5
+        assert at[0] - started < 0.5
         assert answer.strong and answer.items[0].title.startswith("DeWalt")
-    assert stopped.pool.waits == 2
+    assert pool.waits == 2 and at[0] > 100.0
 
 
 # --- lists ------------------------------------------------------------------------------

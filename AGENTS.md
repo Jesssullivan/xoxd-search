@@ -153,8 +153,8 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
 | `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the kind of tool whose example searches are nearest in meaning. It needs the next two and `xoxd_search/tool_examples.vec`, and the process does not start without them. See "Near you in Lewiston-Auburn" |
-| `XOXD_LOCAL_TOOL_FLOOR` | The least mean cosine similarity, 0 to 1, of the two nearest example searches of the kind shown. No default, because it is settled only with the file of vectors |
-| `XOXD_LOCAL_TOOL_GAP` | How far that mean must lead the same mean of every other kind and of the counter-examples, 0 to 1. No default, for the same reason |
+| `XOXD_LOCAL_TOOL_FLOOR` | The least mean cosine similarity, 0 to 1, of the two nearest example searches of the kind shown. No default. Measured for the file in the tree: `0.70` |
+| `XOXD_LOCAL_TOOL_GAP` | How far that mean must lead the same mean of every other kind and of the counter-examples, 0 to 1. No default. Measured for the file in the tree: `0.05` |
 | `XOXD_LOCAL_TOOL_LANGS` | The languages that may open the block by meaning, comma separated from `en`, `es`, `fr`, `pt`, `so` and `ar`. Default `en`: nobody has reviewed the others. A visitor's search language or a word that only examples of another language have keeps it shut |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
@@ -1050,13 +1050,24 @@ off in the preferences, and then no query is read as local either.
   value, and not in `local_docs`: the texts, the vectors and the measured
   numbers then change in one commit, and no run of the reader can leave half of
   them in place. The file names its embedding space and the sha256 of its texts,
-  and the process does not start on another space or on changed texts. It is not
-  made yet.
+  and the process does not start on another space or on changed texts. It is
+  1.2 MB. A process reads it in about 50 ms, holds 5 MB more and compares a
+  search in about 5 ms.
+- **Turn tools by meaning on.** Set `XOXD_LOCAL_TOOL_NEAR=true`,
+  `XOXD_LOCAL_TOOL_FLOOR=0.70` and `XOXD_LOCAL_TOOL_GAP=0.05`, and leave
+  `XOXD_LOCAL_TOOL_LANGS` at `en`. The embedder and its space
+  `bge-m3-q8_0` must be set too. A search such as "sleep in the woods for a
+  weekend" then shows "Tools that may help" above the web results, with up to
+  four tools to borrow. Any other search keeps the page it has today. A late
+  vector or a slow database also leaves the page as it is. Remove the first
+  setting to turn it off.
 - **The deny list.**
   `xoxd_search/sources/unsafe.py` is asked first. It keeps out gas, asbestos,
   lead, old finishes, paint, live wires, food preserving, weapons and tree
-  felling in the site's six languages. A search in any other language is not
-  caught. The words that are not English need native review.
+  felling in the site's six languages, and cutting tile or glass and a bare
+  "cut metal" in English, which needs a blade or a bit that nobody
+  lists. A search in any other language is not caught. The words that are not
+  English need native review.
 - **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
   page for a search such as "chamber of commerce", until the Chamber gives a
   feed.
@@ -1110,7 +1121,10 @@ off in the preferences, and then no query is read as local either.
   tools and false blocks for each floor and gap on the open rows. It also scores
   each kind at the point chosen without that kind, a fairer guess than the best
   cell. `blind` scores rows that nobody has tuned on. Run it once for a set.
-  `pack` writes `xoxd_search/tool_examples.vec`.
+  `pack` writes `xoxd_search/tool_examples.vec`. `blind.jsonl` is spent: on
+  January 1, 2027 it gave 36 of 77 needs found, no wrong tool and no false block
+  of 158 at 0.70 and 0.05. `relevance_test` now holds that as a floor, with the
+  vectors of its rows in `blind.vec`, which `keep` writes.
 
 ### Site search page
 

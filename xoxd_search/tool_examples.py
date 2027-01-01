@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import re
+import struct
 import time
 import typing as t
 from pathlib import Path
@@ -32,12 +33,13 @@ DIMENSIONS = 1024
 LANGS = ("en", "es", "fr", "pt", "so", "ar")
 # The kind of a counter-example.
 NONE = ""
-# A value is stored as one byte: -127 to 127, plus 127.
+# A value is stored as one byte: -127 to 127, plus 127. So is one of the query.
 _STEPS = 127
-# The query's values as whole numbers, which ``math.sumprod`` adds exactly.
-_QUERY_STEPS = 8191
-# Rows compared between two looks at the clock.
-_BATCH = 64
+# The bytes of one example in a column. The sum of 1024 products of two bytes
+# stays below 2 ** 32.
+_SLOT = 4
+# Columns added between two looks at the clock.
+_BATCH = 128
 
 
 @dataclasses.dataclass(frozen=True)
@@ -130,6 +132,11 @@ def pack(vectors: t.Mapping[str, t.Sequence[float]], space: str) -> bytes:
 class Vectors:
     """The vectors of :func:`examples`, read from the bytes of :func:`pack`.
 
+    The image has no array library. Each of the 1024 columns is held as one
+    large whole number with four bytes for each example, so adding two columns
+    adds them for every example at once, in C. :meth:`near` needs about 1,500
+    such sums. A product for each example took about 8 times as long.
+
     Raises ``ValueError`` when they are of another embedding space or of other
     texts than this tree has."""
 
@@ -142,20 +149,37 @@ class Vectors:
             raise ValueError(f"{VECTORS.name} is not of the texts in {TEXTS.name}: embed them again")
         if head["dimensions"] != DIMENSIONS or len(body) != DIMENSIONS * head["rows"]:
             raise ValueError(f"{VECTORS.name} is cut short")
-        self._scale = float(head["scale"]) / _QUERY_STEPS
-        self._rows = [body[at : at + DIMENSIONS] for at in range(0, len(body), DIMENSIONS)]
+        self._scale = float(head["scale"])
+        self._count = head["rows"]
+        self._sums = [sum(body[at : at + DIMENSIONS]) for at in range(0, len(body), DIMENSIONS)]
+        self._columns = []
+        slots = bytearray(_SLOT * self._count)
+        for at in range(DIMENSIONS):
+            slots[::_SLOT] = body[at::DIMENSIONS]
+            self._columns.append(int.from_bytes(slots, "little"))
 
     def near(self, vec: t.Sequence[float], until: float = math.inf) -> list[float] | None:
         """The cosine similarity of ``vec`` to each example, or None when the
         time, on the monotonic clock, is up."""
-        query = [round(value * _QUERY_STEPS) for value in vec]
-        offset = _STEPS * sum(query)
-        out: list[float] = []
-        for at in range(0, len(self._rows), _BATCH):
+        step = max(map(abs, vec)) / _STEPS or 1.0
+        query = [round(value / step) + _STEPS for value in vec]
+        # The columns by the value of the query, then each sum times its value:
+        # the sum of 254 is added 254 times, that of 253 once less and so on.
+        sums = [0] * (2 * _STEPS + 1)
+        for at in range(0, DIMENSIONS, _BATCH):
             if time.monotonic() >= until:
                 return None
-            out += [(math.sumprod(query, row) - offset) * self._scale for row in self._rows[at : at + _BATCH]]
-        return out
+            for value, column in zip(query[at : at + _BATCH], self._columns[at : at + _BATCH]):
+                sums[value] += column
+        running = total = 0
+        for value in range(2 * _STEPS, 0, -1):
+            running += sums[value]
+            total += running
+        products = struct.unpack(f"<{self._count}I", total.to_bytes(_SLOT * self._count, "little"))
+        # Take out what the two shifts by 127 added.
+        offset = _STEPS * (sum(query) - _STEPS * DIMENSIONS)
+        scale = self._scale * step
+        return [(product - _STEPS * row - offset) * scale for product, row in zip(products, self._sums)]
 
 
 @functools.lru_cache(maxsize=1)

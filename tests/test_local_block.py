@@ -288,9 +288,13 @@ def test_late_or_failed_tools_by_meaning_leave_the_strip():
         raise OSError("database")
 
     assert by_meaning("taladro", fails)["mode"] == "strip" and by_meaning("taladro", lambda _: [])["mode"] == "strip"
-    started = time.monotonic()
-    view = by_meaning("taladro", lambda _: time.sleep(1.0) or [NEAR], seconds=0.2)
-    assert view["mode"] == "strip" and time.monotonic() - started < 0.6
+    # The lookup ends only after the page is built. A page that waited for it
+    # would show the drill.
+    built = threading.Event()
+    try:
+        assert by_meaning("taladro", lambda _: built.wait(30) or [NEAR], seconds=0.2)["mode"] == "strip"
+    finally:
+        built.set()
 
 
 def test_a_long_title_in_the_strip_is_shortened_at_a_word():
