@@ -269,7 +269,8 @@ def test_the_page_is_for_phones_and_screen_readers():
 
 def test_the_footer_matches_the_site_row():
     links = [a["href"] for t, a in _parse().tags if t == "a"]
-    assert links[-3:] == ["https://xoxd.ai", "https://greatfallstoolbus.org", "/about"]
+    # /agents: Jess, TIN-8889, January 1, 2027, "add clear footer or config notes somewhere".
+    assert links[-4:] == ["https://xoxd.ai", "https://greatfallstoolbus.org", "/agents", "/about"]
     assert brand.DISPLAY_NAME in _parse().text and brand.CREDIT in _parse().text
 
 

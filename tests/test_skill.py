@@ -55,7 +55,7 @@ def test_all_four_tools_are_named_and_no_other(name):
 
 def test_every_argument_the_skill_names_is_real():
     arguments = {key for schema in TOOLS.values() for key in schema["properties"]}
-    answers = {"match", "strong", "related", "in_asked_days", "elsewhere", "truncated"}
+    answers = {"match", "strong", "related", "in_asked_days", "elsewhere", "partial", "truncated"}
     addresses = {"categories", "pageno", "limit"}
     words = set(re.findall(r"`([a-z_]+)`", TEXT))
     assert words <= set(TOOLS) | arguments | answers | addresses

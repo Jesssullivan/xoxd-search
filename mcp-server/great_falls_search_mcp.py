@@ -492,6 +492,8 @@ def search_local(site: Site, args: dict) -> dict:
             **{key: scalar(row.get(key)) for key in ("starts_at", "ends_at", "all_day", "match", "in_asked_days")},
         })
     top = {key: scalar(data.get(key)) for key in ("version", "read_as", "area", "elsewhere", "generated_at")}
+    # Part of the site's local search failed, so there may be more than these items.
+    top["partial"] = data.get("partial") is True
     return fit({"query": args["query"], **top, "items": items, "truncated": False, "notice": NOTICE}, "items")
 
 

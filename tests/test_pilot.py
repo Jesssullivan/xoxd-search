@@ -209,7 +209,8 @@ def test_translator_link_is_off_by_default():
     assert [t["value"] for t in pilot.tools({})] == ["search"]
     home = render("index.html", "index")
     foot = home[home.index("<footer>") : home.index("</footer>")]
-    assert len(re.findall(r"<li>", foot)) == 3
+    # Four since Jess, TIN-8889, January 1, 2027: "add clear footer or config notes somewhere".
+    assert len(re.findall(r"<li>", foot)) == 4
     assert "translator" not in render("feedback.html", "xoxd_feedback")
 
 

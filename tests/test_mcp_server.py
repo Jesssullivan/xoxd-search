@@ -596,11 +596,17 @@ def test_a_long_answer_is_cut_from_the_end(site, fake):
 def test_search_local_output(site):
     found = ask(site, "search_local", query="x")
     assert found["area"] == "Lewiston-Auburn, Maine" and found["elsewhere"] is False and found["version"] == 1
+    assert found["partial"] is False  # an older site has no such key
     event, news, tool = found["items"]
     assert event == ITEM
     assert news["snippet"] == ""
     # An item with fields missing still has every key.
     assert set(tool) == set(ITEM) and tool["in_asked_days"] is None and tool["url"] is None
+
+
+def test_search_local_says_when_it_is_partial(site, fake):
+    fake.routes["/local/search.json"] = {**LOCAL, "partial": True}
+    assert ask(site, "search_local", query="x")["partial"] is True
 
 
 def test_local_sources_leaves_the_error_text_out(site):
