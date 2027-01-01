@@ -142,6 +142,7 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_FEEDBACK_ORIGIN` | Where the feedback form posts, default `https://forms.xoxd.ai`. A local test points it at a fake |
 | `XOXD_GFTB_MAX_PAGES` | Pages one site search crawl reads from the club's sitemap, default 200. 1 to 1000; any other value stops the crawl and logs why. See "Great Falls Tool Bus site search" |
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
+| `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
 The image sets `GRANIAN_WORKERS=2`, `GRANIAN_BLOCKING_THREADS=16` and
@@ -686,6 +687,59 @@ publishes its public tool list and its notices as two JSON feeds.
   opens the search page, which lists the tool.
 - `//tests:toolbus_test` and `//tests:local_test` hold all of this on recorded
   feeds.
+
+### Local index
+
+The stored half of the local search (TIN-8889): tools, events, notices and
+news of Lewiston-Auburn in the cache database, kept fresh outside the web
+processes. `xoxd_search/local_index.py` is the provider
+`local_index:stored_items` of `local.lookup`.
+
+- Migration 0005 makes `local_docs` and `local_source_state`. It adds pg_trgm
+  when it may. When it may not, it raises a WARNING that says so and the code
+  answers by full text and neighbours. `python -m xoxd_search.migrate` prints
+  the warning.
+- `xoxd_search/sources/registry.py` lists every source with its terms, robots
+  rule, interval, stale time, contact and licence note. Each reader is one
+  function. A source that is off names its reason and is never asked. Auburn,
+  both libraries and the LA Metro Chamber are off: each needs a check or a
+  permission first.
+- News keeps the headline, an excerpt of at most 200 characters and the link.
+  No author, picture, full text or model summary is stored. Obituaries, death
+  notices, letters and police logs are skipped. Mail addresses, phone numbers
+  and bare links are cut from every text.
+- `sources/fetch.py` reads each host's `robots.txt` on every run and asks
+  nothing it closes to `xoxd-search-local`. A robots file that cannot be read
+  closes the host for that run. It keeps the file's crawl delay, at most 30
+  seconds. It follows redirects on the same host only. On the members host it
+  asks for `/robots.txt` and the two public feeds.
+- `embed` in the registry says whose text may go to the embedder. The Sun
+  Journal and the city feeds are off. The registry says why.
+- `python -m xoxd_search.ingest` runs the due readers once. A failed source
+  keeps its last good rows until they expire. Exit 0: a source answered or
+  none was due. Exit 1: every asked source failed. Exit 2: no database.
+  `--status` prints the run state, `--dry-run` needs no database, `--force`
+  ignores the intervals and `--source NAME` picks one.
+- `GET /local/status.json` gives each source's last success, item count,
+  failures and `stale`. `ok` is false when a source that is on is stale. It
+  answers 503 when the state cannot be read.
+- Rights: the web role needs SELECT on the two tables. The ingest role needs
+  SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
+- Three legs, joined by reciprocal rank: full text, trigrams over the title
+  for a misspelling and bge-m3 neighbours. The neighbours are asked only when
+  words gave no sure match, in what is left of the deadline. They share the
+  caller row's one slot with searches, so a busy embedder costs that leg
+  alone. A neighbour alone never reaches `local.STRONG`.
+- Every statement leaves out expired rows and events that have ended.
+- "LA events" and "news" have no word to match. They list the next events or
+  the newest news, with every source in turn. An empty weekend lists the next
+  events.
+- `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
+  saw. The words are this repository's, matched and never shown.
+- `//tests:local_pg_test` runs the SQL on a real PostgreSQL when
+  `XOXD_TEST_PG_URL` is set, and is skipped in GF's rows. Run it by hand after
+  any change to the SQL. `//tests:local_index_test`, `//tests:ingest_test` and
+  `//tests:local_sources_test` need no database.
 
 ### Site search widget
 

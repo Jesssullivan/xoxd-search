@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+  <channel>
+    <title>News</title>
+    <link>https://www.mainepublic.org/news</link>
+    <description>News</description>
+    <language>en-US</language>
+    <copyright>Copyright</copyright>
+    <lastBuildDate>Thu, 31 Dec 2026 22:31:55 GMT</lastBuildDate>
+    <atom:link href="https://www.mainepublic.org/news.rss" type="application/rss+xml" rel="self" />
+    <item>
+      <title>Congress clears way for new southern entrance to Katahdin Woods and Waters National Monument</title>
+      <link>https://www.mainepublic.org/environment-and-outdoors/2026-12-31/congress-clears-way-for-new-southern-entrance-to-katahdin-woods-and-waters-national-monument</link>
+      <description>A law signed by President Donald Trump on Wednesday would allow the National Park Service to secure public access on existing roads from the Millinocket area.</description>
+      <pubDate>Thu, 31 Dec 2026 21:30:09 GMT</pubDate>
+      <guid>https://www.mainepublic.org/environment-and-outdoors/2026-12-31/congress-clears-way-for-new-southern-entrance-to-katahdin-woods-and-waters-national-monument</guid>
+      <dc:creator>A Reporter</dc:creator>
+    </item>
+  </channel></rss>

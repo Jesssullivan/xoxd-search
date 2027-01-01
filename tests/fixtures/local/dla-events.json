@@ -1,0 +1,33 @@
+{
+ "events": [
+  {
+   "id": 11570,
+   "status": "publish",
+   "url": "https://downtownlewiston.com/event/rod-stewart-tribute-concert-feb-13/",
+   "title": "Rod Stewart tribute concert Feb. 13",
+   "description": "<div class=\"xdj266r x14z9mp xat24cr x1lziwak x1vvkbs\">Tonight, it’s all about the music, the moves, and that unmistakable voice. <span class=\"html-span xexx8yu xyri2b x18d9i69 x1c1uobl x1hl2dhg x16tdsg8 x1vvkbs x3nfvp2 x1j61x8r x1fcty0u xdj266r xat24cr xm2jcoa x1mpyi22 xxymvpz xlup9mm x1kky2od\"></span></div>\n<div></div>\n<div class=\"x14z9mp xat24cr x1lziwak x1vvkbs xtlvy1s\">The Franco Center welcomes Rick Larrimore, one of the nation’s top Rod Stewart tribute performers, for an electrifying night of classic hits on Saturday, Feb. 13, 2027.</div>\n<div></div>\n<div>TICKETS <a href=\"https://example.org/show\">https://example.org/show</a></div>\n<div>Call (555) 555-0100 or write box@example.org</div>",
+   "excerpt": "",
+   "all_day": false,
+   "timezone": "America/New_York",
+   "start_date": "2027-02-13 19:00:00",
+   "end_date": "2027-02-13 21:00:00",
+   "utc_start_date": "2027-02-14 00:00:00",
+   "utc_end_date": "2027-02-14 02:00:00",
+   "cost": "",
+   "venue": {
+    "id": 5238,
+    "venue": "Franco Center",
+    "address": "46 Cedar Street",
+    "city": "Lewiston",
+    "state": "ME",
+    "zip": "04240",
+    "phone": "555-555-0100",
+    "website": "https://www.francocenter.org"
+   },
+   "organizer": []
+  }
+ ],
+ "rest_url": "https://downtownlewiston.com/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-12-31 00:00:00&end_date=2029-01-01 23:59:59&status=publish",
+ "total": 1,
+ "total_pages": 1
+}

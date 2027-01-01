@@ -124,6 +124,7 @@ from xoxd_search import pilot as xoxd_pilot
 from xoxd_search import gftb as xoxd_gftb
 from xoxd_search import widget as xoxd_widget
 from xoxd_search import tool_page as xoxd_tool_page
+from xoxd_search import local_index as xoxd_local_index
 from searx import favicons
 
 from searx.valkeydb import initialize as valkey_initialize
@@ -1108,6 +1109,14 @@ def xoxd_gftb_search_style():
     """The stylesheet of the site search page."""
     body, mimetype, headers = xoxd_tool_page.style()
     return Response(response=body, status=200, mimetype=mimetype, headers=headers)
+
+
+@app.route(xoxd_local_index.STATUS_PATH, methods=['GET'])
+def xoxd_local_status():
+    """When each source of the local index last answered
+    (xoxd_search/local_index.py, TIN-8889)."""
+    status, body, headers = xoxd_local_index.status_reply()
+    return Response(response=body, status=status, mimetype='application/json', headers=headers)
 
 
 @app.route('/autocompleter', methods=['GET'])

@@ -72,6 +72,7 @@ Provider = t.Callable[[str, str, int, float], list[LocalItem]]
 # "module:function" names, asked in this order. Each loads at the first lookup.
 PROVIDERS: list[str] = [
     "xoxd_search.local:memory_items",
+    "xoxd_search.local_index:stored_items",
 ]
 
 
