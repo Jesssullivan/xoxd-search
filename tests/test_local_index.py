@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 # ingest is not used here: status_reply imports it, and the first import on a
 # busy host takes longer than the limit under test.
-from xoxd_search import ingest, local, local_index as li, runtime, toolbus  # noqa: E402, F401
+from xoxd_search import config, ingest, local, local_index as li, runtime, tool_examples, toolbus  # noqa: E402, F401
 from xoxd_search.sources import jobs  # noqa: E402
 from xoxd_search.sources.registry import SOURCES  # noqa: E402
 
@@ -664,26 +664,38 @@ def test_it_is_a_provider_of_local_lookup():
         runtime.reset()
 
 
-def test_only_tools_well_ahead_of_the_middle_are_near():
-    assert li.ahead([0.40, 0.70, 0.42, 0.41, 0.66], 0.5, 0.2) == [1, 4]
-    assert li.ahead([0.60, 0.70, 0.62, 0.61, 0.66], 0.5, 0.2) == []  # all near: a general word
-    assert li.ahead([0.10, 0.45, 0.12, 0.11, 0.10], 0.5, 0.2) == []  # ahead, and still far
-    assert li.ahead([0.1, 0.9], 0.5, 0.2) == [] == li.ahead([], 0.5, 0.2)
+def test_near_tools_ask_no_embedder_and_read_the_cached_vector(monkeypatch):
+    class Packed:
+        def near(self, vec, until):
+            assert vec == [0.6, 0.8] and until > time.monotonic()
+            return [0.9 if e.kind == "sewing" else 0.2 for e in tool_examples.examples()]
 
-
-def test_near_tools_ask_no_embedder_and_wait_for_the_new_vectors(monkeypatch):
-    monkeypatch.setattr(toolbus.FEEDS, "_feeds", toolbus.Feeds())
-    rows = [row(i, near, title=f"Tool {i}") for i, near in enumerate([0.4, 0.8, 0.4, 0.4, 0.4, 0.4])]
+    cfg = config.Config(local_tool_near=True, local_tool_k=5, local_tool_floor=0.6, local_tool_gap=0.1)
     gateway = Embedder()
-    ix = index({li.TOOLS_SQL: rows}, gateway)
-    (item,) = ix.near_tools([1.0, 0.0], None, 0.5, 0.2, 1.0)
-    assert item.title == "Tool 1" and item.score == local.ABLE < local.STRONG and gateway.texts == []
-    (_, params) = ix.pool.asked[0]
-    assert params == {"vec": "[1,0]", "key": None, "model": ix.space}
-    # One tool in six has no vector yet, and it may be the right one.
-    half = index({li.TOOLS_SQL: [*rows[:5], row(9, None)]})
-    assert half.near_tools([1.0, 0.0], None, 0.5, 0.2, 1.0) == []
-    assert index({li.TOOLS_SQL: UndefinedTable()}).near_tools(None, "k", 0.5, 0.2, 1.0) == []
+    ix = index({li.CACHED_VECTOR_SQL: [("[0.6,0.8]",)]}, gateway)
+    listed = toolbus.usable(
+        toolbus.feed_rows((ROOT / "tests/fixtures/toolbus-cards.json").read_bytes(), "tools"), toolbus.parse_tool, 99
+    )
+    monkeypatch.setattr(runtime, "config", lambda: cfg)
+    monkeypatch.setattr(li, "_index", lambda: ix)
+    monkeypatch.setattr(tool_examples, "load", lambda space: Packed())
+    monkeypatch.setattr(toolbus.FEEDS, "_feeds", toolbus.Feeds(tools=toolbus.match.Index(map(toolbus._tool_entry, listed))))
+    for vec, key in (([0.6, 0.8], None), (None, "k")):
+        (item,) = li.near_tools(vec, key, 1.0)
+        assert item.title == "Sewing machine" and item.score == local.ABLE < local.STRONG
+    assert gateway.texts == [] and [params for _, params in ix.pool.asked] == [{"key": "k", "model": ix.space}]
+    assert li.near_tools(None, None, 1.0) == []
+    # No such row, a broken table, too late, no list of tools and switched off.
+    for rows in ([], UndefinedTable()):
+        monkeypatch.setattr(li, "_index", lambda rows=rows: index({li.CACHED_VECTOR_SQL: rows}))
+        assert li.near_tools(None, "k", 1.0) == []
+    monkeypatch.setattr(Packed, "near", lambda *_: None)
+    assert li.near_tools([0.6, 0.8], None, 1.0) == []
+    monkeypatch.setattr(toolbus.FEEDS, "_feeds", toolbus.Feeds())
+    monkeypatch.setattr(tool_examples, "load", lambda space: pytest.fail("not asked"))
+    assert li.near_tools([0.6, 0.8], None, 1.0) == []
+    cfg = config.Config()
+    assert li.near_tools([0.6, 0.8], None, 1.0) == []
 
 
 def test_the_distance_setting():

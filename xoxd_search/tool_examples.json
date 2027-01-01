@@ -1,0 +1,285 @@
+{
+ "about": "Example searches for tools by meaning (TIN-8889), read by xoxd_search/tool_examples.py. 'kinds' holds searches that a kind of tool helps with and the names of its tools, best first. 'counter' holds searches that share their words and need no tool. Examples only, no visitor's search.",
+ "review": {
+  "en": "drafted for TIN-8889",
+  "es": "needs a native reader",
+  "fr": "needs a native reader",
+  "pt": "needs a native reader",
+  "so": "needs a native reader",
+  "ar": "needs a native reader"
+ },
+ "kinds": {
+  "saw": {
+   "tools": ["\\bcircular saw\\b", "\\bjig ?saw\\b", "\\bhand ?saw\\b", "\\b(?:table|miter|mitre|chop|band) ?saw\\b", "\\brotosaw\\b"],
+   "en": ["cut a sheet of plywood in half", "saw boards to length", "how to cut a straight line in wood", "cut a round hole in a tabletop", "cut wood for raised garden beds", "something to cut lumber at home", "build a bookcase from pine boards", "cut floorboards to fit", "cut shapes out of thin wood", "cutting trim for a window"],
+   "es": ["sierra para cortar tablas", "cortar una tabla recta", "cortar madera contrachapada", "sierra circular prestada", "hacer cortes curvos en madera"],
+   "fr": ["scie pour couper des planches", "couper du contreplaqué", "scie sauteuse à emprunter", "découper un rond dans du bois", "scier une planche droite"],
+   "pt": ["serra para cortar tábuas", "cortar contraplacado", "serra circular emprestada", "serrar uma tábua a direito"],
+   "so": ["miinshaarka alwaaxa lagu gooyo", "sida loo jaro loox", "goynta alwaax toosan"],
+   "ar": ["منشار لقطع الخشب", "كيف أقطع لوح خشب", "قص ألواح خشبية مستقيمة", "استعارة منشار دائري"]
+  },
+  "demolition": {
+   "tools": ["sawzall|\\breciprocating saw\\b"],
+   "en": ["tear out kitchen cabinets", "cut a metal bed frame apart", "take apart a wooden deck", "cut through studs and nails", "break down pallets for firewood", "remove a rotten window frame", "cut a cast iron tub into pieces", "gut a bathroom myself", "cut rusty fence posts", "rip out a closet wall"],
+   "es": ["desmontar una terraza de madera", "cortar una barra de metal", "sierra sable para demolición", "quitar gabinetes de cocina", "cortar clavos oxidados"],
+   "fr": ["démonter une terrasse en bois", "couper une barre de métal", "scie sabre pour démolition", "arracher des armoires de cuisine", "couper des clous rouillés"],
+   "pt": ["desmontar um deck", "cortar uma barra de metal", "serra sabre para demolição", "arrancar armários da cozinha"],
+   "so": ["gooynta birta", "burburinta armaajada jikada", "ka saar qolka dhexdiisa alwaaxii hore", "jarista musbaarro miridhay"],
+   "ar": ["قطع قضيب معدني", "إزالة خزائن المطبخ", "تفكيك سطح خشبي", "قص مسامير صدئة"]
+  },
+  "prune": {
+   "tools": ["\\b(?:hand|pole) ?saw\\b", "\\bloppers?\\b|\\bpruners?\\b", "sawzall"],
+   "en": ["trim an overgrown apple tree", "saw off a low branch", "cut back thick bushes", "branches hanging over my driveway", "clean up broken limbs after a storm", "prune a maple in winter", "cut up fallen branches", "tool for thick rose stems", "limb scraping against the roof", "thin out lilac bushes"],
+   "es": ["podar un manzano", "cortar ramas gruesas", "sierra de podar", "recortar arbustos del jardín", "ramas caídas en el patio"],
+   "fr": ["tailler un pommier", "couper de grosses branches", "scie à élaguer", "tailler les buissons du jardin", "branches tombées dans la cour"],
+   "pt": ["podar uma macieira", "cortar ramos grossos", "serra de poda", "aparar arbustos do jardim"],
+   "so": ["jarista laamaha geedka", "goynta laamo waaweyn", "nadiifinta laamaha dhacay", "hagaajinta geedaha beerta"],
+   "ar": ["تقليم شجرة التفاح", "قطع أغصان سميكة", "منشار تقليم", "إزالة الأغصان المتساقطة"]
+  },
+  "drill": {
+   "tools": ["\\bdrill\\b(?! (?:bit|press))"],
+   "en": ["put together a bed frame", "drill into concrete", "predrill screw holes", "drive deck screws", "build a crib tonight", "make a hole for a door knob", "battery drill to borrow", "install a doggy door", "put screws in studs", "drill through metal sheet"],
+   "es": ["hacer un agujero en la pared", "taladro inalámbrico prestado", "atornillar tablas", "perforar concreto", "armar una cama"],
+   "fr": ["faire un trou dans le mur", "perceuse sans fil à emprunter", "visser des planches", "percer du béton", "monter un lit en kit"],
+   "pt": ["fazer um buraco na parede", "berbequim sem fios emprestado", "aparafusar tábuas", "montar uma cama"],
+   "so": ["sida derbiga loo daloolisho", "mashiinka wax lagu daloolisho", "ku xidh boolal alwaax", "isku rakibka sariirta"],
+   "ar": ["عمل ثقب في الحائط", "تثبيت براغي في الخشب", "تركيب سرير جديد"]
+  },
+  "hang": {
+   "tools": ["\\bdrill\\b(?! (?:bit|press))", "\\blevel\\b"],
+   "en": ["mount a tv on the wall", "put up floating shelves", "hang a heavy mirror", "install curtain rods", "hang kitchen cabinets", "put up a coat rack", "hang a gallery wall", "mount a bike rack in the garage", "spice rack on the wall", "hang a porch swing"],
+   "es": ["colgar un espejo pesado", "poner repisas en la pared", "montar la tele en la pared", "instalar una barra de cortina", "colgar cuadros derechos"],
+   "fr": ["accrocher un miroir lourd", "poser des étagères au mur", "fixer la télé au mur", "installer une tringle à rideaux", "accrocher des cadres droits"],
+   "pt": ["pendurar um espelho pesado", "pôr prateleiras na parede", "fixar a televisão na parede", "instalar um varão de cortina"],
+   "so": ["derbiga ku dheji telefishin", "sida loo sudho muraayad weyn", "rakibidda khaanado derbiga", "sudhista daaha"],
+   "ar": ["تعليق مرآة ثقيلة", "تركيب رفوف على الحائط", "تثبيت التلفاز على الحائط", "تركيب قضيب ستائر"]
+  },
+  "sander": {
+   "tools": ["\\bsander\\b"],
+   "en": ["smooth out rough wood", "get splinters off a bench", "sand a pine tabletop", "sanding new shelves before staining", "make a cutting board smooth", "level out wood filler", "electric sander for the weekend", "sand bare plywood", "round over sharp bench corners by hand", "take scratches out of a butcher block"],
+   "es": ["lijar una mesa de pino", "alisar madera áspera", "quitar astillas de un banco", "lijar repisas nuevas"],
+   "fr": ["ponceuse à emprunter", "poncer une table en pin", "lisser du bois rugueux", "enlever les échardes d'un banc", "poncer des étagères neuves"],
+   "pt": ["lixar uma mesa de pinho", "alisar madeira áspera", "lixar prateleiras novas"],
+   "so": ["mashiinka alwaaxa lagu simo", "sida loo simo alwaax qallafsan", "simidda miis cusub", "ka saar qoriga jajabka"],
+   "ar": ["آلة صنفرة للخشب", "صنفرة طاولة خشبية جديدة", "تنعيم خشب خشن", "تنعيم رفوف جديدة"]
+  },
+  "router": {
+   "tools": ["\\brouter\\b"],
+   "en": ["put a rounded edge on a shelf", "cut grooves in wood", "trim formica flush", "decorative edge on a table top", "rout a channel for led strips", "bevel the edge of a board", "recess door hinges", "make a sign with carved letters", "inlay in a wood top", "edge profile for stair treads"],
+   "es": ["fresadora para madera", "redondear el borde de una tabla", "hacer ranuras en madera", "recortar formica", "borde decorativo en una mesa"],
+   "fr": ["défonceuse pour bois", "arrondir le bord d'une planche", "faire des rainures dans le bois", "affleurer du stratifié", "moulure sur un bord de table"],
+   "pt": ["tupia para madeira", "arredondar a borda de uma tábua", "fazer ranhuras na madeira", "aparar fórmica"],
+   "so": ["mashiinka geesaha alwaaxa", "wareejinta geeska looxa", "jeexdin alwaax dhexdiis", "qurxinta geesaha miiska"],
+   "ar": ["ماكينة فريزة للخشب", "تدوير حافة لوح خشبي", "حفر مجرى في الخشب", "تشذيب حافة الفورميكا"]
+  },
+  "level": {
+   "tools": ["\\blevel\\b"],
+   "en": ["is my floor level", "straight line across a wall for tile", "pictures keep coming out crooked", "line up cabinets evenly", "laser for a straight line", "mark a level line around a room", "set a fence straight", "even out a row of shelves", "check if a table is level", "layout line for backsplash"],
+   "es": ["nivel láser prestado", "marcar una línea recta en la pared", "saber si el piso está nivelado", "alinear gabinetes", "línea para poner azulejos"],
+   "fr": ["niveau laser à emprunter", "tracer une ligne droite au mur", "vérifier si le sol est de niveau", "aligner des armoires", "ligne pour poser du carrelage"],
+   "pt": ["nível laser emprestado", "marcar uma linha reta na parede", "ver se o chão está nivelado", "alinhar armários"],
+   "so": ["qalabka toosinta derbiga", "calaamadee xariiq toosan", "hubi in dhulku siman yahay", "toosinta khaanadaha"],
+   "ar": ["ميزان ليزر للاستعارة", "رسم خط مستقيم على الحائط", "هل الأرضية مستوية", "محاذاة الخزائن"]
+  },
+  "square": {
+   "tools": ["\\b(?:carpenter'?s?|framing|speed) square\\b"],
+   "en": ["mark a right angle on a board", "make sure a frame is square", "lay out stair stringers", "draw a 90 degree line on wood", "check that box corners are true", "measure rafters for a shed", "line up a perpendicular cut", "tool for square corners", "are my shelves at a right angle", "mark studs for framing"],
+   "es": ["escuadra de carpintero", "marcar un ángulo recto en madera", "comprobar que un marco está a escuadra", "trazar una escalera", "medir vigas para un cobertizo"],
+   "fr": ["équerre de charpentier", "tracer un angle droit sur une planche", "vérifier qu'un cadre est d'équerre", "tracer un limon d'escalier", "mesurer des chevrons"],
+   "pt": ["esquadro de carpinteiro", "marcar um ângulo reto na madeira", "verificar se a moldura está à esquadria", "traçar uma escada"],
+   "so": ["qalabka xagasha qumman", "calaamadee xagal 90 ah looxa", "hubi geesaha sanduuqa", "cabbirka jaranjarada alwaaxa"],
+   "ar": ["زاوية نجار", "رسم زاوية قائمة على الخشب", "التأكد من أن الإطار قائم", "قياس درج خشبي"]
+  },
+  "pex": {
+   "tools": ["\\bpex\\b"],
+   "en": ["connect plastic water pipe", "run a new water line to the sink", "expand pipe for a fitting", "replace burst pipes under the house", "plumbing a laundry room", "repipe an old bathroom", "add a shutoff to a water pipe", "red and blue plastic pipe tool", "water pipe froze and split", "uponor fittings"],
+   "es": ["unir tubería de agua de plástico", "herramienta para tubo pex", "cambiar una tubería de agua rota", "llevar agua a un fregadero nuevo", "expandir tubo para conexión"],
+   "fr": ["raccorder un tuyau d'eau en plastique", "outil pour tuyau pex", "remplacer un tuyau d'eau percé", "amener l'eau à un nouvel évier", "expandeur pour tuyau"],
+   "pt": ["ligar tubo de água de plástico", "ferramenta para tubo pex", "trocar um cano de água roto", "levar água a um lava-loiça novo"],
+   "so": ["isku xidhka tuubada biyaha", "beddel tuubo biyo oo jabtay", "qalabka tuubooyinka caagga ah", "biyo gee saxan-dhaqa cusub"],
+   "ar": ["توصيل أنابيب مياه بلاستيكية", "تغيير أنبوب ماء مكسور", "أداة توسيع الأنابيب", "تمديد ماء لمغسلة جديدة"]
+  },
+  "sewing": {
+   "tools": ["\\bsewing machine\\b"],
+   "en": ["shorten my pants", "sew a button hole", "make halloween costumes", "repair a ripped tote bag", "take in a dress", "make a baby blanket", "fix a broken zipper on a coat", "hem a tablecloth", "sew patches on a uniform", "make pillow covers"],
+   "es": ["máquina para coser prestada", "arreglar el dobladillo del pantalón", "hacer cortinas en casa", "remendar una camisa rota", "hacer un disfraz para mi hija"],
+   "fr": ["machine à coudre à emprunter", "faire un ourlet de pantalon", "fabriquer des rideaux", "réparer une chemise déchirée", "faire un costume pour mon fils"],
+   "pt": ["máquina de costura emprestada", "fazer a bainha das calças", "fazer cortinas em casa", "remendar uma camisa rasgada"],
+   "so": ["mashiinka harqaanka oo la amaahdo", "sida loo gaabiyo surwaalka", "tolidda daahyo", "hagaaji shaadh jeexan"],
+   "ar": ["ماكينة خياطة للاستعارة", "تقصير بنطلون", "خياطة ستائر في البيت", "إصلاح قميص ممزق"]
+  },
+  "slowcooker": {
+   "tools": ["\\bcrock ?pot\\b|\\bslow cooker\\b"],
+   "en": ["big pot to keep soup hot", "serve hot cider to a crowd", "keep meatballs warm at a party", "electric pot for a church supper", "something to cook beans all day", "feed twenty people soup", "keep queso warm", "pot that cooks while i am at work", "warm food for a funeral reception", "borrow a big cooking pot"],
+   "es": ["olla de cocción lenta prestada", "mantener la sopa caliente en una fiesta", "cocinar frijoles todo el día", "comida caliente para un grupo"],
+   "fr": ["mijoteuse à emprunter", "garder la soupe chaude pour une fête", "cuire des haricots toute la journée", "servir un repas chaud à vingt personnes"],
+   "pt": ["manter a sopa quente numa festa", "panela grande para muita gente", "cozinhar feijão o dia todo"],
+   "so": ["dheriga cuntada kulul haya", "maraqa kulul u hay xafladda", "dheri weyn oo dad badan", "digir maalintii oo dhan la kariyo"],
+   "ar": ["قدر طهي بطيء للاستعارة", "إبقاء الحساء ساخنا في حفلة", "قدر كبير لإطعام عدد كبير", "طبخ الفاصوليا طوال اليوم"]
+  },
+  "camping": {
+   "tools": ["\\btent\\b", "\\bbackpack\\b(?!.*carrier)"],
+   "en": ["first time camping with kids", "sleep outside this weekend", "gear for a three day hike", "tent for two people", "borrow camping stuff", "big pack for a long hike", "backpacking in baxter state park", "need a shelter for a campsite", "school camping trip list", "hiking overnight in the white mountains"],
+   "es": ["tienda de campaña prestada", "acampar con niños el fin de semana", "mochila grande para excursión", "dormir al aire libre", "equipo para tres días de senderismo"],
+   "fr": ["tente à emprunter", "camper avec les enfants ce week-end", "grand sac à dos de randonnée", "dormir en plein air", "matériel pour trois jours de marche"],
+   "pt": ["tenda de campismo emprestada", "acampar com crianças no fim de semana", "mochila grande para caminhada", "dormir ao ar livre"],
+   "so": ["teendho la amaahdo", "caruurta la kaxay meel dibadda ah oo la seexdo", "boorso weyn oo socod dheer", "habeen dibadda ah seexo"],
+   "ar": ["خيمة للاستعارة", "التخييم مع الأطفال", "حقيبة ظهر كبيرة للمشي الطويل", "النوم في الهواء الطلق"]
+  },
+  "babycarrier": {
+   "tools": ["\\b(?:baby|child|kid) carrier\\b"],
+   "en": ["hike with a one year old", "take a toddler up a mountain", "trail walk without a stroller", "hold my kid on my back outdoors", "framed pack for carrying a small child", "walking the woods with a baby", "toddler too tired to hike", "sling my son on my back for a hike", "family hike with an infant", "carrier for a long walk with my daughter"],
+   "es": ["cargar al bebé en la espalda", "portabebés para caminatas", "senderismo con un niño pequeño", "pasear por el bosque sin cochecito", "mochila para llevar a un niño"],
+   "fr": ["porter bébé sur le dos", "porte-bébé de randonnée", "randonnée avec un petit enfant", "promenade en forêt sans poussette", "sac pour porter un enfant"],
+   "pt": ["levar o bebé às costas", "porta-bebés para caminhadas", "caminhada com uma criança pequena", "passear na mata sem carrinho"],
+   "so": ["ilmaha dhabarka ku qaad", "boorsada ilmaha lagu sido", "socod dheer oo ilmo yar leh", "kaynta la mar cunug yar"],
+   "ar": ["حمل الطفل على الظهر", "حمالة أطفال للمشي في الجبل", "نزهة في الغابة مع رضيع", "حقيبة لحمل طفل صغير"]
+  },
+  "snowshoes": {
+   "tools": ["\\bsnow ?shoes?\\b"],
+   "en": ["hike after a big snowstorm", "keep sinking into snow on the trail", "winter trail walking gear", "try snowshoeing", "get across a snowy field", "explore thorncrag in winter", "something to wear on deep snow", "winter hike near turner", "family snow hike", "walk to the cabin through two feet of snow"],
+   "es": ["raquetas para la nieve", "caminar sobre nieve profunda", "senderismo en invierno", "cruzar un campo nevado", "equipo para caminar en la nieve"],
+   "fr": ["raquettes pour marcher dans la neige", "marcher dans la neige profonde", "randonnée en hiver", "traverser un champ enneigé", "emprunter des raquettes"],
+   "pt": ["raquetes de neve emprestadas", "andar na neve funda", "caminhada no inverno", "atravessar um campo com neve"],
+   "so": ["kabaha barafka lagu socdo", "ku socodka baraf qoto dheer", "socod jiilaalka kaynta", "sida baraf badan loogu dul socdo"],
+   "ar": ["أحذية المشي على الثلج", "المشي في ثلج عميق", "نزهة في الغابة شتاء", "عبور حقل مغطى بالثلج"]
+  },
+  "drybag": {
+   "tools": ["\\bdry bag\\b"],
+   "en": ["keep my phone dry in a canoe", "waterproof sack for rafting", "protect clothes on a boat", "kayak trip down the androscoggin", "keep a sleeping bag from getting wet", "canoe camping gear", "bag that floats", "pack for paddle boarding", "stop water getting in my pack", "keep camera safe on the river"],
+   "es": ["bolsa impermeable para kayak", "mantener la ropa seca en la canoa", "proteger el teléfono del agua en el río", "bolsa estanca prestada", "viaje en kayak con equipaje"],
+   "fr": ["sac étanche pour kayak", "garder ses vêtements au sec en canot", "protéger le téléphone sur la rivière", "emprunter un sac étanche", "descente en canot avec bagages"],
+   "pt": ["saco estanque para caiaque", "manter a roupa seca na canoa", "proteger o telemóvel no rio", "viagem de caiaque com bagagem"],
+   "so": ["bac aan biyuhu gelin", "dharka qalalan ku hay doonta", "telefoonka ka ilaali biyaha webiga", "boorso doon yar"],
+   "ar": ["حقيبة مقاومة للماء للقارب", "حماية الهاتف من الماء في النهر", "إبقاء الملابس جافة في الزورق", "رحلة كاياك مع أمتعة"]
+  },
+  "kneepads": {
+   "tools": ["\\bknee ?pads?\\b"],
+   "en": ["kneel on concrete all day", "floor laying gear", "weeding hurts my knees", "padding for kneeling", "install flooring on my knees", "scrubbing floors comfortably", "pads for roofing work", "working on my knees in the garden", "grouting a bathroom floor", "put down vinyl planks"],
+   "es": ["rodilleras para poner piso", "trabajar de rodillas en el jardín", "proteger las rodillas al trabajar", "arrodillarse en concreto", "rodilleras prestadas"],
+   "fr": ["genouillères pour poser du carrelage", "travailler à genoux au jardin", "protéger les genoux au travail", "s'agenouiller sur du béton", "emprunter des genouillères"],
+   "pt": ["joelheiras para pôr chão", "trabalhar de joelhos no jardim", "proteger os joelhos no trabalho", "ajoelhar no cimento"],
+   "so": ["ilaalinta jilbaha marka la shaqeynayo", "jilba joogsi sagxad adag", "shaqada beerta oo jilbaha la joogo", "difaaca jilibka shaqada sagxadda"],
+   "ar": ["واقي ركبة للعمل", "العمل على الركبتين في الحديقة", "حماية الركبتين عند تركيب البلاط", "الركوع على الخرسانة"]
+  },
+  "detector": {
+   "tools": ["\\bmetal detector\\b"],
+   "en": ["dropped my wedding ring in the grass", "look for old coins in a field", "find property pins", "treasure hunt at the beach", "lost keys in the snow", "locate nails in the yard", "buried pipe cap in the lawn", "search for relics at an old farm", "find an earring in the sand", "hunt for musket balls"],
+   "es": ["detector de metales prestado", "perdí mi anillo en el jardín", "buscar monedas antiguas", "encontrar llaves en la nieve", "buscar tesoros en la playa"],
+   "fr": ["détecteur de métaux à emprunter", "bague perdue dans l'herbe", "chercher des pièces anciennes", "clés perdues dans la neige", "chasse au trésor à la plage"],
+   "pt": ["detetor de metais emprestado", "perdi o anel na relva", "procurar moedas antigas", "chaves perdidas na neve"],
+   "so": ["qalabka birta lagu raadiyo", "faraanti ayaa cawska iga dhumay", "raadi lacag hore oo dhulka ku aasan", "furayaal barafka ku lumay"],
+   "ar": ["جهاز كشف المعادن للاستعارة", "أضعت خاتمي في العشب", "البحث عن عملات قديمة", "مفاتيح ضائعة في الثلج"]
+  },
+  "karaoke": {
+   "tools": ["\\bkaraoke\\b"],
+   "en": ["singing machine for a sweet sixteen", "party sing along with microphones", "rent karaoke for a house party", "fun for a work party", "speaker with a mic for singing", "sing with friends at home", "family reunion singing contest", "kids want to sing at their party", "backyard party music and mic", "talent show at home"],
+   "es": ["karaoke prestado para fiesta", "cantar con amigos en casa", "micrófono y bocina para cantar", "fiesta de quinceañera con karaoke", "concurso de canto familiar"],
+   "fr": ["karaoké à emprunter pour une fête", "chanter entre amis à la maison", "micro et haut-parleur pour chanter", "soirée karaoké à la maison", "concours de chant en famille"],
+   "pt": ["karaoke emprestado para festa", "cantar com amigos em casa", "microfone e coluna para cantar", "festa de anos com karaoke"],
+   "so": ["mashiinka karaoke ee xafladda", "saaxiibo la heesid guriga", "makarafoon heesaha xaflad", "tartan heeseed qoyska"],
+   "ar": ["جهاز كاريوكي لحفلة", "الغناء مع الأصدقاء في البيت", "ميكروفون وسماعة للغناء", "مسابقة غناء عائلية"]
+  },
+  "wrench": {
+   "tools": ["\\bwrench(?:es)?\\b|\\bsocket set\\b|\\bratchet\\b"],
+   "en": ["loosen a stuck nut", "socket set to borrow", "change lawn mower blades", "bolts on my grill are loose", "wrench for a trailer hitch"],
+   "es": ["aflojar una tuerca atascada", "juego de llaves de vaso"],
+   "fr": ["desserrer un écrou bloqué", "jeu de douilles à emprunter"],
+   "pt": ["desapertar uma porca presa", "jogo de chaves de caixa"],
+   "so": ["furista lowska adag", "furaha boolasha"],
+   "ar": ["فك صامولة عالقة", "طقم مفاتيح ربط"]
+  },
+  "vacuum": {
+   "tools": ["\\bvacuum\\b|\\bshop ?vac\\b"],
+   "en": ["suck up drywall dust", "shop vac to borrow", "water on the basement floor", "vacuum out my car", "clean up wood shavings"],
+   "es": ["aspiradora de taller prestada", "aspirar polvo de madera"],
+   "fr": ["aspirateur d'atelier à emprunter", "aspirer la poussière de bois"],
+   "pt": ["aspirador de oficina emprestado", "aspirar pó de madeira"],
+   "so": ["mashiinka boodhka nuuga", "nadiifinta boodhka alwaaxa"],
+   "ar": ["مكنسة ورشة للاستعارة", "شفط غبار الخشب"]
+  },
+  "ladder": {
+   "tools": ["\\bladder\\b"],
+   "en": ["reach a high ceiling light bulb", "tall ladder to borrow", "get leaves out of gutters", "change smoke alarm battery on high ceiling", "get up on the garage roof"],
+   "es": ["escalera alta prestada", "limpiar las canaletas"],
+   "fr": ["échelle à emprunter", "nettoyer les gouttières"],
+   "pt": ["escadote emprestado", "limpar as caleiras"],
+   "so": ["sallaan dheer oo la amaahdo", "nadiifinta qasabadaha saqafka"],
+   "ar": ["سلم طويل للاستعارة", "تنظيف مزاريب السطح"]
+  }
+ },
+ "counter": {
+  "films, shows, songs and books": {
+   "en": ["jigsaw horror film", "texas chainsaw massacre streaming", "snow day movie", "let it snow lyrics", "the ring movie", "karate kid cast", "the hole film ending explained", "hammer time song", "blade runner director", "level 42 tour dates", "into the wild book summary", "the sandman season 2", "the hunt for red october", "cast away ending", "tent revival documentary", "saw 3 cast", "wall-e quotes", "singing competition winners"],
+   "es": ["película de terror con sierra", "letra de la canción nieve", "serie de piratas y tesoros", "reparto de una película de montaña", "ganador del concurso de canto", "libro sobre una carpintera"],
+   "fr": ["film d'horreur à la scie", "paroles chanson neige", "série sur des chasseurs de trésor", "acteurs du film la montagne", "gagnant du concours de chant à la télé", "roman sur un charpentier"],
+   "pt": ["filme de terror com serra", "letra da música neve", "série sobre caça ao tesouro", "elenco do filme a montanha", "vencedor do concurso de canto", "romance sobre um carpinteiro"],
+   "so": ["filim cabsi leh oo miinshaar", "erayada heesta barafka", "filimka buurta", "ku guulaystihii tartanka heesaha", "buug ku saabsan nijaar"],
+   "ar": ["فيلم رعب المنشار", "كلمات أغنية الثلج", "مسلسل عن البحث عن الكنز", "أبطال فيلم الجبل", "الفائز في برنامج الغناء", "رواية عن نجار"]
+  },
+  "games and sport": {
+   "en": ["metal gear solid walkthrough", "jigsaw puzzle online", "treasure map minecraft", "pokemon level chart", "snowboard game ps5", "fortnite building tips", "basketball shooting drills", "hockey practice drills", "roblox camping story", "nintendo switch sales", "terraria hammer recipe", "puzzle games for adults", "free games for pc", "soccer drills for kids"],
+   "es": ["juegos de rompecabezas gratis", "ejercicios de fútbol para niños", "subir de nivel rápido", "juego de construir casas", "trucos de minecraft"],
+   "fr": ["puzzle en ligne gratuit", "exercices de foot pour enfants", "monter de niveau rapidement", "jeu de construction de maison", "astuces minecraft"],
+   "pt": ["quebra-cabeças grátis", "exercícios de futebol para crianças", "jogo de construir casas", "truques de minecraft"],
+   "so": ["ciyaaro bilaash ah", "tababarka kubadda cagta carruurta", "ciyaarta guryaha la dhiso", "sida heerka ciyaarta kor loogu qaado", "xujooyin online ah"],
+   "ar": ["ألعاب بازل مجانية", "تمارين كرة قدم للأطفال", "رفع المستوى بسرعة في اللعبة", "لعبة بناء بيوت", "أسرار ماينكرافت"]
+  },
+  "recipes and food": {
+   "en": ["crockpot pulled pork", "slow cooker pot roast temperature", "how long to cook beans in a slow cooker", "cut up a whole chicken", "roll out pie crust", "square pizza dough", "how to slice an avocado", "snow cone syrup", "sheet cake for 50", "decorate cookies with icing", "hammer a steak thin", "camping breakfast ideas", "potluck side dishes", "drill down on calories"],
+   "es": ["receta en olla lenta", "cómo cortar una piña", "guiso de res fácil", "masa para pizza cuadrada", "ideas de comida para acampar", "recetas de sopa"],
+   "fr": ["recette à la mijoteuse", "comment couper un ananas", "ragoût de boeuf facile", "pâte à pizza carrée", "idées de repas de camping", "recettes de soupe"],
+   "pt": ["receita na panela lenta", "como cortar um ananás", "guisado de carne fácil", "massa de pizza quadrada", "ideias de comida para acampar", "receitas de sopa"],
+   "so": ["karinta maraq hilib", "sida cananaaska loo jaro", "cuntada safarka", "samaynta bariis", "samaynta rooti guri"],
+   "ar": ["وصفة في قدر الطهي البطيء", "كيف أقطع الأناناس", "يخنة لحم سهلة", "عجينة بيتزا مربعة", "أفكار طعام للتخييم", "وصفات شوربة"]
+  },
+  "the body, injuries and health": {
+   "en": ["knee hurts after running", "swollen knee treatment", "knee replacement recovery time", "stitches after a deep cut", "dentist drilled my tooth", "torn acl surgery", "back pain from a backpack", "hair cutting styles", "nail fell off my toe", "sugar level normal range", "iron level low", "cut on finger will not stop bleeding", "sunburn after hiking", "baby carrier hip dysplasia", "sanding down a bunion"],
+   "es": ["dolor de rodilla al correr", "puntos en una herida", "nivel de azúcar normal", "desgarro de ligamento", "corte en el dedo que sangra", "dolor de espalda por la mochila"],
+   "fr": ["mal au genou après la course", "points de suture sur une plaie", "taux de sucre normal", "déchirure du ligament", "coupure au doigt qui saigne", "mal de dos à cause du sac"],
+   "pt": ["dor no joelho ao correr", "pontos numa ferida", "nível de açúcar normal", "rutura de ligamento", "corte no dedo a sangrar", "dor de costas por causa da mochila"],
+   "so": ["jilib xanuun", "nabar far ah oo dhiig baxaya", "heerka sonkorta caadiga ah", "dhabar xanuun", "tolidda nabarka dhakhtarka", "ilko daloola"],
+   "ar": ["ألم الركبة بعد الجري", "غرز في جرح عميق", "مستوى السكر الطبيعي", "تمزق الرباط", "جرح في الإصبع ينزف", "ألم الظهر من الحقيبة"]
+  },
+  "shopping": {
+   "en": ["best table saw for beginners", "sewing machine prices", "tent sale near me", "kids backpack for school", "snow boots clearance", "laser level reviews", "dewalt vs milwaukee", "buy a slow cooker", "cheap karaoke microphone amazon", "curtains for living room", "wooden table for sale", "diaper bag backpack", "prom dresses", "pool table for sale", "designer handbags outlet"],
+   "es": ["mejor sierra de mesa precio", "comprar máquina de coser", "mochila escolar para niña", "oferta de botas de nieve", "vestidos de fiesta", "mesa de madera en venta"],
+   "fr": ["meilleure scie sur table prix", "acheter une machine à coudre", "sac à dos d'école fille", "soldes bottes de neige", "robes de soirée", "table en bois à vendre"],
+   "pt": ["melhor serra de mesa preço", "comprar máquina de costura", "mochila escolar para menina", "promoção de botas de neve", "vestidos de festa", "mesa de madeira à venda"],
+   "so": ["qiimaha mashiinka harqaanka", "iibso boorsada iskuulka", "kabaha barafka oo jaban", "dharka xafladda", "miis alwaax ah oo iib ah"],
+   "ar": ["أفضل منشار طاولة سعر", "شراء ماكينة خياطة", "حقيبة مدرسية للبنات", "تخفيضات أحذية الثلج", "فساتين سهرة", "طاولة خشبية للبيع"]
+  },
+  "somebody to do it": {
+   "en": ["tailor open saturday", "dress alterations cost", "tree service estimate", "plumber emergency", "handyman for small jobs", "cabinet installer quote", "flooring contractors", "sewing machine repair shop", "snow removal service", "furniture assembly service", "saw blade sharpening service", "drywall contractor", "hire a dj for a wedding", "carpenter jobs hiring"],
+   "es": ["sastre cerca de mí", "precio de arreglos de ropa", "plomero de emergencia", "servicio de poda de árboles", "carpintero a domicilio", "servicio de limpieza de nieve"],
+   "fr": ["couturière près de chez moi", "prix des retouches", "plombier d'urgence", "service d'élagage", "menuisier à domicile", "service de déneigement"],
+   "pt": ["costureira perto de mim", "preço de arranjos de roupa", "canalizador urgente", "serviço de poda de árvores", "carpinteiro ao domicílio", "limpeza de neve serviço"],
+   "so": ["dawaarle ii dhow", "tuubiiste degdeg ah", "nijaar shaqo", "adeeg geedo jarid", "shirkad barafka nadiifisa"],
+   "ar": ["خياط قريب مني", "سباك طوارئ", "خدمة تقليم أشجار", "نجار منازل", "خدمة إزالة الثلج", "تكلفة تعديل الملابس"]
+  },
+  "computers, school and other meanings": {
+   "en": ["wifi router keeps dropping", "reset netgear router", "square root calculator", "square footage of a room", "pivot table excel", "sql join two tables", "fire drill procedure", "drill sergeant salary", "sea level rise", "reading level test", "a level results", "camp counselor application", "tent city news", "thread in java", "stitch fix login", "metal bands from finland", "gold price today", "coin collecting value guide", "baby names", "snow forecast tomorrow", "school closings snow", "hole in the ozone layer", "wall street journal", "branch manager salary", "bank branch hours", "sand dunes national park", "kayak flights", "square dance steps"],
+   "es": ["reiniciar el router del wifi", "raíz cuadrada calculadora", "simulacro de incendio", "nivel de inglés examen", "precio del oro hoy", "pronóstico de nieve mañana", "nombres de bebé", "tabla dinámica excel", "nivel del mar", "sucursal del banco horario"],
+   "fr": ["redémarrer la box wifi", "racine carrée calcul", "exercice d'évacuation incendie", "test de niveau d'anglais", "prix de l'or aujourd'hui", "prévisions de neige demain", "prénoms de bébé", "tableau croisé dynamique", "niveau de la mer", "agence bancaire horaires"],
+   "pt": ["reiniciar o router do wifi", "raiz quadrada calculadora", "teste de nível de inglês", "preço do ouro hoje", "previsão de neve amanhã", "nomes de bebé", "tabela dinâmica excel", "nível do mar", "agência do banco horário"],
+   "so": ["dib u bilow wifi", "qiimaha dahabka maanta", "saadaasha barafka berri", "magacyada ilmaha", "imtixaanka heerka ingiriisiga", "laanta bangiga saacadaha", "xisaabta laba jibbaaran", "iskuullada ma xiran yihiin baraf awgii"],
+   "ar": ["إعادة تشغيل راوتر الواي فاي", "حساب الجذر التربيعي", "تدريب إخلاء الحريق", "اختبار مستوى اللغة الإنجليزية", "سعر الذهب اليوم", "توقعات الثلوج غدا", "أسماء مواليد", "جدول محوري إكسل", "مستوى سطح البحر", "مواعيد فرع البنك"]
+  },
+  "jobs that no listed tool should answer": {
+   "en": ["cut down a leaning pine", "tree touching the power line", "is this wall holding up the house", "strip finish off grandma's dresser", "popcorn ceiling removal", "change brake pads", "hot water heater leaking", "fix a cracked phone screen", "unclog a toilet", "patch a flat tire", "dig a fence post hole", "jump start a car", "furnace will not turn on", "repair a roof leak"],
+   "es": ["cortar un árbol grande", "cambiar los frenos del coche", "destapar el inodoro", "reparar la pantalla del celular", "calentador de agua gotea", "arreglar una gotera del techo"],
+   "fr": ["abattre un grand arbre", "changer les freins de la voiture", "déboucher les toilettes", "réparer l'écran du téléphone", "chauffe-eau qui fuit", "réparer une fuite de toit"],
+   "pt": ["abater uma árvore grande", "trocar os travões do carro", "desentupir a sanita", "reparar o ecrã do telemóvel", "esquentador a pingar", "reparar uma infiltração no telhado"],
+   "so": ["geed weyn rid", "beddelka bareegga gaadhiga", "musqusha xidhantay", "hagaajinta shaashadda telefoonka", "saqafka biyo ka soo dhacayaan"],
+   "ar": ["قطع شجرة كبيرة", "تغيير فرامل السيارة", "تسليك المرحاض", "إصلاح شاشة الهاتف", "تسرب من سخان الماء", "إصلاح تسرب السقف"]
+  },
+  "everyday searches with no thing in them": {
+   "en": ["weather this weekend", "passport renewal", "how to write a resume", "translate somali to english", "rent assistance maine", "symptoms of flu", "time in paris", "mortgage calculator", "movie times"],
+   "es": ["clima este fin de semana", "renovar pasaporte", "horario de autobuses", "ayuda para la renta", "traducir al inglés"],
+   "fr": ["météo ce week-end", "renouveler un passeport", "horaires de bus", "aide au logement", "traduire en anglais"],
+   "pt": ["tempo este fim de semana", "renovar passaporte", "horário de autocarros", "ajuda para a renda", "traduzir para inglês"],
+   "so": ["cimilada maanta", "cusboonaysiinta baasaboorka", "jadwalka baska", "caawinta kirada", "turjumaad ingiriisi"],
+   "ar": ["الطقس اليوم", "تجديد جواز السفر", "مواعيد الحافلات", "مساعدة في الإيجار", "ترجمة إلى الإنجليزية"]
+  }
+ }
+}

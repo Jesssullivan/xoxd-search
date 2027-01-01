@@ -52,6 +52,7 @@
         "//tests:named_engines_test",
         "//tests:place_test",
         "//tests:relevance_test",
+        "//tests:tool_examples_test",
         "//tests:tool_page_test",
         "//tests:toolbus_test",
         "//tests:widget_element_test",

@@ -363,6 +363,14 @@ pytest_test(
 )
 
 pytest_test(
+    name = "tool_examples_test",
+    size = "small",
+    src = "test_tool_examples.py",
+    data = ["fixtures/toolbus-cards.json"],
+    deps = ["//xoxd_search"],
+)
+
+pytest_test(
     name = "toolbus_test",
     size = "small",
     src = "test_toolbus.py",
@@ -554,6 +562,7 @@ test_suite(
         ":theme_test",
         ":timing_test",
         ":toolbus_test",
+        ":tool_examples_test",
         ":tool_page_test",
         ":ux_test",
         ":valkey_test",

@@ -2,7 +2,8 @@
 """Searches for which no tool is ever offered by meaning (TIN-8889).
 
 "fix a gas leak" is near a tool for pipes, and a tool is the wrong answer. The
-neighbour search of ``local_index.near_tools`` is asked only when
+neighbour search of ``local_index.near_tools``, which compares a search with the
+examples of ``tool_examples.json``, is asked only when
 :func:`unsafe` says no. The word table ``jobs.py`` does not need it: there each
 word must belong to the job.
 

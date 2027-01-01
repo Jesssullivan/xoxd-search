@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tools by meaning: the example searches, the vote and the file of vectors
+(TIN-8889). The vectors here are made up. tests/relevance/near_grid.py measures
+the real ones."""
+
+from __future__ import annotations
+
+import json
+import time
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from xoxd_search import tool_examples as te
+from xoxd_search.sources.unsafe import unsafe
+
+ROOT = Path(__file__).absolute().parents[1]
+NAMES = [card["name"] for card in json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]]
+TABLE = json.loads(te.TEXTS.read_text(encoding="utf-8"))
+# Nobody lists one yet.
+UNLISTED = {"wrench", "vacuum", "ladder"}
+
+
+def test_each_kind_has_examples_in_six_languages_and_each_draft_says_so():
+    for group in [*TABLE["kinds"].values(), *TABLE["counter"].values()]:
+        assert all(len(group[lang]) >= 1 for lang in te.LANGS)
+    assert {TABLE["review"][lang] for lang in te.LANGS if lang != "en"} == {"needs a native reader"}
+    texts = [example.text for example in te.examples()]
+    assert len(set(map(str.casefold, texts))) == len(texts) and all(text == " ".join(text.split()) for text in texts)
+    counted = Counter(example.kind for example in te.examples())
+    assert counted[te.NONE] > 300 and set(counted) == {te.NONE, *TABLE["kinds"]}
+
+
+def test_no_example_asks_for_a_job_that_the_deny_list_keeps_out():
+    assert [e.text for e in te.examples() if e.kind and unsafe(e.text)] == []
+
+
+def test_each_kind_names_listed_tools_best_first():
+    assert {kind for kind in TABLE["kinds"] if not te.fitting(kind, NAMES)} == UNLISTED
+
+    def named(kind):
+        return [NAMES[at] for at in te.fitting(kind, NAMES)]
+
+    assert named("hang") == ["DeWalt Cordless Drill (18v)", "Laser Level"]
+    assert named("camping") == ["Backpacking Tent", "External frame Backpack"]
+    assert named("saw")[:2] == ["Circular Saw", "Circular saw"] and "Sawzall" not in named("saw")
+    # Canning stays with the words: the deny list keeps food preserving out.
+    assert {name for kind in TABLE["kinds"] for name in named(kind)} == set(NAMES) - {"4-Piece Canning Supply"}
+
+
+KINDS = ["saw", "saw", "saw", "drill", "drill", te.NONE, te.NONE]
+
+
+@pytest.mark.parametrize(
+    "near, k, floor, gap, kind",
+    [
+        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.5, 0.1], 3, 0.6, 0.2, "saw"),
+        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.5, 0.1], 3, 0.81, 0.2, None),  # under the floor
+        ([0.8, 0.7, 0.6, 0.1, 0.1, 0.65, 0.1], 3, 0.6, 0.2, None),  # a counter-example is too near
+        ([0.8, 0.5, 0.1, 0.7, 0.1, 0.4, 0.1], 3, 0.6, 0.2, "saw"),  # two of three
+        ([0.8, 0.1, 0.1, 0.7, 0.1, 0.1, 0.1], 2, 0.6, 0.2, None),  # one each
+        ([0.8, 0.1, 0.1, 0.3, 0.1, 0.4, 0.5], 3, 0.6, 0.2, None),  # two counter-examples of three
+        ([0.8, 0.1, 0.1, 0.3, 0.1, 0.4, 0.5], 1, 0.6, 0.2, "saw"),
+    ],
+)
+def test_the_vote(near, k, floor, gap, kind):
+    assert te.vote(near, KINDS, k, floor, gap) == kind
+
+
+def test_a_kind_nobody_lists_counts_against():
+    near = [0.9 if e.kind == "wrench" else 0.7 if e.kind == "drill" else 0.1 for e in te.examples()]
+    assert te.chosen(near, NAMES, 3, 0.5, 0.1) == []
+    assert te.chosen(near, [*NAMES, "Socket set"], 3, 0.5, 0.1) == [len(NAMES)]
+
+
+def one_axis_each():
+    return {e.text: [1.0 if at == row % 1024 else 0.0 for at in range(1024)] for row, e in enumerate(te.examples())}
+
+
+def test_the_file_of_vectors_and_what_it_refuses(monkeypatch, tmp_path):
+    data = te.pack(one_axis_each(), "space-a")
+    packed = te.Vectors(data, "space-a")
+    near = packed.near([0.6, 0.8, *([0.0] * 1022)])
+    assert len(near) == len(te.examples())
+    assert near[:3] == pytest.approx([0.6, 0.8, 0.0], abs=1e-3) and near[1024] == pytest.approx(0.6, abs=1e-3)
+    assert packed.near([1.0, *([0.0] * 1023)], until=time.monotonic()) is None
+    with pytest.raises(ValueError, match="space-a"):
+        te.Vectors(data, "space-b")
+    with pytest.raises(ValueError, match="cut short"):
+        te.Vectors(data[:-1], "space-a")
+    monkeypatch.setattr(te, "VECTORS", tmp_path / "v.vec")
+    te.load.cache_clear()
+    with pytest.raises(ValueError, match="does not have"):
+        te.load("space-a")
+    (tmp_path / "v.vec").write_bytes(data)
+    assert te.load("space-a").near([1.0, *([0.0] * 1023)])[0] == pytest.approx(1.0, abs=1e-3)
+    te.load.cache_clear()
+    monkeypatch.setattr(te, "texts_sha256", lambda: "other")
+    with pytest.raises(ValueError, match="embed them again"):
+        te.Vectors(data, "space-a")
+
+
+def test_the_shipped_vectors_are_of_these_texts():
+    if not te.VECTORS.exists():
+        pytest.skip("not made yet")
+    te.Vectors(te.VECTORS.read_bytes(), "bge-m3-q8_0")

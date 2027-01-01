@@ -36,7 +36,6 @@ pytestmark = pytest.mark.skipif(not URL or psycopg is None, reason="XOXD_TEST_PG
 from xoxd_search import ingest, migrate, runtime  # noqa: E402
 from xoxd_search.cache import ResultCache, SearchParams  # noqa: E402
 from xoxd_search.config import Config  # noqa: E402
-from xoxd_search.embed import vector_literal  # noqa: E402
 from xoxd_search.local import STRONG  # noqa: E402
 from xoxd_search.local_index import LocalIndex, bounded, is_meeting  # noqa: E402
 from xoxd_search.sources import SourceError  # noqa: E402
@@ -163,29 +162,16 @@ def test_no_ordinary_search_is_strong(db):
     assert wrong == {}
 
 
-def test_tools_by_meaning_with_a_vector_and_with_the_one_of_the_cached_row(db):
-    def axis(*on):
-        return [1 / len(on) ** 0.5 if at in on else 0.0 for at in range(1024)]
-
+def test_the_vector_of_a_cached_row_is_read_for_its_own_space_only(db):
+    vec = [0.6, 0.8, *([0.0] * 1022)]
     with db.transaction(force_rollback=True):
         index = LocalIndex(Pool(db))
-        ids = db.execute("SELECT id, title FROM local_docs WHERE kind = 'tool' ORDER BY id").fetchall()
-        for at, (row_id, _) in enumerate(ids):
-            db.execute(
-                "UPDATE local_docs SET embedding = %s::halfvec, embed_model = %s WHERE id = %s",
-                (vector_literal(axis(at, 1000)), index.space, row_id),
-            )
-        spot = next(at for at, (_, title) in enumerate(ids) if title.startswith("DeWalt"))
-        query = axis(spot, 1000, 1001)
-        (item,) = index.near_tools(query, None, 0.6, 0.2, 5.0)
-        assert item.title.startswith("DeWalt") and item.score < STRONG
-        assert index.near_tools(query, None, 0.9, 0.2, 5.0) == [] == index.near_tools(query, None, 0.6, 0.6, 5.0)
-        assert index.near_tools(None, "k", 0.6, 0.2, 5.0) == []  # no such row
-        ResultCache(Pool(db), None, Config())._write(SearchParams("taladro", "general", "all", 1, 0), [], query)
-        key = SearchParams("taladro", "general", "all", 1, 0).key
-        assert [i.title for i in index.near_tools(None, key, 0.6, 0.2, 5.0)] == [item.title]
-        db.execute("UPDATE local_docs SET embedding = NULL WHERE id IN (SELECT id FROM local_docs WHERE kind = 'tool' LIMIT 5)")
-        assert index.near_tools(query, None, 0.6, 0.2, 5.0) == []
+        params = SearchParams("taladro", "general", "all", 1, 0)
+        assert index.cached_vector(params.key, 5.0) is None
+        ResultCache(Pool(db), None, Config())._write(params, [], vec)
+        assert index.cached_vector(params.key, 5.0) == pytest.approx(vec, abs=1e-3)
+        db.execute("UPDATE searxng_cache SET embed_model = 'another'")
+        assert index.cached_vector(params.key, 5.0) is None
 
 
 def test_meetings_come_after_public_events(db):

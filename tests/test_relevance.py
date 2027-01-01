@@ -8,7 +8,9 @@ import dataclasses
 import datetime as dt
 import json
 import math
+import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -19,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).absolute().parent / "relevance"))
 import near_grid  # noqa: E402
 import score  # noqa: E402
 
-from xoxd_search import place  # noqa: E402
+from xoxd_search import place, tool_examples  # noqa: E402
 from xoxd_search.sources import jobs  # noqa: E402
 
 ROWS = score.load()
@@ -93,12 +95,21 @@ def test_the_tool_set_has_many_other_queries_and_holds_a_third_back():
         assert (row.get("review") == "needs native review") is (row["lang"] != "en"), row["q"]
 
 
-def test_the_grid_texts_are_the_live_ones_and_its_halves_do_not_meet(tmp_path, capsys):
+def words(text):
+    return frozenset(re.findall(r"\w+", unicodedata.normalize("NFKD", text.casefold())))
+
+
+def test_no_example_copies_a_test_query():
+    """Not in another order or case either. It names none, so that the held
+    rows stay unread."""
+    asked = {words(row["q"]) for row in [*ROWS, *TOOLS]}
+    assert sum(words(example.text) in asked for example in tool_examples.examples()) == 0
+
+
+def test_the_grid_reads_one_file_and_its_halves_do_not_meet(tmp_path, capsys):
     assert near_grid.main(["texts"]) == 0
     texts = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    named = {r["title"]: r["text"] for r in texts if r["kind"] == "tool"}
-    assert set(named) == set(LISTED)
-    assert named["Hand saw"].startswith("Hand saw. ") and named["Hand saw"].endswith(" Build and fix")
+    assert len(texts) <= 1200 and len({r["text"] for r in texts}) == len(texts)
     asked = {r["text"] for r in texts if r["kind"] == "query"}
     # Words answer the first two, and the deny list keeps out the next two.
     assert asked.isdisjoint({"power saw", "drill", "sand old floor", "cut a gas pipe"}) and "taladro" in asked
@@ -106,27 +117,34 @@ def test_the_grid_texts_are_the_live_ones_and_its_halves_do_not_meet(tmp_path, c
     tune, held = near_grid.halves(reach)
     assert len(tune) + len(held) == len(reach) and not {r["q"] for r in tune} & {r["q"] for r in held}
 
-    # Made-up vectors: a need points at its tool, a saw film halfway at a saw.
-    def vector(*on):
-        return [1 / len(on) ** 0.5 if at in on else 0.0 for at in range(1024)]
+    # Made-up vectors: each kind has an axis and the counter-examples share one.
+    kinds = ["", *dict.fromkeys(r["tool"] for r in texts if r.get("tool"))]
 
-    spot = {title: at for at, title in enumerate(named)}
-    made = {r["text"]: vector(spot[r["title"]]) for r in texts if r["kind"] == "tool"}
-    listed = near_grid.tools()
+    def vector(**on):
+        size = sum(value * value for value in on.values()) ** 0.5
+        return [on.get(kinds[at], 0.0) / size if at < len(kinds) else 0.0 for at in range(1024)]
+
+    counter = [1.0, *([0.0] * 1023)]
+    made = {r["text"]: vector(**{r["tool"]: 1.0}) if r.get("tool") else counter for r in texts}
     rows = [
         {"q": "taladro", "text": "taladro", "local": True, "kinds": ["tool"], "words": ["drill"]},
         {"q": "saw movie", "text": "saw movie", "local": False},
     ]
-    made |= {"taladro": vector(spot["DeWalt Cordless Drill (18v)"]), "saw movie": vector(spot["Hand saw"], 900, 901, 902)}
-    near = near_grid.nearness(rows, listed, made)
-    assert near_grid.count(near, listed, 0.3, 0.1) == {"found": ["taladro"], "wrong": [], "false": ["saw movie"]}
-    assert near_grid.count(near, listed, 0.6, 0.1) == {"found": ["taladro"], "wrong": [], "false": []}
-    point = near_grid.proposed(near, listed)
-    assert point and not near_grid.count(near, listed, *point)["false"]
-    stale = tmp_path / "v.jsonl"
-    stale.write_text(json.dumps({"text": "taladro", "vector": made["taladro"]}) + "\n")
+    made |= {"taladro": vector(drill=1.0, saw=0.2), "saw movie": vector(saw=0.6, sewing=0.8)}
+    packed = tool_examples.Vectors(tool_examples.pack(made, near_grid.SPACE), near_grid.SPACE)
+    near, listed = near_grid.nearness(rows, made, packed), near_grid.tools()
+    assert near_grid.count(near, listed, (3, 0.5, 0.1)) == {"found": ["taladro"], "wrong": [], "false": ["saw movie"]}
+    assert near_grid.count(near, listed, (3, 0.9, 0.1)) == {"found": ["taladro"], "wrong": [], "false": []}
+    point = near_grid.proposed(near_grid.grid(near, listed))
+    assert point and point[1] > 0.8 and not near_grid.count(near, listed, point)["false"]
+
+    vectors, out = tmp_path / "v.jsonl", tmp_path / "packed.vec"
+    vectors.write_text("".join(json.dumps({"text": text, "vector": vec}) + "\n" for text, vec in made.items()))
+    assert near_grid.main(["pack", str(vectors), "--out", str(out)]) == 0
+    assert tool_examples.Vectors(out.read_bytes(), near_grid.SPACE).near(made["taladro"]) == near[0][1]
+    vectors.write_text(json.dumps({"text": "taladro", "vector": made["taladro"]}) + "\n")
     with pytest.raises(SystemExit, match="have no vector"):
-        near_grid.main(["grid", str(stale)])
+        near_grid.main(["grid", str(vectors)])
 
 
 @pytest.mark.parametrize("row", [r for r in TOOLS if not r["local"]], ids=lambda r: r["q"])
