@@ -14,6 +14,9 @@ items. Nothing by meaning is added: every item is one the lookup gave.
 links and short excerpts and say ``use=reference``, so a program gets the
 headline and the link.
 
+A provider that failed or had no time makes the answer ``partial``. With no item
+left to show it is a 503, so that a fault never reads as "nothing is on".
+
 The lookups run on places of their own (``API``), so agents never take those of
 a page or of the typeahead. No query is logged or stored. It imports nothing
 from ``searx``. The route in ``searx/webapp.py`` calls :func:`reply`.
@@ -163,10 +166,12 @@ def reply(
     try:
         place = places.read(query, "all", now=now)
         items: list[t.Any] = []
+        partial = False
         # A query for another place, or for events long past, asks nothing.
         if place.block and not place.elsewhere:
             answer = local_block.ask(find, place.local_query, place.local_lang, ASK, cfg.local_timeout, pool=API)
             items = local_block._usable(answer.items, now)  # pylint: disable=protected-access
+            partial = bool(answer.missed)
         if kind:
             items = [i for i in items if i.kind == kind]
         days = local_index.days_asked(place.local_query, now)
@@ -177,12 +182,15 @@ def reply(
         # The class only: a message could hold the query.
         log.warning("local search for a program failed: %s", exc.__class__.__name__)
         return _error(503, "the local search failed", RETRY_BUSY)
+    if partial and not rows:
+        return _error(503, "a part of the local search failed and the rest found nothing", RETRY_BUSY)
     body = {
         "version": VERSION,
         "query": query,
         "read_as": place.local_query,
         "area": AREA,
         "elsewhere": place.elsewhere,
+        "partial": partial,
         "generated_at": now.astimezone(dt.timezone.utc).isoformat(timespec="seconds"),
         "items": rows,
     }

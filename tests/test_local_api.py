@@ -11,11 +11,12 @@ import datetime as dt
 import json
 import logging
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from xoxd_search import config, local_api, local_block, runtime
+from xoxd_search import config, local, local_api, local_block, local_index, runtime
 from xoxd_search.local import LocalAnswer, LocalItem
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -98,6 +99,7 @@ def test_the_body_and_one_item_of_each_kind():
         "read_as": "cordless drill",
         "area": "Lewiston-Auburn, Maine",
         "elsewhere": False,
+        "partial": False,
         "generated_at": "2027-01-06T17:00:00+00:00",
     }
     assert [i["kind"] for i in reply["items"]] == ["tool", "event", "news", "notice", "page", "business"]
@@ -263,6 +265,101 @@ def test_a_late_lookup_and_a_full_pool_are_503_and_leave_the_page_its_places(set
         assert local_block.ask(Find(DRILL), "drill", "en", 5, 5.0).items == [DRILL]
     finally:
         gate.set()
+
+
+# --- a provider that fails -----------------------------------------------------------
+
+
+def gives(*items):
+    return lambda query, lang, limit, deadline_s: list(items)
+
+
+def raises(query, lang, limit, deadline_s):
+    raise RuntimeError(query)
+
+
+def times_out(query, lang, limit, deadline_s):
+    """It uses up its time and then fails, as a stopped database does."""
+    time.sleep(deadline_s)
+    raise TimeoutError
+
+
+def too_slow(query, lang, limit, deadline_s):
+    """It takes the time of the providers after it, which are then skipped."""
+    time.sleep(deadline_s / local.SHARE)
+    return []
+
+
+def in_part(*items):
+    def provider(query, lang, limit, deadline_s):
+        raise local.Incomplete(list(items))
+
+    return provider
+
+
+@pytest.fixture
+def providers(monkeypatch):
+    """The real ``local.lookup`` over stand-in providers."""
+
+    def use(*fns):
+        by_name = {str(n): fn for n, fn in enumerate(fns)}
+        monkeypatch.setattr(local, "PROVIDERS", list(by_name))
+        monkeypatch.setattr(local, "_load", by_name.__getitem__)
+        return local.lookup
+
+    return use
+
+
+@pytest.mark.parametrize("q", ["events this weekend", "news", "drill"])
+@pytest.mark.parametrize(
+    "fns",
+    [(gives(), raises), (raises, gives()), (gives(), times_out), (too_slow, gives(DRILL)), (gives(), in_part())],
+    ids=["raises", "raises-first", "times-out", "skipped", "in-part"],
+)
+def test_a_failed_provider_and_no_item_is_503(providers, caplog, fns, q):
+    reply, headers = ask(providers(*fns), 503, q=q)
+    assert headers["Retry-After"] == "5" and "failed" in reply["error"]
+    assert q not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "fns",
+    [(gives(DRILL), raises), (raises, gives(DRILL)), (gives(DRILL), times_out), (gives(), in_part(DRILL))],
+    ids=["raises", "raises-first", "times-out", "in-part"],
+)
+def test_a_failed_provider_and_some_items_is_partial(providers, fns):
+    reply, _ = ask(providers(*fns), q="drill")
+    assert reply["partial"] is True and titles(reply) == ["Cordless drill"]
+
+
+def test_items_of_another_kind_do_not_hide_a_failure(providers):
+    ask(providers(gives(DRILL), raises), 503, q="drill", kind="event")
+    ask(providers(gives(OVER), raises), 503, q="events")
+
+
+@pytest.mark.parametrize("q", ["events this weekend", "news", "drill"])
+def test_an_honest_empty_answer_is_200(providers, q):
+    reply, _ = ask(providers(gives(), gives()), q=q)
+    assert reply["items"] == [] and reply["partial"] is False
+
+
+def test_another_place_is_200_while_a_provider_is_down(providers):
+    reply, _ = ask(providers(raises), q="events in portland oregon")
+    assert reply["elsewhere"] is True and reply["partial"] is False
+
+
+def test_a_stored_index_that_gives_no_connection_is_503(providers, monkeypatch):
+    """The index catches the errors of its database itself."""
+
+    class Gone:
+        def connection(self, timeout):
+            raise OSError
+
+    monkeypatch.setattr(local_index, "_index", lambda: index)
+    for q in ("events this weekend", "news", "drill"):
+        index = local_index.LocalIndex(Gone(), now=lambda: NOW)
+        ask(providers(gives(), local_index.stored_items), 503, q=q)
+        assert ask(providers(gives(DRILL), local_index.stored_items), q=q)[0]["partial"] is True
 
 
 # --- the routes -------------------------------------------------------------------

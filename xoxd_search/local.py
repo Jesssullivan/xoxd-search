@@ -10,7 +10,8 @@ file and adds one line to ``PROVIDERS``.
 A provider is ``f(query, lang, limit, deadline_s) -> list[LocalItem]``. It
 returns within ``deadline_s`` seconds: ``lookup`` runs providers in turn on
 the caller's thread and cannot cut one short. One that raises gives nothing
-and never stops the others.
+and never stops the others. One that could not finish raises
+:class:`Incomplete` with what it did find.
 
 ``score`` runs from 0 to 1 and means the same for every provider. At
 ``STRONG`` or above, the item answers the query itself. Below it the item only
@@ -75,6 +76,17 @@ class LocalAnswer:
 
     items: list[LocalItem] = dataclasses.field(default_factory=list)
     strong: bool = False
+    # The providers that failed, could not finish or had no time left. With
+    # any here, an empty ``items`` does not mean that there is nothing.
+    missed: tuple[str, ...] = ()
+
+
+class Incomplete(Exception):
+    """A provider's lookup failed in part or whole. ``items`` is what it has."""
+
+    def __init__(self, items: list[LocalItem]):
+        super().__init__("the lookup is incomplete")
+        self.items = items
 
 
 Provider = t.Callable[[str, str, int, float], list[LocalItem]]
@@ -111,18 +123,26 @@ def lookup(query: str, lang: str = "en", limit: int = 5, deadline_s: float = 0.2
         return LocalAnswer()
     end = time.monotonic() + deadline_s * (1 - KEPT_BACK)
     best: dict[str, LocalItem] = {}
+    missed: list[str] = []
     for at, name in enumerate(PROVIDERS):
         share = (end - time.monotonic()) * (SHARE if at + 1 < len(PROVIDERS) else 1)
         if share <= 0:
+            missed += PROVIDERS[at:]
             break
+        found: list[LocalItem] = []
         try:
-            for item in _load(name)(text, lang, limit, share):
-                if item.url not in best or item.score > best[item.url].score:
-                    best[item.url] = item
+            found = list(_load(name)(text, lang, limit, share))
+        except Incomplete as exc:
+            found = exc.items
+            missed.append(name)
         except Exception as exc:  # pylint: disable=broad-except
+            missed.append(name)
             log.warning("local provider %s gave no answer: %s", name, type(exc).__name__)
+        for item in found:
+            if item.url not in best or item.score > best[item.url].score:
+                best[item.url] = item
     items = sorted(best.values(), key=lambda item: -item.score)[:limit]
-    return LocalAnswer(items, any(item.score >= STRONG for item in items))
+    return LocalAnswer(items, any(item.score >= STRONG for item in items), tuple(missed))
 
 
 # --- the in-memory provider ---------------------------------------------------

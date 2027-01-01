@@ -428,7 +428,22 @@ def test_a_second_provider_joins_by_one_name_and_a_broken_one_is_left_out(monkey
     assert {"https://example.org/walk", DRILL} <= set(urls(answer))
     assert urls(answer).count(DRILL) == 1
     assert next(i for i in answer.items if i.url == DRILL).title.startswith("DeWalt")
+    assert answer.missed == ("b", "gone")
     assert "RuntimeError" in caplog.text and "visitor" not in caplog.text and "drill" not in caplog.text
+
+
+def test_an_incomplete_provider_gives_what_it_has(monkeypatch):
+    def half(query, lang, limit, deadline_s):
+        raise local.Incomplete([local.LocalItem("dla", "event", "Art walk", "https://example.org/walk", score=0.9)])
+
+    monkeypatch.setattr(local, "_load", {"h": half, "m": local.memory_items}.__getitem__)
+    monkeypatch.setattr(local, "PROVIDERS", ["h", "m"])
+    answer = local.lookup("drill", limit=10)
+    assert "https://example.org/walk" in urls(answer) and DRILL in urls(answer) and answer.missed == ("h",)
+
+
+def test_a_provider_with_no_time_left_is_missed():
+    assert local.lookup("drill", deadline_s=0).missed == tuple(local.PROVIDERS)
 
 
 def test_each_provider_has_a_share_of_the_time_and_memory_is_first(monkeypatch):

@@ -494,6 +494,15 @@ form.xoxd-busy #send_search::after {
 	font-size: 1.5rem;
 }
 
+/* Phones: the name wraps before the two icons at the end of its row. */
+@media screen and (max-width: 50em) {
+	.page_with_header .xoxd-wordmark {
+		display: block;
+		width: fit-content;
+		max-width: calc(100% - 7.5rem);
+	}
+}
+
 /* The footer row on every page: xoxd.ai, the Great Falls Tool Bus and About
  * (TIN-9053). It replaces upstream's "Powered by SearXNG" row, which is on
  * the About page now. */

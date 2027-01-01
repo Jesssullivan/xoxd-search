@@ -519,9 +519,8 @@ whose agents use a remote MCP broker.
 - The set-up lines are the `SNIPPET_` constants in `agent_docs.py`. The README
   and the skill carry the same text.
 - The pages name a hosted MCP address only when `XOXD_MCP_PUBLIC_URL` is set.
-- They name no quota number. They say that searches are cached for up to 24
-  hours, the longest time in `cache.CATEGORY_TTLS`. The full statement of what
-  the service keeps is still Jess's to write (`brand.STORAGE_NOTE`).
+- They name no quota number and do not say how long anything is kept. What the
+  service keeps is Jess's to write (`brand.STORAGE_NOTE`).
 - `/search?format=json` keeps SearXNG's shape and holds no local item. A program
   reads those at `/local/search.json`. See "Near you in Lewiston-Auburn".
 - `//tests:agent_docs_test` holds the paths, tools, snippets and the page.
@@ -732,7 +731,8 @@ publishes its public tool list and its notices as two JSON feeds.
   that means much else (`local.GENERAL`), such as "router", "square" or
   "metal", is not strong alone. It is when the query is the tool's own name or
   asks to borrow: "dry bag", "borrow a router". A new
-  source is a provider in its own file and one line in `local.PROVIDERS`.
+  source is a provider in its own file and one line in `local.PROVIDERS`. One
+  that could not finish raises `local.Incomplete` with the items it has.
 - `gftb` stays `disabled: true` in the general search. Turning it on there
   would switch the result cache off for every search (`SITE_ENGINES`).
 - The club site's own footer search (gftb-site `src/lib/site-search.ts`) drops
@@ -1053,8 +1053,13 @@ off in the preferences, and then no query is read as local either.
   block first for a search for events, else strong matches first. Each says
   whether its match is strong and whether it is on the days asked for. News has
   no excerpt there. It adds no tool by meaning. It has 4 lookups at a time of
-  its own and shares the limit per address of the site search widget. Off, late
-  or failed lookups answer 503. `//tests:local_api_test` holds it.
+  its own and shares the limit per address of the site search widget. A lookup
+  that is off or late answers 503. So does one with no item to show when a
+  provider failed, could not finish or had no time (`LocalAnswer.missed`). With
+  items it answers 200 and `"partial": true`. An empty 200 means that every
+  provider answered. A late embedder does not count, and neither does a site
+  with no database set. `partial` is a key of the answer. `agent_contract.json`
+  holds arguments only, so it stays as it was. `//tests:local_api_test` holds it.
 - **Jobs and other names.** "cut plywood" and "power saw" show the saws under
   "Tools that may help". The query must be another name of the kind of tool, or
   start with a verb of one of its jobs in `xoxd_search/sources/jobs.py` and name

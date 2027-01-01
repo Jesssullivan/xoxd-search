@@ -146,7 +146,7 @@ def agents_md(hosted: str = "") -> str:
 
 ## Use it over MCP
 
-{_hosted(hosted)} The commands below need `uv`.
+{_hosted(hosted)} The commands below need `uv` and `git`.
 
 Claude Code:
 
@@ -214,6 +214,8 @@ curl -A "my-agent/1.0" "{SITE}{local_index.STATUS_PATH}"
 - `match` is `strong` when the item answers the query itself. `related` means that it only shares words or a purpose with the query. It is not an answer.
 - `in_asked_days` is false when the query names days and the event is on another day. It is null when the query names no days.
 - `elsewhere` is true when the query names another place. Then there are no items.
+- `partial` is true when a part of the local search failed. There may be more than the items show.
+- A 503 means that the local search failed or is off. It does not mean that nothing is on.
 - "LA" means Lewiston-Auburn in a local search. A web search from a program sends it as typed.
 - News has a headline and a link and no excerpt.
 - Ask for the local sources before you say that nothing is on. A source can be stale.
@@ -228,9 +230,9 @@ curl -A "my-agent/1.0" "{SITE}{local_index.STATUS_PATH}"
 ## Limits and manners
 
 - One request for one person's question is use. Harvesting is not.
-- There is no promised quota. A 429 means wait for the seconds in `Retry-After`, then try once.
+- There is no promised quota. A 429 means wait for the seconds in `Retry-After`, or a minute when there is none, then try once.
 - A query with `!!` answers with a redirect to another site. Do not follow it.
-- Searches and their results are kept in a cache for up to 24 hours. Put no private details in a query.
+- Put no private details in a query.
 
 ## Source and licence
 

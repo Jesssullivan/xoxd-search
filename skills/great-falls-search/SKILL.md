@@ -37,6 +37,7 @@ A client may show these names with a prefix, such as `mcp__great-falls-search__s
 - `match` is `strong` or `related`. A related item is not an answer. Say that it is only near the question.
 - `in_asked_days` false means that the event is on another day than the one asked for.
 - `elsewhere` true means that the query names another place. Use `search_web`.
+- `partial` true means that a part of the local search failed. Say that there may be more.
 - Before you say that nothing is on, check `local_sources` for a stale or failing source.
 - Confirm a loan or an event at its link before the person relies on it.
 

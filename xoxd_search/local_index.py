@@ -702,11 +702,20 @@ class LocalIndex:
         self._failures = 0
         self._failed_at = float("-inf")
         self._lock = threading.Lock()
+        # Whether a statement of the lookup on this thread gave no answer.
+        self._lookup = threading.local()
         # The embed client itself refuses a call past its in-flight cap.
         self._embeds = concurrent.futures.ThreadPoolExecutor(2, thread_name_prefix="xoxd-local-embed")
 
     def _run(self, sql: str, params: dict[str, t.Any], deadline: float) -> list[tuple] | None:
-        """The rows of one leg inside the deadline, or None on any failure."""
+        """The rows of one leg inside the deadline, or None on any failure,
+        which :meth:`answer` then reports."""
+        rows = self._ask(sql, params, deadline)
+        if rows is None:
+            self._lookup.missed = True
+        return rows
+
+    def _ask(self, sql: str, params: dict[str, t.Any], deadline: float) -> list[tuple] | None:
         started = self._clock()
         left = deadline - started
         if left < MIN_LEG_SECONDS or started < self._off_until:
@@ -785,6 +794,16 @@ class LocalIndex:
             call.cancel()
             log.debug("local neighbours skipped: %s", exc.__class__.__name__)
             return None
+
+    def answer(self, query: str, limit: int, deadline_s: float) -> list[LocalItem]:
+        """:meth:`items`, or ``local.Incomplete`` with them when a statement
+        failed, was late or was not sent. A late or failed embedder does not
+        count: the neighbours are an extra."""
+        self._lookup.missed = False
+        found = self.items(query, limit, deadline_s)
+        if self._lookup.missed:
+            raise local.Incomplete(found)
+        return found
 
     def items(self, query: str, limit: int, deadline_s: float) -> list[LocalItem]:
         deadline = self._clock() + deadline_s
@@ -917,10 +936,17 @@ def _index() -> LocalIndex | None:
 
 
 def stored_items(query: str, lang: str, limit: int, deadline_s: float) -> list[LocalItem]:
-    """The provider over ``local_docs``. Empty without a database. ``lang`` is
+    """The provider over ``local_docs``. Empty when no database is set.
+    ``local.Incomplete`` when one is set and did not answer in full. ``lang`` is
     not used: the stored text is English and the neighbours cross languages."""
+    from . import runtime  # pylint: disable=import-outside-toplevel
+
     index = _index()
-    return [] if index is None else index.items(query, limit, deadline_s)
+    if index is not None:
+        return index.answer(query, limit, deadline_s)
+    if runtime.config().pg_url:  # its pool could not be made
+        raise local.Incomplete([])
+    return []
 
 
 def near_tools(vec: t.Sequence[float] | None, key: str | None, deadline_s: float) -> list[LocalItem]:

@@ -672,6 +672,43 @@ def test_it_is_a_provider_of_local_lookup():
         runtime.reset()
 
 
+def test_a_database_that_is_set_but_has_no_pool_is_incomplete(monkeypatch):
+    monkeypatch.setattr(runtime, "pool", lambda: None)
+    monkeypatch.setattr(runtime, "config", lambda: type("Config", (), {"pg_url": "postgresql:///x"}))
+    with pytest.raises(local.Incomplete):
+        li.stored_items("drill", "en", 5, 0.1)
+
+
+def missed(ix, query="drill", seconds=1.0):
+    """The items of a lookup that reports a failure."""
+    with pytest.raises(local.Incomplete) as caught:
+        ix.answer(query, 5, seconds)
+    return caught.value.items
+
+
+def test_a_lookup_says_when_a_statement_gave_no_answer():
+    drill = row(1, 1, 1, 1, 1, title="Drill")
+    assert missed(index({li.WORDS_SQL: UndefinedTable()})) == []
+    assert missed(index({li.LIST_SQL: OSError()}), "events") == []
+    assert [i.title for i in missed(index({li.WORDS_SQL: [drill], li.TYPO_SQL: OSError()}))] == ["Drill"]
+    assert missed(index({li.WORDS_SQL: [drill]}), seconds=0.0) == []
+    rested = index({li.WORDS_SQL: [drill]})
+    rested._off_until = float("inf")
+    assert missed(rested) == []
+
+
+def test_a_lookup_that_found_nothing_is_complete():
+    ix = index({li.LIST_SQL: OSError()})
+    assert missed(ix, "events") == []
+    # The failure of one lookup is not that of the next on the same thread.
+    assert ix.answer("drill", 5, 1.0) == [] and index().answer("news", 5, 1.0) == []
+
+
+def test_a_late_embedder_is_no_failure():
+    ix = index({li.WORDS_SQL: [row(1, 1, 1, 1, 0)]}, Embedder(0.3))
+    assert ix.answer("plywood near me", 5, 0.2)
+
+
 def test_near_tools_ask_no_embedder_and_read_the_cached_vector(monkeypatch):
     class Packed:
         def near(self, vec, until):

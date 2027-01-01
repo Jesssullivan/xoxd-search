@@ -14,7 +14,7 @@ import jinja2
 import pytest
 import yaml
 
-from xoxd_search import agent_docs, brand, cache, default_engine, local_api, local_block, pilot, site_meta
+from xoxd_search import agent_docs, brand, default_engine, local_api, local_block, pilot, site_meta
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -115,10 +115,15 @@ def test_the_notes_are_short_and_in_house_style():
 
 
 def test_the_notes_say_what_the_service_does():
-    assert "There is no promised quota. A 429 means wait for the seconds in `Retry-After`" in NOTES
-    # "up to 24 hours" is the longest life of a stored search.
-    assert "kept in a cache for up to 24 hours" in NOTES
-    assert max(cache.CATEGORY_TTLS.values()) == 24 * 3600 and cache.DEFAULT_TTL <= 24 * 3600
+    assert "There is no promised quota. A 429 means wait for the seconds in `Retry-After`, or a minute when there is none" in NOTES
+    assert "need `uv` and `git`" in NOTES and "`partial` is true" in NOTES
+
+
+def test_the_notes_do_not_say_how_long_anything_is_kept():
+    """That text is the owner's to write (``brand.STORAGE_NOTE``)."""
+    assert "- Put no private details in a query.\n" in NOTES
+    for name, text in DOCS.items():
+        assert not re.search(r"\b(hours?|days? old|cached?|kept|stored?|retain\w*|delet\w*|logs?|logged)\b", text, re.I), name
 
 
 # --- the hosted address ------------------------------------------------------------
@@ -244,6 +249,12 @@ def test_code_scrolls_in_its_own_box():
     assert "overflow-x: auto;" in rule(".xoxd-agents pre")
     # Upstream sets pre-wrap on "pre code" itself.
     assert "white-space: pre;" in rule(".xoxd-agents pre code")
+
+
+def test_the_site_name_ends_before_the_icons_on_a_phone():
+    start = CSS.index("the name wraps before the two icons")
+    rule = CSS[start : CSS.index("\n}", start)]
+    assert "@media screen and (max-width: 50em)" in rule and "max-width: calc(100% - 7.5rem);" in rule
 
 
 def test_agents_md_of_the_repository_names_it_all():
