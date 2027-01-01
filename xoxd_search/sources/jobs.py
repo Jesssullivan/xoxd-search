@@ -71,7 +71,8 @@ class Kind:
 
 
 _WOOD = "wood plywood board lumber 2x4 plank"
-_ON_A_WALL = "wall drywall straight level"
+_ON_A_WALL = "wall drywall"
+_STRAIGHT = _ON_A_WALL + " straight level"  # a job for the level and not the drill
 _CLOTHES = "clothes shirt pants jeans dress skirt coat jacket"
 _CLOTH = _CLOTHES + " curtain fabric quilt"
 
@@ -144,8 +145,8 @@ KINDS: tuple[Kind, ...] = (
         r"\blevel\b",
         "laser line, line laser",
         jobs=(
-            _job("hang mount put install level", "shelf shelves cabinet", extra=_ON_A_WALL),
-            _job("hang mount level", "picture mirror", extra=_ON_A_WALL),
+            _job("hang mount put install level", "shelf shelves cabinet", extra=_STRAIGHT),
+            _job("hang mount level", "picture mirror", extra=_STRAIGHT),
             _job("draw mark", "line", "wall", "straight level"),
         ),
         words="tile",

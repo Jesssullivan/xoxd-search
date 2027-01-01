@@ -471,6 +471,7 @@ def able(query, names):
         ("fix a torn shirt", {"Sewing machine"}),
         ("hang a shelf", {"DeWalt Cordless Drill (18v)", "Laser Level"}),
         ("best way to cut plywood", {"Circular Saw", "Circular saw", "Hand saw", "Jigsaw", "Rotosaw", "Sawzall"}),
+        ("hang pictures straight", {"Laser Level"}),
         ("screw in the wall", {"DeWalt Cordless Drill (18v)"}),
         ("canning tomatoes", {"4-Piece Canning Supply"}),
         # Nothing on the list is for these.
