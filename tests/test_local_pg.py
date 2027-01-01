@@ -25,9 +25,13 @@ ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT))
 
 URL = os.environ.get("XOXD_TEST_PG_URL", "")
-if not URL:
-    pytest.skip("XOXD_TEST_PG_URL is not set", allow_module_level=True)
-psycopg = pytest.importorskip("psycopg")
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+# Each test skips itself. A skip of the whole module collects nothing, pytest
+# then exits 5, and Bazel reads that as a failure.
+pytestmark = pytest.mark.skipif(not URL or psycopg is None, reason="XOXD_TEST_PG_URL or psycopg is missing")
 
 from xoxd_search import ingest, migrate, runtime  # noqa: E402
 from xoxd_search.local import STRONG  # noqa: E402
