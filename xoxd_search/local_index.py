@@ -51,13 +51,12 @@ import logging
 import os
 import re
 import socket
-import statistics
 import threading
 import time
 import typing as t
 
 from . import config as _config
-from . import day_words, local, match, toolbus, zone
+from . import day_words, local, match, tool_examples, toolbus, zone
 from .embed import EmbedClient, normalize_query, vector_literal
 from .gftb import _Watchdog
 from .local import STRONG, LocalItem
@@ -171,24 +170,11 @@ ORDER BY d.distance, d.id
 LIMIT {NEAR_ROWS}
 """
 
-# Every live tool and its cosine similarity to the query, NULL for one with no
-# vector. The query's vector is the one the result cache asked for. On an exact
-# hit the cache asks for none, and the stored row holds it.
-TOOLS_SQL = f"""
-WITH q AS MATERIALIZED (
-    SELECT COALESCE(%(vec)s::halfvec, (
-        SELECT query_embedding FROM searxng_cache WHERE query_hash = %(key)s AND embed_model = %(model)s
-    )) AS vec
-)
-SELECT {_COLUMNS}, CASE WHEN d.embed_model = %(model)s THEN 1 - (d.embedding <=> q.vec) END AS near
-FROM q CROSS JOIN local_docs d
-WHERE q.vec IS NOT NULL AND d.kind = 'tool' AND d.expires_at > now()
-ORDER BY d.id
+# The vector of a search that the result cache answered by an exact hit.
+CACHED_VECTOR_SQL = """
+SELECT query_embedding::text FROM searxng_cache
+WHERE query_hash = %(key)s AND embed_model = %(model)s AND query_embedding IS NOT NULL
 """
-# With fewer tools the middle of the list says nothing. With many that have no
-# vector yet, as after a change of the words, the best one may be missing.
-MIN_TOOLS = 5
-MIN_EMBEDDED = 0.9
 
 # Titles of government meetings. They are open to the public and few people who
 # ask what is on mean them, so they come after everything else unless the query
@@ -538,16 +524,6 @@ def read_query(query: str, now: dt.datetime) -> Ask:
 
 
 # --- ranking ------------------------------------------------------------------
-
-
-def ahead(near: t.Sequence[float], floor: float, margin: float) -> list[int]:
-    """The places in ``near``, best first, of the tools whose similarity is at
-    least ``floor`` and leads the median of all of them by ``margin``.
-    ``tests/relevance/near_grid.py`` measures the two numbers with it."""
-    if len(near) < MIN_TOOLS:
-        return []
-    least = max(floor, statistics.median(near) + margin)
-    return sorted((at for at, value in enumerate(near) if value >= least), key=lambda at: -near[at])
 
 
 # (lowest, span) of the scores of sure and of other matches.
@@ -963,19 +939,10 @@ class LocalIndex:
                 ranked[n] = hit
         return [_item(h.row, score) for h, score in zip(ranked[:limit], scores)]
 
-    def near_tools(
-        self, vec: t.Sequence[float] | None, key: str | None, floor: float, margin: float, deadline_s: float
-    ) -> list[LocalItem]:
-        """The tools clearly nearest to ``vec``, or to the vector of the cache
-        row ``key``. It never asks the embedder. None is strong."""
-        params = {"vec": vector_literal(vec) if vec is not None else None, "key": key, "model": self.space}
-        rows = self._run(TOOLS_SQL, params, self._clock() + deadline_s) or []
-        known = [row for row in rows if row[9] is not None]
-        if len(known) < MIN_EMBEDDED * len(rows):
-            return []
-        best = [known[at] for at in ahead([float(row[9]) for row in known], floor, margin)]
-        cards = local.listed_tools(row[4] for row in best)
-        return [_item(row, local.ABLE) for row in best] if cards is None else cards
+    def cached_vector(self, key: str, deadline_s: float) -> list[float] | None:
+        """The vector stored in the cache row ``key``, of this space only."""
+        rows = self._run(CACHED_VECTOR_SQL, {"key": key, "model": self.space}, self._clock() + deadline_s)
+        return json.loads(rows[0][0]) if rows else None
 
     def _listing(self, ask: Ask, params: dict[str, t.Any], limit: int, deadline: float) -> list[LocalItem]:
         if ask.kind is None:
@@ -1053,15 +1020,28 @@ def stored_items(query: str, lang: str, limit: int, deadline_s: float) -> list[L
 
 
 def near_tools(vec: t.Sequence[float] | None, key: str | None, deadline_s: float) -> list[LocalItem]:
-    """:meth:`LocalIndex.near_tools` by the process's settings. Empty while
-    ``XOXD_LOCAL_TOOL_NEAR`` is off."""
+    """The listed tools of the kind whose example searches are nearest to
+    ``vec``, or to the vector of the cache row ``key``. It never asks the
+    embedder, and none is strong. Empty while ``XOXD_LOCAL_TOOL_NEAR`` is off
+    and when the time is up."""
     from . import runtime  # pylint: disable=import-outside-toplevel
 
     cfg = runtime.config()
-    index = _index() if cfg.local_tool_near else None
-    if index is None or (vec is None and key is None):
+    if not cfg.local_tool_near:
         return []
-    return index.near_tools(vec, key, cfg.local_tool_floor, cfg.local_tool_margin, deadline_s)
+    until = time.monotonic() + deadline_s
+    if vec is None and key is not None:
+        index = _index()
+        vec = index.cached_vector(key, deadline_s) if index is not None else None
+    tools = local.listed_tools() if vec is not None else []
+    if not tools:
+        return []
+    near = tool_examples.load(cfg.embed_space).near(vec, until)
+    if near is None:
+        return []
+    names = [tool.title for tool in tools]
+    numbers = (cfg.local_tool_floor, cfg.local_tool_gap)
+    return [tools[at] for at in tool_examples.chosen(near, names, *numbers, cfg.local_tool_langs)]
 
 
 # --- the status ---------------------------------------------------------------

@@ -13,6 +13,8 @@ import os
 import re
 import typing as t
 
+from . import tool_examples
+
 EMBED_MODEL = "bge-m3-q8_0"
 EMBED_DIMENSIONS = 1024
 
@@ -262,13 +264,17 @@ class Config:
     # it the page shows no local part.
     local_timeout: float = 0.2
     # Tools by meaning (XOXD_LOCAL_TOOL_NEAR), for a search no word rule
-    # answers. The best tool must have at least this cosine similarity to the
-    # query and lead the median tool by this margin. On January 1, 2027 no pair
-    # found a need without a false block, so there is no default: turning it
-    # on without both is refused.
+    # answers. The mean cosine similarity of the two nearest example searches of
+    # one kind of tool must be at the floor or above and lead every other kind,
+    # the counter-examples among them, by the gap. Both are settled only with
+    # the file of vectors, so there is no default: turning it on without them
+    # is refused. Only searches and examples in
+    # local_tool_langs open the block: nobody has reviewed the other languages.
+    # See tool_examples.py.
     local_tool_near: bool = False
     local_tool_floor: float = 0.0
-    local_tool_margin: float = 0.0
+    local_tool_gap: float = 0.0
+    local_tool_langs: tuple[str, ...] = ("en",)
 
     # The site search: pages one crawl reads, and the origin whose pages may
     # read the widget's JSON ("" for none). See "Site search widget".
@@ -373,7 +379,8 @@ class Config:
             local_timeout=_float(env, "XOXD_LOCAL_TIMEOUT", cls.local_timeout),
             local_tool_near=_bool(env, "XOXD_LOCAL_TOOL_NEAR", cls.local_tool_near),
             local_tool_floor=_float(env, "XOXD_LOCAL_TOOL_FLOOR", cls.local_tool_floor),
-            local_tool_margin=_float(env, "XOXD_LOCAL_TOOL_MARGIN", cls.local_tool_margin),
+            local_tool_gap=_float(env, "XOXD_LOCAL_TOOL_GAP", cls.local_tool_gap),
+            local_tool_langs=tool_examples.parse_langs(env.get("XOXD_LOCAL_TOOL_LANGS", "en")),
             gftb_max_pages=gftb_max_pages(env),
             gftb_widget_origin=parse_widget_origin(env.get("XOXD_GFTB_WIDGET_ORIGIN", cls.gftb_widget_origin)),
         )
@@ -383,8 +390,8 @@ class Config:
     def validate(self) -> None:
         if not 0.0 < self.local_timeout <= 1.0:
             raise ValueError("XOXD_LOCAL_TIMEOUT must be above 0 and at most 1 second")
-        if self.local_tool_near and not (0.0 < self.local_tool_floor < 1.0 and 0.0 < self.local_tool_margin < 1.0):
-            raise ValueError("XOXD_LOCAL_TOOL_NEAR needs XOXD_LOCAL_TOOL_FLOOR and XOXD_LOCAL_TOOL_MARGIN between 0 and 1")
+        if self.local_tool_near and not (0.0 < self.local_tool_floor < 1.0 and 0.0 < self.local_tool_gap < 1.0):
+            raise ValueError("XOXD_LOCAL_TOOL_NEAR needs XOXD_LOCAL_TOOL_FLOOR and XOXD_LOCAL_TOOL_GAP between 0 and 1")
         if not 1 <= self.gftb_max_pages <= GFTB_MAX_PAGES_CEILING:
             raise ValueError(f"XOXD_GFTB_MAX_PAGES must be 1 to {GFTB_MAX_PAGES_CEILING}")
         if parse_widget_origin(self.gftb_widget_origin) != self.gftb_widget_origin:

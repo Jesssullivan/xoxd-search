@@ -152,9 +152,10 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_GFTB_WIDGET_ORIGIN` | The one origin whose pages may read the site search widget's JSON, default `https://greatfallstoolbus.org`. Empty: none. A wildcard, a list, a path, a port, `http` and the members host are refused at start. See "Site search widget" |
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
-| `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the tools nearest in meaning. It needs the next two, and the process does not start without them. See "Near you in Lewiston-Auburn" |
-| `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of a tool shown by meaning. No default, because no value measured so far is free of false blocks |
-| `XOXD_LOCAL_TOOL_MARGIN` | How far that similarity must lead the median of all listed tools, 0 to 1. No default, for the same reason |
+| `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the kind of tool whose example searches are nearest in meaning. It needs the next two and `xoxd_search/tool_examples.vec`, and the process does not start without them. See "Near you in Lewiston-Auburn" |
+| `XOXD_LOCAL_TOOL_FLOOR` | The least mean cosine similarity, 0 to 1, of the two nearest example searches of the kind shown. No default. Measured for the file in the tree: `0.70` |
+| `XOXD_LOCAL_TOOL_GAP` | How far that mean must lead the same mean of every other kind and of the counter-examples, 0 to 1. No default. Measured for the file in the tree: `0.05` |
+| `XOXD_LOCAL_TOOL_LANGS` | The languages that may open the block by meaning, comma separated from `en`, `es`, `fr`, `pt`, `so` and `ar`. Default `en`: nobody has reviewed the others. A visitor's search language or a word that only examples of another language have keeps it shut |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
@@ -1034,20 +1035,53 @@ off in the preferences, and then no query is read as local either.
   board", "plywood", "slow cooker recipe", "best cordless drill" and "cut hair"
   show none. "tighten a bolt" and "clean up sawdust" show none until the Tool
   Bus lists a wrench and a vacuum.
-- **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. Keep it off:
-  measured with real vectors on January 1, 2027, no floor and margin found a need
+- **Tools by meaning.** Off until `XOXD_LOCAL_TOOL_NEAR` is set. When no word
+  rule opens the block, the page compares the search with the example searches
+  in `xoxd_search/tool_examples.json`. The score of a kind is
+  the mean of its two nearest examples, and the counter-examples are a kind like
+  the others. "Tools that may help" opens for the best kind when its score is at
+  the floor or above and leads every other kind by the gap.
+  It starts no embed call: it takes the vector that the result cache already has
+  for the search, or the one in the cached row on an exact hit. A late vector, a
+  late database and a tool list that was not read yet leave the strip.
+  A kind that nobody lists, such as the wrench or the table saw, counts as a
+  counter-example. The rule before this one compared a search with the tools'
+  own texts. Measured on January 1, 2027, no floor and margin of it found a need
   without a false block. 0.52 and 0.10 found 11 of 20 needs with 8 false of 38.
-  When no word
-  rule opens the block, the page asks for the tools nearest to the query. It
-  starts no embed call: it takes the vector that the result cache already has
-  for the search, or the one in the cached row on an exact hit. "Tools that may
-  help" opens when the best tool is at the floor or above and leads the median
-  of all tools by the margin. A late vector, a late database and a list of which
-  more than a tenth has no vector leave the strip.
+- **Languages that may open.** Only those of `XOXD_LOCAL_TOOL_LANGS`, English by
+  default. `tool_examples.may_open` reads the search language and the words of
+  the search, and examples of tools in other languages do not vote.
+  Counter-examples in all six languages can keep the block shut.
+- **The example searches.** They are this repository's own and hold no
+  visitor's search. The five languages that are not English need a native
+  reader. Their vectors ship as `xoxd_search/tool_examples.vec`, one byte a
+  value, and not in `local_docs`: the texts, the vectors and the measured
+  numbers then change in one commit, and no run of the reader can leave half of
+  them in place. The file starts with a sha256 of the rest of it and names its
+  embedding space and the sha256 of its texts. The process does not start on a
+  changed byte, on another space or on changed texts. It is
+  1.2 MB. A process reads it in about 50 ms, holds 5 MB more and compares a
+  search in about 5 ms.
+- **Turn tools by meaning on.** Set `XOXD_LOCAL_TOOL_NEAR=true`,
+  `XOXD_LOCAL_TOOL_FLOOR=0.70` and `XOXD_LOCAL_TOOL_GAP=0.05`, and leave
+  `XOXD_LOCAL_TOOL_LANGS` at `en`. The embedder and its space
+  `bge-m3-q8_0` must be set too. A search such as "serve hot soup at a
+  church supper" then shows "Tools that may help" above the web results, with up to
+  four tools to borrow. Any other search keeps the page it has today. A late
+  vector or a slow database also leaves the page as it is. Remove the first
+  setting to turn it off.
+- **What no example may ask for.** Demolition in a house that may hold lead or
+  asbestos, a wall that may bear weight or hold wires, pallets for a fire, work
+  at height, a job for a bit or a blade that nobody lists, and a night outside,
+  which a person without a home may search for. English examples of these are
+  counter-examples now or are gone. Search for more of them before a new example goes in.
+- **The deny list.**
   `xoxd_search/sources/unsafe.py` is asked first. It keeps out gas, asbestos,
   lead, old finishes, paint, live wires, food preserving, weapons and tree
-  felling in the site's six languages. A search in any other language is not
-  caught. The words that are not English need native review.
+  felling in the site's six languages, and cutting tile or glass and a bare
+  "cut metal" in English, which needs a blade or a bit that nobody
+  lists. A search in any other language is not caught. The words that are not
+  English need native review.
 - **Links.** `xoxd_search/links.py` holds the LA Metro Chamber's name and home
   page for a search such as "chamber of commerce", until the Chamber gives a
   feed.
@@ -1095,10 +1129,17 @@ off in the preferences, and then no query is read as local either.
   open rows, and score the held ones with `--held` once, at the end. Rows
   marked `written by another person` come from a reader who had not seen the
   table.
-- **Measure the floor and the margin.** `tests/relevance/near_grid.py texts`
-  prints each text to embed, as the live code builds it. `grid` takes the file
-  with a bge-m3 vector on each row and counts needs found and false blocks for
-  each floor and margin on one half. `held` scores the other half once.
+- **Measure the two numbers.** `tests/relevance/near_grid.py texts` prints each
+  text to embed: the examples and the test queries that reach the vector. `grid`
+  takes the file with a bge-m3 vector on each row and counts needs found, wrong
+  tools and false blocks for each floor and gap on the open rows. It also scores
+  each kind at the point chosen without that kind, a fairer guess than the best
+  cell. `blind` scores rows that nobody has tuned on. Run it once for a set.
+  `pack` writes `xoxd_search/tool_examples.vec`. `blind.jsonl` is spent: on
+  January 1, 2027 it gave 36 of 77 needs found, no wrong tool and no false block
+  of 158 at 0.70 and 0.05. With the unsafe examples taken out it gives 33.
+  `relevance_test` holds that as a floor, with the
+  vectors of its rows in `blind.vec`, which `keep` writes.
 
 ### Site search page
 

@@ -1,0 +1,2 @@
+# Packed vectors. Git takes them for text when no byte is zero.
+*.vec binary
