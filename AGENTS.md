@@ -153,9 +153,10 @@ The Deployment (blahaj `tofu/stacks/searxng`) sets these variables:
 | `XOXD_LOCAL` | `true`, the default: the local block and strip, "LA" as Lewiston-Auburn and the local suggestions. `false` turns all of it off. See "Near you in Lewiston-Auburn" |
 | `XOXD_LOCAL_TIMEOUT` | Seconds the local lookups may hold a result page, both together, default 0.2, at most 1. Past it the page shows no local part |
 | `XOXD_LOCAL_TOOL_NEAR` | `false`, the default. `true`: a search that no word rule answers may show the kind of tool whose example searches are nearest in meaning. It needs the next three and `xoxd_search/tool_examples.vec`, and the process does not start without them. See "Near you in Lewiston-Auburn" |
-| `XOXD_LOCAL_TOOL_K` | How many of the nearest example searches vote, 1 to 25. More than half must be of one kind of tool. No default, because it is not measured |
+| `XOXD_LOCAL_TOOL_K` | How many of the nearest example searches vote, 1 to 25. More than half must be of one kind of tool. No default, because it is settled only with the file of vectors |
 | `XOXD_LOCAL_TOOL_FLOOR` | The least cosine similarity, 0 to 1, of the nearest example of that kind. No default, for the same reason |
 | `XOXD_LOCAL_TOOL_GAP` | How much nearer that example must be than the nearest counter-example, 0 to 1. No default, for the same reason |
+| `XOXD_LOCAL_TOOL_LANGS` | The languages that may open the block by meaning, comma separated from `en`, `es`, `fr`, `pt`, `so` and `ar`. Default `en`: nobody has reviewed the others. A visitor's search language or a word that only examples of another language have keeps it shut |
 | `XOXD_LOCAL_NEAR_DISTANCE` | Cosine distance past which a neighbour in the local index is not shown, default 0.45. Not measured on live queries. See "Local index" |
 | `XOXD_FEEDBACK_INTENT` | The handler lane the form sends, default `services`. A value the bounds copy does not list is `services` |
 
@@ -732,14 +733,23 @@ processes. `xoxd_search/local_index.py` is the provider
   Metro Chamber need a permission first. Auburn's news, parking and trash pages
   have no feed.
 - Lewiston Public Library comes from the event list of its site's JSON API, in
-  the order of the last change, so one page holds all that is to come. An event
-  with many days is stored for its next one. The City of Auburn's calendar is the
-  JSON its public calendar page loads. `sources/auburn.py` keeps the next
-  meeting of each name and reads one kind of series, "the third Tuesday of each
-  month". Any other series shows its first day alone.
+  the order of the last change, so one page holds all that is to come. The City
+  of Auburn's calendar is the JSON its public calendar page loads.
+- Each coming day of an event is a row, up to 400 days ahead and 60 days for
+  one event. `sources/series.py` reads daily, weekly, monthly and yearly rules.
+  A rule it does not read gives the first day alone. An event held every day
+  meets the cap of 60, so a day after that may say that nothing is listed. A
+  library event has one page for all its days, so each row's link ends in "#"
+  and the day. Each statement gives the first day it may of one title and
+  source, so a list shows an event once.
+- One date no calendar holds drops its row and not the source. Titles and
+  places are cut at 200 characters, and a character PostgreSQL does not store is
+  cut out.
 - A calendar title that says "closed", "cancelled" or the like is a notice, so
-  no list of events holds it. The paragraph of an event's text that has a mail
-  address or a phone number is left out whole, since a name stands beside it.
+  no list of events holds it. The paragraph of a library or an
+  Auburn event that has a mail address, a phone number or an extension is left
+  out whole, since a name stands beside it. So is one with a mail or phone link,
+  whose words may be the name alone.
 - The City of Lewiston's Alert Center is read every 30 minutes. An alert goes at
   most 3 hours after the feed last held it, so a parking ban that is over does
   not stay. The feed was empty on January 1, 2027, also while the site showed an
@@ -763,7 +773,10 @@ processes. `xoxd_search/local_index.py` is the provider
   why. A row whose vector fails is followed by one call for a known text. When
   that one answers, the row is skipped and the next row is asked for. A refusal
   or a fault of the network ends the step. Both calls count toward the 60 of a
-  run, so 30 rows that always fail would still hold back the rest.
+  run. The step ends after 5 skipped rows, after 180 seconds or when the run is 400 seconds
+  old, so a half outage leaves the job inside its 480 seconds. The rows come in
+  no fixed order, so the same bad ones do not stand before all others. The days
+  of one event share one call and one vector.
 - `python -m xoxd_search.ingest` runs the due readers once. A failed source
   keeps its last good rows until they expire. So does one that answers with no
   item at all. The status names it under `empty`, and it is no failure. Only a
@@ -790,7 +803,14 @@ processes. `xoxd_search/local_index.py` is the provider
   everyday words, such as "Teen Video Games" and "Library CLOSED for Memorial
   Day". They are strong only when the query says the whole title, names this
   area, asks for events or has a word for a public meeting, the library or the
-  city's offices.
+  city's offices. "video games" with "teen", "near me" or "events" is not enough,
+  and neither is "working group" alone or a "group" of another sort.
+- A query that names one of the two cities is not answered by the other. An
+  item belongs to the cities in its title, its place and its source
+  (`local_index._CITY_OF`), and one of the other city alone is never strong. A
+  list starts with the city that was named. A body of both, "LA" or "LACFB" in
+  the title, belongs to both.
+- Closings answer by date, the soonest first.
 - The deadline holds when the database says nothing: a watchdog shuts the
   connection's socket. That, any other database error and a pool that gives no
   connection count as failures in a statement that had 0.05 seconds or more.
@@ -805,8 +825,8 @@ processes. `xoxd_search/local_index.py` is the provider
 - "LA events" and "news" have no word to match. They list the next events or
   the newest news, with every source in turn. "this
   weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
-  that names days gets those days, and when nothing is on then the next
-  events, none of them strong. `local_index.days_asked` gives a caller the
+  that names days gets those days and after them the next
+  events, none of which is strong. `local_index.days_asked` gives a caller the
   days. "live music" and "concerts" list the events with a word for music in
   the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
   "lewiston" and "auburn" are put right. "lewistown" is a town of its own and
@@ -981,9 +1001,14 @@ off in the preferences, and then no query is read as local either.
   the sidebar, so a phone shows them before the Wikipedia box. There the block
   shows its first 2 items and the strip one event. A long title in the strip is
   shortened at a word and wraps.
-- **Days.** A search for events that names days shows the events of those days.
-  With none it says "Nothing is listed for those days. The next events:", or
-  "for that day", and shows the next ones with their dates.
+- **Days.** A search for events that names days shows the events of those days
+  and fills the block with the next ones, under the line "The next events:". With
+  none on those days it says "Nothing is listed for those days. The next
+  events:", or "for that day". It says so only when the query asks for events of
+  any sort in both cities. For "concerts tomorrow" or "events in auburn
+  tomorrow" the line is "The next events:". A month shows at most two of each
+  source, so the calendar with the most days does not fill it.
+- **One city.** "auburn events" shows Auburn's events alone when there are any.
   `xoxd_search/day_words.py` puts the words for a day, a week or a weekend in
   the other five languages into English, so "eventos hoy" asks for "events
   today". A weekday, a date such as "january 4" and a month are read in English
@@ -1011,7 +1036,14 @@ off in the preferences, and then no query is read as local either.
   It starts no embed call: it takes the vector that the result cache already has
   for the search, or the one in the cached row on an exact hit. A late vector, a
   late database and a tool list that was not read yet leave the strip.
-  A kind that nobody lists, such as the wrench, counts as a counter-example.
+  A kind that nobody lists, such as the wrench or the table saw, counts as a
+  counter-example. The rule before this one compared a search with the tools'
+  own texts. Measured on January 1, 2027, no floor and margin of it found a need
+  without a false block. 0.52 and 0.10 found 11 of 20 needs with 8 false of 38.
+- **Languages that may open.** Only those of `XOXD_LOCAL_TOOL_LANGS`, English by
+  default. `tool_examples.may_open` reads the search language and the words of
+  the search, and examples of tools in other languages do not vote.
+  Counter-examples in all six languages can keep the block shut.
 - **The example searches.** They are this repository's own and hold no
   visitor's search. The five languages that are not English need a native
   reader. Their vectors ship as `xoxd_search/tool_examples.vec`, one byte a

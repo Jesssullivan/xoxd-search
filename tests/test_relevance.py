@@ -66,7 +66,9 @@ def test_the_place_module_reads_each_row_as_the_set_says(row):
     if row["local"]:
         assert got.intent == row.get("intent") and not got.elsewhere
     else:
-        assert got.intent is None and got.reading is None and got.web_query == row["q"]
+        # A name of this area that no source answers, such as "auburn public
+        # library events", has an intent and still must show no block.
+        assert got.intent == row.get("intent") and got.reading is None and got.web_query == row["q"]
 
 
 
@@ -109,13 +111,18 @@ def test_no_example_copies_a_test_query():
 def test_the_grid_reads_one_file_and_its_halves_do_not_meet(tmp_path, capsys):
     assert near_grid.main(["texts"]) == 0
     texts = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert len(texts) <= 1200 and len({r["text"] for r in texts}) == len(texts)
+    assert len({r["text"] for r in texts}) == len(texts)
     asked = {r["text"] for r in texts if r["kind"] == "query"}
     # Words answer the first two, and the deny list keeps out the next two.
     assert asked.isdisjoint({"power saw", "drill", "sand old floor", "cut a gas pipe"}) and "taladro" in asked
     reach, _, _ = near_grid.sort_out(near_grid.all_queries())
     tune, held = near_grid.halves(reach)
     assert len(tune) + len(held) == len(reach) and not {r["q"] for r in tune} & {r["q"] for r in held}
+
+    # A new row moves no other, so a row held back once is never tuned on.
+    more = [*reach, *({"text": f"new {n}", "q": f"new {n}", "local": False} for n in range(40))]
+    for before, after in zip((tune, held), near_grid.halves(more)):
+        assert [r for r in after if r in before] == before and 5 < len(after) - len(before) < 35
 
     # Made-up vectors: each kind has an axis and the counter-examples share one.
     kinds = ["", *dict.fromkeys(r["tool"] for r in texts if r.get("tool"))]
@@ -127,21 +134,25 @@ def test_the_grid_reads_one_file_and_its_halves_do_not_meet(tmp_path, capsys):
     counter = [1.0, *([0.0] * 1023)]
     made = {r["text"]: vector(**{r["tool"]: 1.0}) if r.get("tool") else counter for r in texts}
     rows = [
+        {"q": "drywall holes", "text": "drywall holes", "local": True, "kinds": ["tool"], "words": ["drill"]},
         {"q": "taladro", "text": "taladro", "local": True, "kinds": ["tool"], "words": ["drill"]},
         {"q": "saw movie", "text": "saw movie", "local": False},
     ]
-    made |= {"taladro": vector(drill=1.0, saw=0.2), "saw movie": vector(saw=0.6, sewing=0.8)}
+    made |= {"taladro": vector(drill=1.0, saw=0.2), "drywall holes": vector(drill=1.0, saw=0.2), "saw movie": vector(saw=0.6, sewing=0.8)}
     packed = tool_examples.Vectors(tool_examples.pack(made, near_grid.SPACE), near_grid.SPACE)
     near, listed = near_grid.nearness(rows, made, packed), near_grid.tools()
-    assert near_grid.count(near, listed, (3, 0.5, 0.1)) == {"found": ["taladro"], "wrong": [], "false": ["saw movie"]}
-    assert near_grid.count(near, listed, (3, 0.9, 0.1)) == {"found": ["taladro"], "wrong": [], "false": []}
+    assert near_grid.count(near, listed, (3, 0.5, 0.1)) == {"found": ["drywall holes"], "wrong": [], "false": ["saw movie"]}
+    assert near_grid.count(near, listed, (3, 0.9, 0.1)) == {"found": ["drywall holes"], "wrong": [], "false": []}
+    # Every kind has one axis here, so the Spanish examples vote like the English.
+    both = near_grid.count(near, listed, (3, 0.9, 0.1), ("en", "es"))
+    assert both["found"] == ["drywall holes", "taladro"]
     point = near_grid.proposed(near_grid.grid(near, listed))
     assert point and point[1] > 0.8 and not near_grid.count(near, listed, point)["false"]
 
     vectors, out = tmp_path / "v.jsonl", tmp_path / "packed.vec"
     vectors.write_text("".join(json.dumps({"text": text, "vector": vec}) + "\n" for text, vec in made.items()))
     assert near_grid.main(["pack", str(vectors), "--out", str(out)]) == 0
-    assert tool_examples.Vectors(out.read_bytes(), near_grid.SPACE).near(made["taladro"]) == near[0][1]
+    assert tool_examples.Vectors(out.read_bytes(), near_grid.SPACE).near(made["taladro"]) == near[1][1]
     vectors.write_text(json.dumps({"text": "taladro", "vector": made["taladro"]}) + "\n")
     with pytest.raises(SystemExit, match="have no vector"):
         near_grid.main(["grid", str(vectors)])

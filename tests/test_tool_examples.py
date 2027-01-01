@@ -19,7 +19,7 @@ ROOT = Path(__file__).absolute().parents[1]
 NAMES = [card["name"] for card in json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]]
 TABLE = json.loads(te.TEXTS.read_text(encoding="utf-8"))
 # Nobody lists one yet.
-UNLISTED = {"wrench", "vacuum", "ladder"}
+UNLISTED = {"tablesaw", "wrench", "vacuum", "ladder"}
 
 
 def test_each_kind_has_examples_in_six_languages_and_each_draft_says_so():
@@ -72,6 +72,44 @@ def test_a_kind_nobody_lists_counts_against():
     near = [0.9 if e.kind == "wrench" else 0.7 if e.kind == "drill" else 0.1 for e in te.examples()]
     assert te.chosen(near, NAMES, 3, 0.5, 0.1) == []
     assert te.chosen(near, [*NAMES, "Socket set"], 3, 0.5, 0.1) == [len(NAMES)]
+
+
+def test_only_the_languages_that_may_open_vote():
+    def near(lang):
+        return [0.9 if (e.kind, e.lang) == ("drill", lang) else 0.1 for e in te.examples()]
+
+    drill = NAMES.index("DeWalt Cordless Drill (18v)")
+    assert te.chosen(near("en"), NAMES, 3, 0.5, 0.1) == [drill]
+    assert te.chosen(near("es"), NAMES, 3, 0.5, 0.1) == []
+    assert te.chosen(near("es"), NAMES, 3, 0.5, 0.1, ("en", "es")) == [drill]
+    # A counter-example in any language keeps the block shut.
+    shut = [0.95 if (e.kind, e.lang) == (te.NONE, "so") else value for e, value in zip(te.examples(), near("en"))]
+    assert te.chosen(shut, NAMES, 1, 0.5, 0.1) == []
+
+
+@pytest.mark.parametrize(
+    "query, lang, langs, opens",
+    [
+        ("put up shelves", "all", ("en",), True),
+        ("zyzzyva gadget", "auto", ("en",), True),  # words that no example has
+        ("put up shelves", "en-US", ("en",), True),
+        ("put up shelves", "fr-CA", ("en",), False),
+        ("cortar tablas", "all", ("en",), False),
+        ("cortar tablas", "all", ("en", "es"), True),
+        ("qalabka alwaaxa", "all", ("en", "es"), False),
+        ("étagère", "all", ("en",), False),
+        ("منشار", "all", ("en",), False),
+    ],
+)
+def test_which_searches_may_open_the_block(query, lang, langs, opens):
+    assert te.may_open(query, lang, langs) is opens
+
+
+def test_the_setting_for_languages():
+    assert te.parse_langs(" en, es,en") == ("en", "es")
+    for bad in ("", "de", "en,de"):
+        with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_LANGS"):
+            te.parse_langs(bad)
 
 
 def one_axis_each():

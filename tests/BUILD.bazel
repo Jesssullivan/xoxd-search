@@ -477,6 +477,7 @@ pytest_test(
     data = [
         "fixtures/toolbus-cards.json",
         "relevance/near_grid.py",
+        "relevance/near_halves.json",
         "relevance/queries.jsonl",
         "relevance/score.py",
         "relevance/tools.jsonl",

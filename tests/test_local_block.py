@@ -122,7 +122,39 @@ def test_days_with_no_event_say_so_and_offer_the_next_ones():
     assert view["note"] == "Nothing is listed for those days. The next events:" and all(i["date"] for i in view["items"])
     assert '<p class="xoxd-local-note">Nothing is listed for those days.' in html(view)
     view = build(ask, Source(**{ask: Answer([MEETING, LATER, SUNDAY, SOON], True)}))
-    assert titles(view) == ["Art walk", "Skate day"] and view["note"] == ""
+    assert titles(view) == ["Art walk", "Skate day", "Ice festival", "City Council Workshop & Meeting"] and view["note"] == ""
+    # The next ones stand under a line of their own.
+    assert [i.get("line") for i in view["items"]] == [None, None, "The next events:", None]
+    page = html(view)
+    assert page.count("The next events:") == 1 and page.index("Skate day") < page.index("The next events:") < page.index("Ice festival")
+
+
+def test_the_line_says_nothing_is_listed_only_for_events_of_any_sort_in_both_cities():
+    for ask in ("concerts tomorrow", "events in auburn tomorrow"):
+        view = build(ask, Source(**{place.read(ask, "en").local_query: Answer([LATER], False)}))
+        assert titles(view) == ["Ice festival"] and view["note"] == "The next events:"
+
+
+def test_the_city_a_query_names_leads_its_list():
+    council = dataclasses.replace(MEETING, title="Auburn City Council", url="https://a.example.org/", source="auburn", starts_at="2027-01-20T18:00:00-05:00")
+    story = dataclasses.replace(SOON, title="Storytime", source="lewiston-library")
+    both = Answer([story, council], True)
+    for ask, first in (("auburn events", "Auburn City Council"), ("lewiston events", "Storytime"), ("events auburn january 8", "Auburn City Council")):
+        view = build(ask, Source(**{place.read(ask, "en").local_query: both}))
+        assert titles(view) == [first], ask
+    # With none of its own, the other city's are better than none.
+    assert titles(build("auburn events", Source(**{"auburn events": Answer([story], False)}))) == ["Storytime"]
+
+
+def test_a_month_shows_two_of_each_calendar():
+    library = [
+        Item("event", f"Craft {n}", f"https://l.example.org/{n}", source="lewiston-library", starts_at=f"2027-02-0{n}T10:00:00-05:00") for n in range(1, 7)
+    ]
+    concert = Item("event", "Concert", "https://d.example.org/", source="dla-events", starts_at="2027-02-13T19:00:00-05:00")
+    for ask in ("events in february", "february events"):
+        view = build(ask, Source(**{ask: Answer([*library, concert], True)}))
+        assert titles(view) == ["Craft 1", "Craft 2", "Concert"]
+        assert titles(build(ask, Source(**{ask: Answer(library, True)}))) == ["Craft 1", "Craft 2", "Craft 3", "Craft 4"]
 
 
 @pytest.mark.parametrize(
@@ -149,15 +181,15 @@ def test_a_day_with_nothing_says_so_in_every_language(query, locale, asked, note
     assert view["note"].startswith(note) and bool(view["note"]) is bool(note)
 
 
-def test_the_events_of_a_weekday_are_shown_alone():
+def test_the_events_of_a_weekday_come_first():
     view = build("events on friday", Source(**{"events on friday": Answer([LATER, SOON], True)}))
-    assert titles(view) == ["Art walk"] and view["note"] == ""
+    assert titles(view) == ["Art walk", "Ice festival"] and view["items"][1]["line"] == "The next events:" and view["note"] == ""
 
 
 @pytest.mark.parametrize("query", ["events this friday", "events friday night", "events this friday night"])
 def test_this_friday_and_friday_night_open_the_block(query):
     view = build(query, Source(**{query: Answer([LATER, SOON], True)}))
-    assert view["mode"] == "block" and titles(view) == ["Art walk"] and view["note"] == ""
+    assert view["mode"] == "block" and titles(view) == ["Art walk", "Ice festival"] and view["note"] == ""
 
 
 @pytest.mark.parametrize(
@@ -479,9 +511,9 @@ def test_the_plugin_hands_over_the_vector_the_cache_has_and_starts_no_embed(monk
     def page(cfg, **has):
         asked.clear()
         monkeypatch.setattr(runtime, "config", lambda: cfg)
-        search = search_for("taladro")
+        search = search_for("drywall holes")
         search.search_query = types.SimpleNamespace(
-            query="taladro", categories=["general"], lang="all", pageno=1, safesearch=0, engineref_list=[]
+            query="drywall holes", categories=["general"], lang="all", pageno=1, safesearch=0, engineref_list=[]
         )
         for name, value in has.items():
             setattr(search, name, value)
@@ -497,8 +529,11 @@ def test_the_plugin_hands_over_the_vector_the_cache_has_and_starts_no_embed(monk
     assert page(on) == ("strip", [])
     # An exact hit asks for no vector. Its row has one.
     mode, ((vec, key),) = page(on, _xoxd_embed_tried=False)
-    assert mode == "block" and vec is None and key == SearchParams("taladro", "general", "all", 1, 0).key
+    assert mode == "block" and vec is None and key == SearchParams("drywall holes", "general", "all", 1, 0).key
     assert page(config.Config(), _xoxd_embed_tried=True, _xoxd_embedding=[1.0]) == ("strip", [])
+    # A search in a language that nobody has reviewed is not asked.
+    monkeypatch.setattr(tool_examples, "may_open", lambda query, lang, langs: (query, lang, langs) != ("drywall holes", "all", ("en",)))
+    assert page(on, _xoxd_embed_tried=True, _xoxd_embedding=[1.0]) == ("strip", [])
 
 
 def test_tools_by_meaning_are_off_and_need_the_three_numbers_and_the_vectors(monkeypatch, tmp_path):
@@ -511,6 +546,7 @@ def test_tools_by_meaning_are_off_and_need_the_three_numbers_and_the_vectors(mon
     }
     cfg = config.Config.from_env(env)
     assert (cfg.local_tool_near, cfg.local_tool_k, cfg.local_tool_floor, cfg.local_tool_gap) == (True, 5, 0.5, 0.1)
+    assert cfg.local_tool_langs == ("en",)
     for name, bad in (("K", ""), ("K", "26"), ("FLOOR", ""), ("GAP", ""), ("GAP", "1")):
         with pytest.raises(ValueError, match="XOXD_LOCAL_TOOL_" + name):
             config.Config.from_env({**env, "XOXD_LOCAL_TOOL_" + name: bad})

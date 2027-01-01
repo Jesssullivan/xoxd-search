@@ -19,11 +19,14 @@ file of vectors and say which text is missing.
 
 Only searches that reach the vector are asked for: the word rules open the
 block for the others, or ``sources/unsafe.py`` keeps them out. ``grid`` scores
-half of the needs and half of the others, picked by a hash, for each k, floor
+one half, picked by a hash and pinned in ``near_halves.json``, for each k, floor
 and gap, and proposes the point that finds the most needs with no false block.
 ``held`` scores the other half at one point. Run it once, with the point that
 ``grid`` proposed. ``pack`` writes ``xoxd_search/tool_examples.vec``, the file
 the image ships. Both halves are scored on the numbers of that file.
+
+Only the languages of ``--langs``, English alone by default, can open the block,
+as with ``XOXD_LOCAL_TOOL_LANGS``.
 
 - found: a fitting tool is in the first 3 of the block.
 - wrong: the block opens for a need and no fitting tool is in its first 3.
@@ -51,6 +54,7 @@ from xoxd_search import local, local_block, place, tool_examples, toolbus  # noq
 from xoxd_search.embed import check_vector, normalize_query  # noqa: E402  pylint: disable=wrong-import-position
 
 CARDS = HERE.parent / "fixtures/toolbus-cards.json"
+HALVES = HERE / "near_halves.json"
 SPACE = "bge-m3-q8_0"
 KS = (1, 3, 5, 7, 9)
 FLOORS = [at / 100 for at in range(40, 85, 3)]
@@ -100,15 +104,18 @@ def sort_out(rows: list[Row], cards: Path = CARDS) -> tuple[list[Row], list[Row]
 
 
 def halves(reach: list[Row]) -> tuple[list[Row], list[Row]]:
-    """The rows to tune on and the rows held back: of the needs and of the
-    others every second one, in the order of a hash of the text."""
-    open_rows, held = [], []
-    for local_ in (True, False):
-        some = [row for row in reach if row["local"] is local_]
-        some.sort(key=lambda row: hashlib.sha256(row["text"].encode()).digest())
-        open_rows += some[::2]
-        held += some[1::2]
-    return open_rows, held
+    """The rows to tune on and the rows held back.
+
+    ``near_halves.json`` pins the side of each row of the first measurement by
+    a hash of its text, so a row that is added or dropped moves no other. A row
+    that is not in the file goes by the last bit of its hash."""
+    pinned = json.loads(HALVES.read_text(encoding="utf-8"))
+    sides: tuple[list[Row], list[Row]] = ([], [])
+    for row in reach:
+        name = hashlib.sha256(row["text"].encode()).hexdigest()
+        held = name[:16] in pinned["held"] or (name[:16] not in pinned["open"] and int(name[-1], 16) % 2 == 1)
+        sides[held].append(row)
+    return sides
 
 
 def nearness(
@@ -118,13 +125,18 @@ def nearness(
     return [(row, packed.near(vectors[row["text"]]) or []) for row in half]
 
 
-def count(near: list[tuple[Row, list[float]]], listed: list[Row], point: Point) -> dict[str, list[str]]:
-    """The queries found, wrong and false at one point, by the live rule."""
+def count(
+    near: list[tuple[Row, list[float]]], listed: list[Row], point: Point, langs: tuple[str, ...] = ("en",)
+) -> dict[str, list[str]]:
+    """The queries found, wrong and false at one point, by the live rule. A
+    search in a language that may not open the block is none of them."""
     out: dict[str, list[str]] = {"found": [], "wrong": [], "false": []}
     names = [tool["title"] for tool in listed]
     for row, values in near:
         block: dict[str, local.LocalItem] = {}
-        for at in tool_examples.chosen(values, names, *point):
+        if not tool_examples.may_open(row["text"], "all", langs):
+            continue
+        for at in tool_examples.chosen(values, names, *point, langs):
             tool = listed[at]
             block.setdefault(tool["title"].casefold(), local.LocalItem("toolbus", "tool", tool["title"], tool["url"]))
         if not block:
@@ -139,8 +151,9 @@ def count(near: list[tuple[Row, list[float]]], listed: list[Row], point: Point) 
 Cells = dict[Point, dict[str, list[str]]]
 
 
-def grid(near: list[tuple[Row, list[float]]], listed: list[Row]) -> Cells:
-    return {(k, floor, gap): count(near, listed, (k, floor, gap)) for k in KS for floor in FLOORS for gap in GAPS}
+def grid(near: list[tuple[Row, list[float]]], listed: list[Row], langs: tuple[str, ...] = ("en",)) -> Cells:
+    points = ((k, floor, gap) for k in KS for floor in FLOORS for gap in GAPS)
+    return {point: count(near, listed, point, langs) for point in points}
 
 
 def proposed(cells: Cells) -> Point | None:
@@ -178,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=int)
     parser.add_argument("--floor", type=float)
     parser.add_argument("--gap", type=float)
+    parser.add_argument("--langs", type=tool_examples.parse_langs, default=("en",), help="may open the block")
     parser.add_argument("--out", type=Path, default=tool_examples.VECTORS, help="where pack writes")
     args = parser.parse_args(argv)
     examples = example_rows()
@@ -200,15 +214,17 @@ def main(argv: list[str] | None = None) -> int:
     half = halves(reach)[args.act == "held"]
     near = nearness(half, vectors, tool_examples.Vectors(tool_examples.pack(vectors, SPACE), SPACE))
     needs = sum(row["local"] for row in half)
+    other = sum(row["local"] and not tool_examples.may_open(row["text"], "all", args.langs) for row in half)
     print(f"{args.act}: {needs} needs, {len(half) - needs} that must show nothing, {len(examples)} examples")
+    print(f"only {', '.join(args.langs)} may open the block: {other} of the needs are in another language")
     print(
         f"not asked: {len(by_words)} answered by words,"
         f" {len(kept_out)} kept out, {sum(r['local'] for r in kept_out)} of them needs"
     )
     if args.act == "held":
-        got = count(near, listed, (args.k, args.floor, args.gap))
+        got = count(near, listed, (args.k, args.floor, args.gap), args.langs)
     else:
-        cells = grid(near, listed)
+        cells = grid(near, listed, args.langs)
         print("each cell is found/wrong/false, a line is a floor and a column a gap")
         for k in KS:
             print(f"k={k}".ljust(5) + " ".join(f"{gap:>8.2f}" for gap in GAPS))

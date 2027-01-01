@@ -41,6 +41,7 @@ log = logging.getLogger("xoxd_search.local_block")
 
 PLUGIN_ID = "xoxd_local"
 LIMIT = 4  # items in the block
+EACH = 2  # of one source in a month
 STRIP_EVENTS = 2
 ASK = 10  # items asked for, before ended events and bad links drop out
 TITLE_MAX = 110
@@ -99,6 +100,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Não há nada anunciado para esse dia. Os próximos eventos:",
         "ar": "لا يوجد شيء مدرج لذلك اليوم. الفعاليات القادمة:",
         "es": "No hay nada anunciado para ese día. Los próximos eventos:",
+    },
+    # Over the next events, below those of the days of the query, or when the
+    # query asked for one sort of event or one city.
+    "next": {
+        "en": "The next events:",
+        "so": "Dhacdooyinka xiga:",
+        "fr": "Les prochains événements :",
+        "pt": "Os próximos eventos:",
+        "ar": "الفعاليات القادمة:",
+        "es": "Los próximos eventos:",
     },
     "strip": {
         "en": "In Lewiston-Auburn",
@@ -330,12 +341,42 @@ def _row(item: t.Any, code: str, date_text: DateText, slim: bool = False) -> dic
     return row
 
 
+def _in_turn(events: list[t.Any]) -> list[t.Any]:
+    """``LIMIT`` of them at most, ``EACH`` of a source and meetings last, so a
+    month shows more than the calendar with the most days. One source alone
+    may fill the block."""
+    if len({i.source for i in events}) < 2:
+        return events[:LIMIT]
+    seen: dict[str, int] = {}
+    keyed = []
+    for at, item in enumerate(events):
+        seen[item.source] = turn = seen.get(item.source, 0) + 1
+        if turn <= EACH:
+            keyed.append(((local_index.is_meeting(str(item.title)), turn, at), item))
+    return in_order(i for _, i in sorted(keyed, key=lambda p: p[0])[:LIMIT])
+
+
+def _listed(events: list[t.Any], place: Place, now: dt.datetime) -> list[t.Any]:
+    """Events for a query that asks for them as such: those of the city it
+    names, if there are any. When it names days, the events of those days come
+    first and the next ones after them."""
+    cities = local_index.read_query(place.local_query, now).cities
+    ours = in_order(i for i in events if not local_index.other_city(cities, i)) or in_order(events)
+    days = local_index.days_asked(place.local_query, now)
+    if not days:
+        return ours
+    on = [i for i in ours if on_days(i, days)]
+    if days[1] - days[0] > dt.timedelta(days=8) and len(on) > LIMIT:
+        return _in_turn(on)
+    return [*on, *(i for i in ours if not on_days(i, days))]
+
+
 def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     """The items of the block, or none for the strip.
 
     The source says when its match is strong. A query that asks for events or
-    news as such ("events this weekend") also takes any item of that kind, and
-    when it names days, only the events of those days if there are any. A query
+    news as such ("events this weekend") also takes any item of that kind, in
+    the order of :func:`_listed`. A query
     for a job ("cut plywood") takes the tools that do all of it. A query that
     names another place takes none."""
     if place.elsewhere or not place.block:
@@ -345,9 +386,7 @@ def chosen(answer: t.Any, place: Place, now: dt.datetime) -> list[t.Any]:
     if place.whole_kind:
         asked = [i for i in items if i.kind in place.kinds]
         if "event" in place.kinds:
-            days = local_index.days_asked(place.local_query, now)
-            asked = in_order(asked)
-            asked = [i for i in asked if days and on_days(i, days)] or asked
+            asked = _listed(asked, place, now)
         if asked:
             # What was asked for first, then the rest that is sure.
             return [*asked, *(i for i in sure if i.kind not in place.kinds)][:LIMIT]
@@ -393,8 +432,19 @@ def heading(items: list[t.Any], place: Place, now: dt.datetime) -> tuple[str, st
     if place.whole_kind and "event" in place.kinds:
         days = local_index.days_asked(place.local_query, now)
         if days and not any(i.kind == "event" and on_days(i, days) for i in items):
+            if not local_index.asks_for_all(place.local_query, now):
+                return "title", "next"
             return "title", "later_day" if local_index.one_day(days) else "later"
     return "title", None
+
+
+def next_from(items: list[t.Any], place: Place, now: dt.datetime) -> int | None:
+    """Where the next events begin below those of the days of the query."""
+    days = local_index.days_asked(place.local_query, now) if place.whole_kind and "event" in place.kinds else None
+    if not days:
+        return None
+    on = [i.kind == "event" and on_days(i, days) for i in items]
+    return next((n for n, i in enumerate(items) if i.kind == "event" and not on[n] and any(on[:n])), None)
 
 
 # --- the time limit ------------------------------------------------------------
@@ -551,6 +601,9 @@ def build(
             items = (strip or STRIP).get(find, left, now)
         title, line = heading(items, place, now) if mode == "block" else ("strip", None)
         rows = [_row(i, w["lang"], date_text, mode == "strip") for i in items]
+        below = next_from(items, place, now) if mode == "block" else None
+        if below is not None:
+            rows[below]["line"] = w["next"]
     except Late:
         log.info("local lookup missed its %.2f s limit", seconds)
         return None

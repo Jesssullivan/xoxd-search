@@ -61,6 +61,10 @@ def read(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
                 continue
             if end is not None and end <= start:
                 end = None
+            try:
+                over = end or when.day_end(start)
+            except OverflowError:
+                continue
             docs.append(
                 Doc(
                     kind="event",
@@ -70,7 +74,7 @@ def read(src: Source, get: Get, now: dt.datetime) -> list[Doc]:
                     place=_place(ev.get("venue"), src.area),
                     starts_at=start,
                     ends_at=end,
-                    expires_at=end or when.day_end(start),
+                    expires_at=over,
                 )
             )
         url = _next_page(reply.get("next_rest_url"), src)
