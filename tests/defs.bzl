@@ -12,6 +12,8 @@ def pytest_test(name, src, deps = [], data = [], **kwargs):
         deps = deps + [
             requirement("pytest"),
             requirement("pyyaml"),
+            # The hermetic interpreter has no time zone data of its own.
+            requirement("tzdata"),
         ],
         data = data,
         # No generated __init__.py in runfiles: vendor_test hashes the tree.

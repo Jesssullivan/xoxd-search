@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Eastern time without a time zone database.
-
-The hermetic test interpreter has no zoneinfo files and the image is not known
-to have them, so the United States rule in force since 2007 is written out:
-daylight time runs from 2:00 on the second Sunday of March to 2:00 on the first
-Sunday of November.
-"""
+"""Eastern days and hours as the feeds write them."""
 
 from __future__ import annotations
 
 import datetime as dt
 import re
+
+from .. import zone
 
 UTC = dt.timezone.utc
 _MONTHS = (
@@ -20,23 +16,14 @@ _DATE = re.compile(r"([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})")
 _TIME = re.compile(r"(\d{1,2}):(\d{2})\s*([AP])M", re.I)
 
 
-def _sunday(year: int, month: int, nth: int) -> dt.datetime:
-    first = dt.datetime(year, month, 1)
-    return first + dt.timedelta(days=(6 - first.weekday()) % 7 + 7 * (nth - 1), hours=2)
-
-
 def to_utc(local: dt.datetime) -> dt.datetime:
     """A naive Eastern wall clock time as UTC."""
-    daylight = _sunday(local.year, 3, 2) <= local < _sunday(local.year, 11, 1)
-    return (local + dt.timedelta(hours=4 if daylight else 5)).replace(tzinfo=UTC)
+    return local.replace(tzinfo=zone.EASTERN).astimezone(UTC)
 
 
 def to_local(moment: dt.datetime) -> dt.datetime:
     """An aware time as a naive Eastern wall clock time."""
-    utc = moment.astimezone(UTC).replace(tzinfo=None)
-    start = _sunday(utc.year, 3, 2) + dt.timedelta(hours=5)
-    end = _sunday(utc.year, 11, 1) + dt.timedelta(hours=4)
-    return utc - dt.timedelta(hours=4 if start <= utc < end else 5)
+    return moment.astimezone(zone.EASTERN).replace(tzinfo=None)
 
 
 def day_end(moment: dt.datetime) -> dt.datetime:

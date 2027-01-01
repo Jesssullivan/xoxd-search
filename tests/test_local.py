@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from xoxd_search import gftb, local, toolbus, tool_page, widget
+from xoxd_search import gftb, local, toolbus, tool_page, widget, zone
 
 ROOT = Path(__file__).absolute().parents[1]
 SEARX = ROOT / "third_party/searxng/searx"
@@ -152,6 +152,8 @@ slaw|shaw|trent|tenet|stent|dill|wench|slander|defector|saner|adam sandler|sandl
 backpacking europe|laser eye surgery|karaoke songs|palm beach|palm oil|knee pain|frame|circular economy|hacksaw ridge
 weather|youtube|translate|recipes for dinner|income tax calculator|who won the game|cheap flights|minecraft
 help us|photo tools|help tools|open source|4 piece|1 4|18v
+swing rental|rent a swing|borrow a swing|rent a cord|cord rental|borrow a cord|crocs rental|rent crocs|borrow crocs
+loan pack|supply loan|level loan|pot loan|square loan|rent baby|rent a car near me|piece rental|sand rental|snow rental
 """.replace("\n", "|").strip("|").split("|")
 
 # Tools the club does not list today. Their words reach further into ordinary
@@ -220,6 +222,10 @@ def test_a_joining_word_in_a_label_matches_nothing(query):
         ("power sander", "Power Sander"),
         ("snowshoes", "Snowshoes"),
         ("rent a tent", "Backpacking Tent"),
+        ("rent a dril", "DeWalt Cordless Drill (18v)"),
+        ("sewng machne rental", "Sewing machine"),
+        ("borow a sewng machne", "Sewing machine"),
+        ("borrow a crock pot", "Crock pot"),
         ("borrow a leaf blower", "Leaf blower"),
         ("bike pump", "Bike pump"),
         ("car jack", "Car jack"),
@@ -303,6 +309,22 @@ def test_an_event_says_its_day_time_and_place_in_the_widget_too(start, end, want
     got = json.loads(widget.search_reply("repair night", "", "", None, feeds(notices={"notices": [row]}).current)[1])
     (event,) = [r for r in got["results"] if r["kind"] == "event"]
     assert event["content"] == f"Event from the Great Falls Tool Bus. {want}. Library, 12 Oak Street. Bring a lamp."
+
+
+def test_a_time_with_no_zone_data_is_an_error_and_never_a_wrong_hour():
+    """A fixed offset once stood in for a missing zone: January was right and
+    July an hour off. The zone is real here, or nothing of this file runs."""
+    hours = [dt.datetime(2027, month, 4, 16, tzinfo=dt.timezone.utc).astimezone(zone.EASTERN).hour for month in (1, 7)]
+    assert hours == [11, 12] and toolbus.ZONE is zone.EASTERN and zone.EASTERN.key == "America/New_York"
+    with pytest.raises(RuntimeError, match="no time zone data for Nowhere/Here"):
+        zone.load("Nowhere/Here")
+
+
+def test_the_zone_is_read_in_one_module_only():
+    for path in sorted((ROOT / "xoxd_search").rglob("*.py")):
+        text = path.read_text()
+        if path.name != "zone.py":
+            assert "zoneinfo" not in text and "timedelta(hours=-" not in text, path
 
 
 def test_a_long_list_cannot_hold_a_search_past_its_time():

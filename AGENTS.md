@@ -77,6 +77,8 @@ GF's linux executor has no `python3` on PATH. `.bazelrc` and every row set
 or py_binary starts the hermetic interpreter. `//tests:lanes_test` fails a row
 without it. It also fails when a test is in no row, in two rows or outside
 `//tests:all`, so a new test joins the suite and one row in the same change.
+A row holds at most 32 targets, or GF refuses the plan. `tests-local` holds
+the tests of the Tool Bus tools and the local search, `tests` the others.
 
 ## Image publication
 
@@ -90,6 +92,12 @@ layers or the base differs from the pins in `image/BUILD.bazel`.
 
 - Base index: `sha256:57d64e9839127a753276bc3064cef4ed2e7ef3dde4bfce5cf48cd046edd8c694`
 - Base manifest, linux/amd64, 17 layers: `sha256:fe9e66b6081c6b88167113dde56ea3f28032f38f802e438dc0ede7fa17f11969`
+
+Times are shown on `xoxd_search/zone.py`, which reads the system's time zone
+data. The base has it: `usr/share/zoneinfo/America/New_York` is in its first
+layer, `sha256:8dc45396...`, read on January 1, 2027. The tests take it from
+the `tzdata` wheel. With neither, the module does not import and the service
+does not start, so look for that file before a base change.
 
 A base change moves the index digest in `MODULE.bazel`, the base label and
 `base_manifest` in `image/BUILD.bazel` and these two lines, the layer count

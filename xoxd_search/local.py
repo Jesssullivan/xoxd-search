@@ -138,6 +138,9 @@ FILLER = (
 # Of those, the ones that ask for a loan outright, and the ones that say where.
 ASKING = LENDING - _stems("tool toolbus")
 PLACES = _stems("near nearby nearest library lewiston auburn maine")
+# Of ASKING, the ones that mean no shop and no bank. "swing rental" and "pot
+# loan" ask somebody else.
+BORROWING = ASKING - _stems("rent renting rental loan")
 # Words of tool names that mean much else alone. "router" is as often a box for
 # the internet, and "hand", "dry" and "metal" name no tool.
 GENERAL = _stems(
@@ -184,6 +187,13 @@ def _surely(word: str, token: str) -> bool:
     return match.is_sure(word, token, match.token_match(word, token))
 
 
+def _says(word: str, last: str) -> bool:
+    """Whether ``word`` is the last word of a name. The start of a longer word
+    is not the word, as "snow" of "snowshoes". One letter short is a slip:
+    "dril"."""
+    return _surely(word, last) and not (last.startswith(word) and len(last) > len(word) + 1)
+
+
 def tells(token: str) -> bool:
     """False for a word too general to say which tool, and for a number."""
     return token not in GENERAL and token not in FILLER and not token.isdigit()
@@ -197,11 +207,13 @@ def is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[s
     - Every word must be a sure match, and at least one of them in the name.
       What a tool is for ("Bike and car") and its description do not carry a
       query alone, or "rent a car" would give a pump.
-    - A query that asks for a loan needs no more than that, but one general
-      word alone must say what the tool is: "level" and not the "car" of a jack.
-    - Any other must match the name alone, with a word that tells the tool
-      from other things. One word alone must be the one that says what the
-      tool is: "drill" and not "cordless".
+    - A query that asks to borrow needs no more than that, but it must name
+      the tool: with the word that says what it is, a slip allowed, or with
+      another telling word of its name as it is written. "level" and not the
+      "car" of a jack, "dewalt" and not "cord" for "cordless".
+    - Any other, "rent" and "loan" included, must match the name alone, with
+      a word that tells the tool from other things. One word alone must be the
+      one that says what the tool is: "drill" and not "cordless".
     - With "tool", a category by its own name is strong: "power tools".
     """
     name = _name_words(hit.item.name)
@@ -212,15 +224,12 @@ def is_strong_tool(hit: match.Hit[toolbus.Tool], words: list[str], filler: set[s
     if not all(m is not None and m.sure for m in hit.matches) or not any(m.sure_name for m in hit.matches):
         return False
     last = name[-1] if name else ""
-    if filler & ASKING:
-        return len(words) > 1 or _surely(words[0], last) or any(tells(x) and _surely(words[0], x) for x in name)
+    if filler & BORROWING:
+        return any(_says(word, last) or (tells(word) and word in name) for word in words)
     if not all(m.sure_name for m in hit.matches):
         return False
     if len(words) == 1 and "tool" not in filler:
-        # The start of a longer word is not the word, as "snow" of "snowshoes".
-        # One letter short is a slip: "dril".
-        cut_short = last.startswith(words[0]) and len(last) > len(words[0]) + 1
-        return tells(last) and _surely(words[0], last) and not cut_short
+        return tells(last) and _says(words[0], last)
     return any(tells(token) and _surely(word, token) for word in words for token in name)
 
 

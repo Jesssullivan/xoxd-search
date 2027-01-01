@@ -45,9 +45,8 @@ import threading
 import time
 import typing as t
 import unicodedata
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import config, gftb, match
+from . import config, gftb, match, zone
 
 log = logging.getLogger("xoxd_search.toolbus")
 log.setLevel(logging.INFO)
@@ -75,13 +74,8 @@ TEXT_CHARS = 2000
 # Read of a text before the filter. The members site keeps 4,000 or fewer.
 SCAN_CHARS = 4000
 
-# The bus's own clock, which the feed's notice days follow. A system with no
-# time zone data gets standard time, an hour off in summer.
-ZONE: dt.tzinfo
-try:
-    ZONE = ZoneInfo("America/New_York")
-except ZoneInfoNotFoundError:
-    ZONE = dt.timezone(dt.timedelta(hours=-5))
+# The bus's own clock, which the feed's notice days follow.
+ZONE = zone.EASTERN
 
 # The labels of src/lib/tools/uses.ts. "more" says nothing about a tool.
 USES = {
