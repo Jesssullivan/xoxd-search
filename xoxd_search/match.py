@@ -57,8 +57,8 @@ JOINING_WORDS = frozenset("a an and or the of for to with in on my".split())
 # and "drill", "wench" and "wrench". They are never a sure match of another word.
 REAL_WORDS = frozenset(
     (
-        "bower clam clap defector dill hater heather plan plane planet planner route sand sandier sandler saner"
-        " saunder slander snow stander wench"
+        "bower clam clap cord croc defector dill hater heather plan plane planet planner route sand sandier sandler"
+        " saner saunder slander snow stander swing wench"
     ).split()
 )
 
