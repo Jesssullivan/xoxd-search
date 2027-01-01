@@ -114,6 +114,9 @@ def found(conn, query, **kw):
         ("LA news", "Coast Guard removes potential pollutants"),
         ("latest news", "Coast Guard removes potential pollutants"),
         ("breaking news", "Coast Guard removes potential pollutants"),
+        ("evnts in lewiston", "Inauguration for Elected Officials"),
+        ("live music", "Rod Stewart tribute concert Feb. 13"),
+        ("concerts near me", "Rod Stewart tribute concert Feb. 13"),
     ],
 )
 def test_the_right_item_leads_and_is_strong(db, query, title):
@@ -152,6 +155,47 @@ def test_meetings_come_after_public_events(db):
     items = found(db, "LA events")
     assert items[-1].title == "City Council Workshop & Meeting" and "Meeting" in items[-2].title
     assert items[0].starts_at < items[1].starts_at and items[1].starts_at > items[-1].starts_at
+
+
+def _add(conn, source, kind, title, url, text="", starts=None, ends=None, published=None, expires="now() + interval '40 days'"):
+    conn.execute(
+        "INSERT INTO local_docs (source, kind, title, url, text, place, starts_at, ends_at, published_at, fetched_at, expires_at, licence_note, content_sha256)"
+        f" VALUES (%s, %s, %s, %s, %s, '', {starts or 'NULL'}, {ends or 'NULL'}, {published or 'NULL'}, now(), {expires}, 'test', '')",
+        (source, kind, title, "https://a.org/" + url, text),
+    )
+
+
+def test_news_of_the_two_cities_comes_first_and_the_two_differ(db):
+    with db.transaction(force_rollback=True):
+        for hours, title in (
+            (1, "Portland names a harbor master"),
+            (2, "Auburn University wins again"),
+            (30, "Auburn man opens a bakery"),
+            (40, "Lewiston school adds a garden"),
+            (50, "Sabattus bridge to close"),
+        ):
+            _add(db, "sunjournal", "news", title, title[:9].replace(" ", "-") + str(hours), published=f"now() - interval '{hours} hours'")
+        titles = {q: [i.title for i in found(db, q)] for q in ("news", "lewiston news", "auburn news")}
+        assert titles["news"][:3] == ["Auburn man opens a bakery", "Lewiston school adds a garden", "Sabattus bridge to close"]
+        assert titles["lewiston news"][:3] == ["Lewiston school adds a garden", "Auburn man opens a bakery", "Sabattus bridge to close"]
+        assert titles["auburn news"][:2] == ["Auburn man opens a bakery", "Lewiston school adds a garden"]
+
+
+def test_the_days_a_query_names_are_kept_to(db):
+    """Days are counted from the server's own clock, on the Eastern calendar."""
+    day = "(date_trunc('day', now() AT TIME ZONE 'America/New_York') + interval '{}') AT TIME ZONE 'America/New_York'"
+    with db.transaction(force_rollback=True):
+        db.execute("DELETE FROM local_docs WHERE kind = 'event'")
+        _add(db, "dla-events", "event", "Concert next month", "far", starts=day.format("30 days 19 hours"))
+        for query in ("events tomorrow", "concerts tomorrow"):
+            (only,) = found(db, query)
+            assert only.title == "Concert next month" and only.score < STRONG
+        _add(db, "dla-events", "event", "Band tomorrow", "near", starts=day.format("1 day 19 hours"))
+        _add(db, "dla-events", "event", "All day tomorrow", "all", starts=day.format("1 day"), expires=day.format("2 days"))
+        _add(db, "dla-events", "event", "Two days on", "two", starts=day.format("2 days 9 hours"))
+        assert [i.title for i in found(db, "events tomorrow")] == ["All day tomorrow", "Band tomorrow"]
+        assert [i.title for i in found(db, "concerts tomorrow")] == ["Band tomorrow"]
+        assert all(i.score >= STRONG for i in found(db, "evnts tomorow"))
 
 
 def test_a_stopped_server_process_cannot_hold_a_lookup(db):
@@ -197,7 +241,7 @@ def test_expired_and_past_rows_are_never_shown(db, change):
     vec = "[1" + ",0" * 1023 + "]"
     with db.transaction(force_rollback=True):
         db.execute(f"UPDATE local_docs SET embedding = '{vec}', embed_model = 'bge-m3-q8_0', {change}")
-        for query in ("drill", "dril", "events", "news", "bookcase"):
+        for query in ("drill", "dril", "events", "news", "live music", "bookcase near me"):
             assert found(db, query, embedder=Near()) == [], query
 
 
@@ -217,7 +261,7 @@ def test_neighbours_of_the_same_space_within_the_floor(db):
             ("Carpenter square", vec(1, 0), "another"),
         ):
             db.execute("UPDATE local_docs SET embedding = %s::halfvec, embed_model = %s WHERE title = %s", (value, model, title))
-        (item,) = found(db, "make a bookcase", embedder=Near())
+        (item,) = found(db, "borrow for a bookcase", embedder=Near())
         assert item.title == "Circular Saw" and item.score < STRONG
 
 

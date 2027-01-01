@@ -8,10 +8,14 @@ import html.parser
 import re
 from urllib.parse import urlsplit
 
+# A dot with no space around it, or one spelled out.
+_DOT = r"(?:\.| ?[\[({] ?dot ?[\])}] ?| dot )"
 _EMAIL = re.compile(
     r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-    # "name [at] host [dot] org"
-    r"|[\w.+-]+ ?[\[({] ?at ?[\])}] ?[\w-]+(?:(?:\.| ?[\[({] ?dot ?[\])}] ?)[\w-]+)*",
+    # "name [at] host [dot] org". Round brackets need the dot: "Lunch (at) Park"
+    # is a sentence.
+    rf"|[\w.+-]+ ?[\[{{] ?at ?[\]}}] ?[\w-]+(?:{_DOT}[\w-]+)*"
+    rf"|[\w.+-]+ ?\( ?at ?\) ?[\w-]+(?:{_DOT}[\w-]+)+",
     re.I,
 )
 # What stands between the groups of a telephone number: a space, a point or any

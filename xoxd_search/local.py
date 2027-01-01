@@ -42,6 +42,11 @@ MAX_QUERY_CHARS = 200
 MAX_LIMIT = 50
 # The most the matcher may take for one search.
 MATCH_SECONDS = 0.1
+# The part of a deadline no provider gets. The caller stops waiting at the
+# deadline, and an answer that comes with it is lost, the tools included.
+KEPT_BACK = 0.2
+# The part of the time left that one provider may take while another waits.
+SHARE = 0.6
 
 
 @dataclasses.dataclass(frozen=True)
@@ -72,6 +77,7 @@ class LocalAnswer:
 Provider = t.Callable[[str, str, int, float], list[LocalItem]]
 
 # "module:function" names, asked in this order. Each loads at the first lookup.
+# What is in memory comes first: nothing after it can take its time.
 PROVIDERS: list[str] = [
     "xoxd_search.local:memory_items",
     "xoxd_search.local_index:stored_items",
@@ -92,20 +98,21 @@ def start() -> None:
 
 def lookup(query: str, lang: str = "en", limit: int = 5, deadline_s: float = 0.2) -> LocalAnswer:
     """What the providers know about ``query``, each address once, best first.
-    It never raises. A provider whose turn comes after the deadline is not
-    asked. ``lang`` is the visitor's language tag, a hint for a provider."""
+    It never raises. A provider gets ``SHARE`` of the time that is left when its
+    turn comes, the last one all of it, and ``KEPT_BACK`` stays over. ``lang``
+    is the visitor's language tag, a hint for a provider."""
     text = " ".join((query or "").split())[:MAX_QUERY_CHARS]
     limit = min(limit, MAX_LIMIT)
     if not text or limit < 1:
         return LocalAnswer()
-    end = time.monotonic() + deadline_s
+    end = time.monotonic() + deadline_s * (1 - KEPT_BACK)
     best: dict[str, LocalItem] = {}
-    for name in PROVIDERS:
-        left = end - time.monotonic()
-        if left <= 0:
+    for at, name in enumerate(PROVIDERS):
+        share = (end - time.monotonic()) * (SHARE if at + 1 < len(PROVIDERS) else 1)
+        if share <= 0:
             break
         try:
-            for item in _load(name)(text, lang, limit, left):
+            for item in _load(name)(text, lang, limit, share):
                 if item.url not in best or item.score > best[item.url].score:
                     best[item.url] = item
         except Exception as exc:  # pylint: disable=broad-except
@@ -358,10 +365,10 @@ def club_items(
 ) -> list[LocalItem]:
     """Tools, notices and pages that match, best first: sure matches, then
     pages, then tools and notices that share some words. The matcher stops
-    after ``MATCH_SECONDS``, or half of ``deadline_s`` if that is less, and
+    after ``MATCH_SECONDS``, or 0.8 of ``deadline_s`` if that is less, and
     the words it has read by then count."""
     now = time.time() if now is None else now
-    until = time.monotonic() + min(MATCH_SECONDS, deadline_s / 2)
+    until = time.monotonic() + min(MATCH_SECONDS, 0.8 * deadline_s)
     # Notices first: they are few, and a long tool list cannot starve them.
     found = _notices(query, feeds, now, until) + _tools(query, feeds, now, until) + _pages(query, index, limit)
     found = [item for item in found if item.kind == "page" or toolbus.is_public_link(item.url)]

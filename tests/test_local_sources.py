@@ -229,6 +229,9 @@ def test_contacts_in_other_spellings_are_cut():
     for gap in "\u2010\u2011\u2013\u2014\u00a0":
         assert text.scrub(f"Call 207{gap}555{gap}0123 now") == "Call now"
     assert text.scrub("Write sam [at] example [dot] org or sam(at)example.org now") == "Write or now"
+    assert text.scrub("Write sam (at) example (dot) org or sam [at] example now") == "Write or now"
+    for plain in ("Lunch (at) Park", "Meet us (at) the library. Bring a friend."):
+        assert text.scrub(plain) == plain
     assert text.scrub("Meet at noon (at the park)") == "Meet at noon (at the park)"
 
 

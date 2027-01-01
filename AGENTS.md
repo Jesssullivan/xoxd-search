@@ -689,7 +689,7 @@ publishes its public tool list and its notices as two JSON feeds.
   the name, so a general search does not list tools by chance.
 - "and" and the other joining words are never in the index. In the label
   "Build and fix" the word made "land for rent" list 23 of 25 tools.
-- The matcher stops after 0.1 seconds, or half of a shorter deadline, and
+- The matcher stops after 0.1 seconds, or 0.8 of a shorter deadline, and
   ranks what it has read. It reads the words of names first.
 - An event's text says its day, time and place, on the club's clock.
 - `local.lookup(query, lang, limit, deadline_s)` is the one interface to local
@@ -753,20 +753,37 @@ processes. `xoxd_search/local_index.py` is the provider
   SELECT, INSERT, UPDATE and DELETE on both. The migration role owns them.
 - Three legs, joined by reciprocal rank: full text, trigrams over the title
   for a misspelling and bge-m3 neighbours. The neighbours are asked only when
-  words gave no sure match, in what is left of the deadline. They share the
-  caller row's one slot with searches, so a busy embedder costs that leg
-  alone. A neighbour alone never reaches `local.STRONG`.
+  words gave no sure match and the query names this area, asks for events or
+  news or asks to borrow, in what is left of the deadline. Any other search
+  never asks the embedder. They share the caller row's one slot with searches,
+  so a busy embedder costs that leg alone. A neighbour alone never reaches `local.STRONG`.
 - `strong` follows the rules of `local.py` and `match.py`, by the same
   functions as the copy in memory. Job words, a trigram and a neighbour find
   an item and never make it strong. A headline is strong only when the query
   says "news" or names this area.
 - The deadline holds when the database says nothing: a watchdog shuts the
-  connection's socket, and the index rests for 30 seconds.
+  connection's socket, and the index rests for 30 seconds. It rests too when
+  the pool gives no connection within a wait of 0.05 seconds or more.
+- `local.lookup` asks memory first, gives each provider but the last at
+  most 0.6 of the time left and keeps back a fifth of the deadline. So the tools in memory
+  reach the page in time while the database is stopped.
 - Every statement leaves out expired rows and events that have ended.
 - "LA events" and "news" have no word to match. They list the next events or
-  the newest news, with every source in turn. An empty weekend lists the next
-  events. Government meetings come after public events. "the weekend" alone
+  the newest news, with every source in turn. "this
+  weekend" is Friday from 5 PM to Sunday, "tonight" starts at 5 PM. A query
+  that names days gets those days, and when nothing is on then the next
+  events, none of them strong. `local_index.days_asked` gives a caller the
+  days. "live music" and "concerts" list the events with a word for music in
+  the title. Slips in "events", "weekend", "tonight", "tomorrow", "concert",
+  "lewiston" and "auburn" are put right. Government meetings come after public
+  events, in a list and in a word search, unless the query says "meeting",
+  "council" or the like. "the weekend" alone
   lists events and is not strong.
+- News goes by place first: headlines with the city that was asked for, then
+  either city, then a town of `local_index.NEARBY`, then those that name one
+  of them in the excerpt, then the rest. `NEARBY` is a short list reviewed by
+  hand. Poland, Durham, Leeds and Wales are not in it, since each is as often
+  another place.
 - `sources/jobs.py` holds the jobs a tool does, so "cut plywood" finds the
   saw. The words are this repository's, matched and never shown.
 - `//tests:local_pg_test` runs the SQL on a real PostgreSQL when

@@ -12,6 +12,7 @@ import socket
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -126,6 +127,19 @@ def index(rows=None, embedder=None, trgm=True, **kw):
         ("los angeles events", "los angeles", "event"),
         ("tools", "", None),
         ("a & b | c:* ' \\ !", "b c", None),
+        ("evnts in lewiston", "", "event"),
+        ("events this weeknd lewiston", "", "event"),
+        ("events tonite", "", "event"),
+        ("evens", "evens", None),
+        ("concept tonight", "concept", None),
+        ("concrete", "concrete", None),
+        ("live music", "", "event"),
+        ("concerts tonight", "", "event"),
+        ("music this weekend", "", "event"),
+        ("music", "music", None),
+        ("music theory", "music theory", None),
+        ("taylor swift concert", "taylor swift concert", None),
+        ("music news", "music", "news"),
         ("", "", None),
     ],
 )
@@ -138,6 +152,8 @@ def test_read_query(query, words, kind):
     "query, since, until",
     [
         ("events today", NOW, (2, 5)),
+        ("events tonight", (1, 22), (2, 5)),
+        ("evnts tomorow", (2, 5), (3, 5)),
         ("events tomorrow", (2, 5), (3, 5)),
         ("events this weekend", (1, 22), (4, 5)),
         ("events next weekend", (8, 22), (11, 5)),
@@ -148,7 +164,8 @@ def test_read_query(query, words, kind):
 def test_days_are_eastern(query, since, until):
     ask = li.read_query(query, NOW)
     at = lambda v: v if isinstance(v, dt.datetime) else dt.datetime(2027, 1, *v, tzinfo=UTC)  # noqa: E731
-    assert (ask.since, ask.until) == (at(since), at(until))
+    assert (ask.since, ask.until) == (at(since), at(until)) == li.days_asked(query, NOW)
+    assert li.days_asked("events", NOW) is None
 
 
 # --- ranking ----------------------------------------------------------------------
@@ -250,9 +267,9 @@ def test_neighbours_answer_when_words_do_not_and_never_strongly():
     gateway = Embedder()
     near = [row(1, 0.3), row(2, 0.9, title="Karaoke machine")]
     ix = index({li.NEAR_SQL: near}, gateway)
-    items = ix.items("make a bookcase", 5, 1.0)
+    items = ix.items("borrow for a bookcase", 5, 1.0)
     assert [i.title for i in items] == ["Circular Saw"]  # the far one is under the floor
-    assert items[0].score < local.STRONG and gateway.texts == ["make a bookcase"]
+    assert items[0].score < local.STRONG and gateway.texts == ["borrow for a bookcase"]
     (params,) = [p for s, p in ix.pool.asked if s == li.NEAR_SQL]
     assert params["model"] == "bge-m3-q8_0"
 
@@ -263,13 +280,29 @@ def test_a_strong_word_match_asks_no_embedder():
     assert gateway.texts == []
 
 
+@pytest.mark.parametrize("query", ["python tutorial", "land for rent", "car loan", "plywood", "metal", "pizza", "weather"])
+def test_an_ordinary_search_never_asks_the_embedder(query):
+    """It took the one slot that web searches share, and the page waited."""
+    gateway = Embedder()
+    ix = index({li.WORDS_SQL: [row(1, 1, 1, 1, 0)]}, gateway)
+    ix.items(query, 5, 1.0)
+    assert gateway.texts == []
+
+
+@pytest.mark.parametrize("query", ["borow something for plywood", "pizza near me", "plumber lewiston", "jazz events"])
+def test_a_local_or_a_borrowing_search_asks_it(query):
+    gateway = Embedder()
+    index({}, gateway).items(query, 5, 1.0)
+    assert len(gateway.texts) == 1
+
+
 def test_a_kept_query_vector_is_used_first():
     class Vectors:
         get = staticmethod(lambda q: [1.0] + [0.0] * 1023)
 
     gateway = Embedder()
     ix = index({li.NEAR_SQL: [row(1, 0.1)]}, gateway, vectors=Vectors)
-    assert ix.items("bookcase", 5, 1.0) and gateway.texts == []
+    assert ix.items("bookcase near me", 5, 1.0) and gateway.texts == []
 
 
 # --- time and failure ---------------------------------------------------------------
@@ -278,7 +311,7 @@ def test_a_kept_query_vector_is_used_first():
 def test_words_answer_on_time_when_the_embedder_is_late():
     ix = index({li.WORDS_SQL: [row(1, 1, 1, 1, 0)], li.NEAR_SQL: [row(2, 0.1)]}, Embedder(wait=1.0))
     started = time.monotonic()
-    items = ix.items("plywood", 5, 0.2)
+    items = ix.items("plywood near me", 5, 0.2)
     assert time.monotonic() - started < 0.6
     assert [i.url for i in items] == ["https://a.org/1"] and ix.pool.count(li.NEAR_SQL) == 0
 
@@ -288,7 +321,7 @@ def test_an_embedder_that_raises_costs_its_leg_alone():
         def embed(self, text):
             raise OSError("gateway")
 
-    assert index({li.WORDS_SQL: [row(1, 1, 1, 1, 0)]}, Broken()).items("plywood", 5, 1.0)
+    assert index({li.WORDS_SQL: [row(1, 1, 1, 1, 0)]}, Broken()).items("plywood near me", 5, 1.0)
 
 
 def test_without_pg_trgm_full_text_still_answers():
@@ -335,12 +368,56 @@ def test_a_server_that_says_nothing_cannot_hold_a_lookup(monkeypatch):
     assert li.status_reply()[0] == 503 and time.monotonic() - started < 0.5
 
 
+class PoolTimeout(Exception):
+    pass
+
+
+class Stopped(Pool):
+    """The server is gone: a pool waits for a connection and gives none."""
+
+    waits = 0
+
+    @contextlib.contextmanager
+    def connection(self, timeout):
+        self.waits += 1
+        time.sleep(timeout)
+        raise PoolTimeout
+        yield
+
+
+def test_a_pool_that_gives_no_connection_rests_the_index():
+    at = [100.0]
+    ix = li.LocalIndex(Stopped(), now=lambda: NOW, clock=lambda: at[0])
+    assert ix.items("drill", 5, 0.1) == ix.items("drill", 5, 0.1) == [] and ix.pool.waits == 1
+    at[0] += li.ERROR_PAUSE
+    assert ix.items("drill", 5, 0.1) == [] and ix.pool.waits == 2
+    # Too short a wait says nothing about the server.
+    ix = li.LocalIndex(Stopped(), now=lambda: NOW, clock=lambda: at[0])
+    assert ix.items("drill", 5, 0.02) == [] and ix._off_until == 0.0
+
+
+def test_the_tools_in_memory_show_in_time_with_the_database_stopped(monkeypatch):
+    """The first lookup waited out the page's whole limit, and the page
+    dropped the drill with it."""
+    stopped = li.LocalIndex(Stopped(), now=lambda: NOW)
+    tools = json.loads((ROOT / "tests/fixtures/toolbus-cards.json").read_text())["tools"]
+    feeds = toolbus.Feeds(tools=toolbus.match.Index(toolbus._tool_entry(toolbus.parse_tool(c)) for c in tools))
+    monkeypatch.setattr(toolbus, "FEEDS", types.SimpleNamespace(current=feeds))
+    monkeypatch.setattr(li, "_index", lambda: stopped)
+    for _ in range(3):
+        started = time.monotonic()
+        answer = local.lookup("borrow a drill", deadline_s=0.5)
+        assert time.monotonic() - started < 0.5
+        assert answer.strong and answer.items[0].title.startswith("DeWalt")
+    assert stopped.pool.waits == 1
+
+
 # --- lists ------------------------------------------------------------------------------
 
 
 def test_a_list_is_strong_and_in_order_of_time():
-    later, sooner = (row(i, None, False, 1, kind="event", starts=NOW + dt.timedelta(days=i)) for i in (5, 2))
-    meeting = row(1, None, True, 1, kind="event", starts=NOW + dt.timedelta(days=1))
+    later, sooner = (row(i, None, False, 0, 1, kind="event", starts=NOW + dt.timedelta(days=i)) for i in (5, 2))
+    meeting = row(1, None, True, 0, 1, kind="event", starts=NOW + dt.timedelta(days=1))
     rows = {li.LIST_SQL: [meeting, later, sooner]}
     items = index(rows).items("LA events", 5, 1.0)
     assert [i.url[-1] for i in items] == ["2", "5", "1"]  # the meeting last
@@ -356,6 +433,39 @@ def test_an_empty_weekend_lists_the_next_events():
     ix.items("events this weekend", 5, 1.0)
     first, second = [p for s, p in ix.pool.asked if s == li.LIST_SQL]
     assert first["until"] and second["until"] is None and second["kind"] == "event"
+
+
+def test_the_next_events_are_not_strong_when_the_days_asked_for_have_none():
+    event = row(1, None, False, 0, 1, kind="event", title="Jazz night", starts=NOW + dt.timedelta(days=20))
+    for sql, query in ((li.LIST_SQL, "events this weekend"), (li.WORDS_SQL, "jazz night tonight")):
+        one = event if sql == li.LIST_SQL else row(1, 2, 2, 2, 2, kind="event", title="Jazz night")
+        ix = index({sql: [one]})
+        assert ix.items(query, 5, 1.0)[0].score >= local.STRONG
+        given = ix.pool.execute
+
+        def only_without_days(statement, params=None, given=given):
+            rows = given(statement, params)
+            return rows if not params or "until" not in params or params["until"] is None else given("nothing")
+
+        ix.pool.execute = only_without_days
+        (item,) = ix.items(query, 5, 1.0)
+        assert item.title == "Jazz night" and item.score < local.STRONG
+
+
+def test_news_of_the_city_comes_first_and_the_newest_of_each_leads():
+    def news(i, far, hours):
+        return row(i, NOW - dt.timedelta(hours=hours), False, far, 1, kind="news", title=f"Headline {i}")
+
+    items = index({li.LIST_SQL: [news(1, 4, 1), news(2, 0, 30), news(3, 2, 2), news(4, 0, 5)]}).items("news", 5, 1.0)
+    assert [i.url[-1] for i in items] == ["4", "2", "3", "1"]
+
+
+def test_a_meeting_comes_after_every_public_event_in_a_word_search_too():
+    rows = [row(1, 2, 2, 2, 2, kind="event", title="Library Board Meeting")]
+    rows += [row(i, 2, 2, 1, 0, kind="event", title=f"Story hour {i}") for i in range(2, 9)]
+    for query, last in (("library kids", True), ("library board", False)):
+        titles = [i.title for i in index({li.WORDS_SQL: rows}).items(query, 9, 1.0)]
+        assert (titles[-1] == "Library Board Meeting") is last, query
 
 
 def test_a_query_of_places_alone_lists_nothing():
